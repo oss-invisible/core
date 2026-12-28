@@ -99,6 +99,7 @@ jobs:
           short-check: short.yml:short
           exceptions: |
             branch.yml:route = decides whether the branch round starts at all
+            ci.yml:images = reads the image of every machine the round runs on, and proves nothing
             publish.yml = the release road: a push of a release line promotes what an engine line proved and runs no round
             noreply-identity.yml = reads only the commits of a push: it is itself a check of the short kind
             chain-guard.yml = the tests of one tool under scripts/, started only by a change of that tool
@@ -106,6 +107,13 @@ jobs:
             retail-capture.yml = a measurement asked by its request file, not a proof of the change
             retail-window-geometry.yml = a measurement asked by its request file, not a proof of the change
             user-install.yml = installs what a user gets: called by ci.yml and by the publication, and started by the pull request that records a version
+            guard.yml = the required check of the rules, started by the organization: it reads the files of the change and proves nothing else
+          # A push to main reuses the merge queue's verdict only on the same images (scripts/ci_round_key.py): the job `images` records
+          # every label the round runs on.
+          round: ci.yml
+          images-job: ci.yml:images
+          external-labels: |
+            oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 = ubuntu-24.04
       - name: the documents say what the workflows do
         uses: ./.github/actions/workflow-map
       # The tests that only read files. They also run in `tests` with the whole suite, on both systems: here they fail in a minute instead of

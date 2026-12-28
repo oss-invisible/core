@@ -1,8 +1,9 @@
 """A push to main reuses the merge group's verdict of the same commit, and only that (scripts/ci_reuse_verdict.py, ci.yml).
 
 The merge queue tests the commit that becomes main; running every job again on the push costs a quarter of an hour and proves nothing
-new. The rule: reuse only when GitHub says a `merge_group` run of ci.yml of this repository, on this very sha, concluded success, and
-the wrapper's jobs only when that run ran them all green. Everything else runs. The second half holds ci.yml to the decision: which
+new. The rule: reuse only when GitHub says a `merge_group` run of ci.yml of this repository, on this very sha, concluded success and
+recorded today's key of the round (images, packages, downloads: scripts/ci_round_key.py), and the wrapper's jobs only when that run ran
+them all green with the wrapper of today's key. Everything else runs. The second half holds ci.yml to the decision: which
 jobs are skipped on a reuse, that the gate asks for `skipped` then and for `success` otherwise, and that the skips are declared.
 """
 from __future__ import annotations
@@ -50,17 +51,26 @@ def _jobs(wrapper: str = "success", *extra: tuple[str, str]):
     return [{"name": n, "conclusion": c} for n, c in names + list(extra)]
 
 
-def _get(runs, jobs=()):
+KEYS = {"core": "c" * 64, "wrapper": "d" * 64}
+RECORDED = [("core-round-" + KEYS["core"], False), ("wrapper-round-" + KEYS["wrapper"], False)]
+
+
+def _get(runs, jobs=(), artifacts=RECORDED):
     def get(url):
         if "/runs/" in url and "/jobs" in url:
             return {"total_count": len(jobs), "jobs": list(jobs)}
+        if "/artifacts?" in url:
+            wanted = re.search(r"name=([\w-]+)", url).group(1)
+            run_id = int(re.search(r"/runs/(\d+)/", url).group(1))
+            here = artifacts.get(run_id, []) if isinstance(artifacts, dict) else artifacts
+            return {"artifacts": [{"name": n, "expired": gone} for n, gone in here if n == wanted]}
         assert f"head_sha={SHA}" in url and "event=merge_group" in url and f"/repos/{REPO}/actions/workflows/ci.yml/runs" in url, url
         return {"workflow_runs": list(runs)}
     return get
 
 
-def _decide(get, event="push", ref="refs/heads/main"):
-    return rv.decide(event, ref, SHA, REPO, get)[:2]
+def _decide(get, event="push", ref="refs/heads/main", keys=KEYS):
+    return rv.decide(event, ref, SHA, REPO, get, keys)[:2]
 
 
 def test_a_green_merge_group_of_the_sha_is_reused_with_the_wrapper_it_ran():
@@ -103,8 +113,48 @@ def test_nothing_is_reused_outside_a_push_to_main_and_the_api_is_not_asked(event
 def test_an_answer_that_cannot_be_read_reuses_nothing_and_says_why():
     def get(url):
         raise OSError("timed out")
-    core, wrapper, why = rv.decide("push", "refs/heads/main", SHA, REPO, get)
+    core, wrapper, why = rv.decide("push", "refs/heads/main", SHA, REPO, get, KEYS)
     assert (core, wrapper) == (False, False) and "could not be read" in why and "OSError" in why
+
+
+@pytest.mark.parametrize("artifacts", [
+    [],                                                          # a run that recorded nothing (an old one, or one that could not make its key)
+    [("core-round-" + "e" * 64, False), RECORDED[1]],            # an image, a package or a download changed between the queue and the push
+    [("core-round-" + KEYS["core"], True), RECORDED[1]],         # expired
+])
+def test_nothing_is_reused_unless_the_run_recorded_the_key_of_today(artifacts):
+    core, wrapper, why = rv.decide("push", "refs/heads/main", SHA, REPO, _get([_run()], _jobs(), artifacts), KEYS)
+    assert (core, wrapper) == (False, False) and "another key" in why
+
+
+@pytest.mark.parametrize("keys", [{}, {"core": "", "wrapper": KEYS["wrapper"]}])
+def test_no_key_today_reuses_nothing_and_the_api_is_not_asked(keys):
+    def get(url):
+        raise AssertionError("asked " + url)
+    assert _decide(get, keys=keys) == (False, False)
+
+
+@pytest.mark.parametrize("keys, artifacts", [
+    ({"core": KEYS["core"], "wrapper": ""}, RECORDED),
+    ({"core": KEYS["core"], "wrapper": "e" * 64}, RECORDED),
+    (KEYS, RECORDED[:1]),
+])
+def test_the_wrapper_is_not_reused_with_another_key_of_the_wrapper(keys, artifacts):
+    assert _decide(_get([_run()], _jobs(), artifacts), keys=keys) == (True, False)
+
+
+def test_of_two_runs_of_the_sha_the_one_with_todays_key_is_taken():
+    recorded = {7: RECORDED, 9: [("core-round-" + "e" * 64, False)]}
+    core, wrapper, why = rv.decide("push", "refs/heads/main", SHA, REPO, _get([_run(7), _run(9)], _jobs(), recorded), KEYS)
+    assert (core, wrapper) == (True, True) and "runs/7" in why
+
+
+def test_the_key_is_read_from_the_file_the_step_before_wrote(tmp_path):
+    (tmp_path / "round-key.json").write_text('{"core": "abc", "wrapper": ""}', encoding="utf-8")
+    assert rv.round_key({"RUNNER_TEMP": str(tmp_path)}) == {"core": "abc", "wrapper": ""}
+    assert rv.round_key({"RUNNER_TEMP": str(tmp_path / "nowhere")}) == {}
+    (tmp_path / "round-key.json").write_text("not json", encoding="utf-8")
+    assert rv.round_key({"RUNNER_TEMP": str(tmp_path)}) == {}
 
 
 def test_the_jobs_of_a_run_are_read_page_by_page():
@@ -143,6 +193,27 @@ def test_the_decision_is_made_once_with_the_token_it_needs_and_feeds_the_jobs():
     assert job["outputs"]["reuse-core"] == "${{ steps.reuse.outputs.core }}"
     # the wrapper is reused by not asking for it: every reader of `run` keeps its one meaning, "the wrapper jobs run in this round"
     assert _flat(job["outputs"]["run"]) == "steps.reuse.outputs.wrapper!='true'&&steps.decide.outputs.run||'false'"
+
+
+def test_the_key_is_made_before_the_decision_and_recorded_only_where_a_file_of_it_is():
+    jobs = _ci()
+    steps = jobs["wrapper-job-needed"]["steps"]
+    at = {s.get("id"): n for n, s in enumerate(steps)}
+    assert at["key"] < at["reuse"] < at["decide"] < at["wrapper"], "the decision reads the key, and the two last steps stay the last"
+    key = steps[at["key"]]
+    assert ('scripts/ci_round_key.py --images runner-images --event "$EVENT" --ref "$REF" --ref-type "$REF_TYPE" --head-ref "$HEAD_REF" '
+            '--line-file ci/wrapper-line --dir "$RUNNER_TEMP"') in key["run"] and "if" not in key
+    assert key["env"] == {"GH_TOKEN": "${{ github.token }}", "EVENT": "${{ github.event_name }}", "REF": "${{ github.ref }}",
+                          "REF_TYPE": "${{ github.ref_type }}", "HEAD_REF": "${{ github.head_ref || github.ref_name }}"}
+    where = next(s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact@"))
+    assert where["with"] == {"pattern": "runner-image-*", "path": "runner-images"}
+    uploads = [s for s in steps[at["key"]:] if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert [(s["with"]["name"], s["with"]["path"], s["with"]["if-no-files-found"]) for s in uploads] == [
+        (f"{which}-round-${{{{ steps.key.outputs.{which} }}}}", f"${{{{ runner.temp }}}}/{which}-round.json", "ignore")
+        for which in ("core", "wrapper")]
+    images = jobs["images"]
+    assert "if" not in images and "needs" not in images, "a job skipped in a chain of needs skips what comes after it"
+    assert images["runs-on"] == "${{ matrix.label }}" and "images" in jobs["wrapper-job-needed"]["needs"]
 
 
 def test_the_long_jobs_are_skipped_on_a_reuse_and_only_those():
@@ -201,7 +272,7 @@ def test_the_gate_is_red_for_a_skip_that_no_reuse_explains_and_for_a_run_a_reuse
         results[job] = "failure"
         assert _gate(results, True, False).returncode != 0, job
     # the jobs that still run are still asked for
-    for job in ("msix-host", "regressions-prove", "short", "wrapper-job-needed"):
+    for job in ("msix-host", "regressions-prove", "short", "images", "wrapper-job-needed"):
         results = _reused_results()
         results[job] = "skipped"
         assert _gate(results, True, False).returncode != 0, f"the gate passed with {job} = skipped"

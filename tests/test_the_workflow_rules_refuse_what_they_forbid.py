@@ -145,3 +145,142 @@ def test_the_command_is_red_with_exit_code_one(tmp_path, capsys):
     judge(tmp_path, ci=ci(job("self-hosted")))
     assert rules.main(["--root", str(tmp_path), "--short-check", "ci.yml:short-check"]) == 1
     assert "::error::ci.yml, job proof: the runner `self-hosted`" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------------- rule 5: the images of a round whose verdict is reused
+
+OUTSIDE = "oss-invisible/playwright/.github/workflows/linux-deps.yml@" + "a" * 40
+
+
+def images(*labels):
+    listed = ", ".join(labels)
+    return job("${{ matrix.label }}", matrix(f"label: [{listed}]")).replace("  proof:", "  images:")
+
+
+def judge_round(tmp_path, body, recorded, external="", round_files="ci.yml", images_job="ci.yml:images", **others):
+    folder = tmp_path / ".github" / "workflows"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "ci.yml").write_text(ci(body + images(*recorded)), encoding="utf-8")
+    for name, text in others.items():
+        (folder / f"{name}.yml").write_text(text, encoding="utf-8")
+    return rules.check(tmp_path, "ci.yml:short-check", "", round_files, images_job, external)
+
+
+CALLED = "on:\n  workflow_call:\njobs:\n  legs:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-2025]\n    steps: [{run: 'true'}]\n"
+CALLS = "  local:\n    needs: [short-check]\n    uses: ./.github/workflows/legs.yml\n" + f"  outside:\n    needs: [short-check]\n    uses: {OUTSIDE}\n"
+
+
+def test_the_images_job_that_records_every_label_of_the_round_is_kept(tmp_path):
+    body = job("windows-11-arm") + CALLS
+    recorded = ["ubuntu-latest", "windows-11-arm", "windows-2025", "ubuntu-24.04"]
+    assert judge_round(tmp_path, body, recorded, f"{OUTSIDE} = ubuntu-24.04", legs=CALLED) == []
+
+
+@pytest.mark.parametrize("lacking, where", [
+    ("windows-11-arm", "ci.yml, job proof"),     # a job of the round itself
+    ("windows-2025", "legs.yml, job legs"),      # a job of a local workflow the round calls
+    ("ubuntu-24.04", "ci.yml, job outside"),     # a workflow of another repository
+])
+def test_a_label_of_the_round_that_is_not_recorded_is_red(tmp_path, lacking, where):
+    recorded = [label for label in ("ubuntu-latest", "windows-11-arm", "windows-2025", "ubuntu-24.04") if label != lacking]
+    wrong = judge_round(tmp_path, job("windows-11-arm") + CALLS, recorded, f"{OUTSIDE} = ubuntu-24.04", legs=CALLED)
+    assert len(wrong) == 1 and wrong[0].startswith(f"{where}: runs on `{lacking}`") and "Fix:" in wrong[0], wrong
+
+
+def test_a_label_recorded_that_no_job_of_the_round_runs_on_is_red(tmp_path):
+    wrong = judge_round(tmp_path, job("ubuntu-latest"), ["ubuntu-latest", "windows-2022"], other="on: [workflow_dispatch]\njobs:\n" + SHORT + job("windows-2022"))
+    assert len(wrong) == 1 and "records `windows-2022`" in wrong[0], wrong
+
+
+@pytest.mark.parametrize("external, red", [
+    ("", "images nothing here knows"),
+    (OUTSIDE.replace("a" * 40, "b" * 40) + " = ubuntu-latest", "called by no job of the round"),
+    (f"{OUTSIDE} =", "names no label"),
+])
+def test_a_workflow_of_another_repository_has_its_labels_declared(tmp_path, external, red):
+    wrong = judge_round(tmp_path, job("ubuntu-latest") + f"  outside:\n    needs: [short-check]\n    uses: {OUTSIDE}\n", ["ubuntu-latest"], external)
+    assert any(red in line for line in wrong), wrong
+
+
+@pytest.mark.parametrize("round_files, images_job, external, red", [
+    ("ci.yml", "", "", "go together"),
+    ("", "ci.yml:images", "", "go together"),
+    ("", "", f"{OUTSIDE} = ubuntu-latest", "go together"),
+    ("ci.yml", "ci.yml:gone", "", "no such job"),
+    ("gone.yml", "ci.yml:images", "", "is no workflow here"),
+])
+def test_the_inputs_of_the_images_rule_name_what_exists(tmp_path, round_files, images_job, external, red):
+    wrong = judge_round(tmp_path, job("ubuntu-latest"), ["ubuntu-latest"], external, round_files, images_job)
+    assert any(red in line for line in wrong), wrong
+
+
+def test_the_action_passes_the_inputs_of_the_images_rule():
+    action = (ACTION / "action.yml").read_text(encoding="utf-8")
+    for given, variable, flag in (("round", "ROUND", "--round"), ("images-job", "IMAGES_JOB", "--images-job"),
+                                  ("external-labels", "EXTERNAL_LABELS", "--external-labels")):
+        assert f"{variable}: ${{{{ inputs.{given} }}}}" in action and f'{flag} "${variable}"' in action
+
+
+# ------------------------------------------------------------------------- the guard: the check a change cannot switch off
+
+STEP = "oss-invisible/core/.github/actions/workflow-rules@" + "c" * 40
+
+
+def holds(short="ci.yml:short-check", exceptions="", uses=STEP, **more):
+    """A workflow text whose short check runs the rules with these inputs."""
+    given = {"short-check": short, **({"exceptions": exceptions} if exceptions else {}), **more}
+    with_ = "".join(f"          {key}: '{value}'\n" for key, value in given.items())
+    return ("on: [push, pull_request]\njobs:\n  short-check:\n    runs-on: ubuntu-latest\n    steps:\n"
+            f"      - uses: {uses}\n        with:\n{with_}")
+
+
+def guard(tmp_path, capsys, base: str, change: str, **others):
+    for side, text in (("base", base), ("change", change)):
+        folder = tmp_path / side / ".github" / "workflows"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "ci.yml").write_text(text, encoding="utf-8")
+    for name, text in others.items():
+        (tmp_path / "change" / ".github" / "workflows" / f"{name}.yml").write_text(text, encoding="utf-8")
+    rc = rules.main(["--root", str(tmp_path / "change"), "--config-from", str(tmp_path / "base")])
+    return rc, capsys.readouterr().out
+
+
+def test_the_guard_keeps_a_change_that_keeps_the_rules(tmp_path, capsys):
+    rc, said = guard(tmp_path, capsys, holds(), holds() + job("ubuntu-latest"))
+    assert rc == 0 and "workflow rules: kept" in said and "::warning::" not in said, said
+
+
+@pytest.mark.parametrize("change, red", [
+    (holds() + job("self-hosted"), "the runner `self-hosted`"),
+    (ci(job("ubuntu-latest")), "takes the step that runs these rules out"),
+    (holds(short="ci.yml:proof") + "  proof:\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n", "does not wait for the short check"),
+    (holds() + "  proof:\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n", "does not wait for the short check"),
+])
+def test_the_guard_is_red_whatever_the_change_writes_in_its_own_files(tmp_path, capsys, change, red):
+    rc, said = guard(tmp_path, capsys, holds(), change)
+    assert rc == 1 and red in said, said
+
+
+def test_the_guard_accepts_a_new_exception_and_names_it(tmp_path, capsys):
+    other = "on: [push]\njobs:\n  alone:\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"
+    rc, said = guard(tmp_path, capsys, holds(), holds(exceptions="other.yml = a measurement"), other=other)
+    assert rc == 0 and "::warning::the change adds to `exceptions`: other.yml = a measurement" in said, said
+
+
+def test_the_guard_has_nothing_to_hold_a_repository_without_the_step_to(tmp_path, capsys):
+    rc, said = guard(tmp_path, capsys, ci(), holds())
+    assert rc == 1 and "runs these rules in no step" in said, said
+
+
+def test_the_guard_does_not_take_its_own_step_for_the_configuration(tmp_path, capsys):
+    own = ("  guard:\n    needs: [short-check]\n    runs-on: ubuntu-latest\n    steps:\n"
+           "      - uses: ./core/.github/actions/workflow-rules\n        with: {root: change, config-from: base}\n")
+    assert [where for where, _ in rules.rules_steps(_folder(tmp_path, holds() + own))] == ["ci.yml:short-check"]
+
+
+def _folder(tmp_path, text):
+    folder = tmp_path / "one" / ".github" / "workflows"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "ci.yml").write_text(text, encoding="utf-8")
+    return tmp_path / "one"
+

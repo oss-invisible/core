@@ -1,6 +1,7 @@
 """The rules every workflow of a repository keeps (.github/actions/workflow-rules).
 
     python rules.py --root . --short-check ci.yml:short-check [--exceptions "file.yml[:job] = reason"]
+    python rules.py --root change --config-from base        (the check a change cannot switch off: see `guard_config`)
 
 1. Every `runs-on` is one of ALLOWED. Matrix values, include entries, the options of a dispatch choice and the
    expressions that end in a literal are followed; whatever cannot be followed to labels is red.
@@ -9,6 +10,9 @@
    local reusable workflows, has the short check among its ancestors, or is an exception with its reason.
 4. A reusable workflow of another repository is one of the organization, cited by commit: its own repository checks
    its runners.
+5. With `round` and `images-job`: the matrix of the images job (what the key of a reused verdict records) holds the
+   labels the round's jobs run on, no more and no less. The round is the jobs of the files named, with the local
+   workflows they call; the labels of a workflow of another repository are declared in `external-labels`.
 """
 from __future__ import annotations
 
@@ -29,6 +33,10 @@ FORBIDDEN_EVENTS = {
 }
 CHANGE_EVENTS = {"push", "pull_request", "merge_group", "release", "repository_dispatch"}
 ORGANIZATION_CALL = re.compile(r"oss-invisible/[\w.-]+/\.github/workflows/[\w.-]+\.ya?ml@[0-9a-f]{40}")
+#: A step that runs these rules: the local path in this repository, or this path cited by commit in another one.
+RULES_STEP = re.compile(r"(?:^|/)\.github/actions/workflow-rules(?:@[\w./-]+)?$")
+#: What the guard reads from the base of a change and never from the change: what the rules are applied to.
+HELD = ("short-check", "round", "images-job")
 
 
 class Unresolved(Exception):
@@ -139,21 +147,29 @@ def reference_of(events: dict, job: dict):
     return reference
 
 
-def wrong_labels(events: dict, job: dict) -> list[str]:
+def labels_of(events: dict, job: dict) -> list | str:
+    """The labels a job can run on, or a sentence saying why they cannot be followed."""
     reference = reference_of(events, job)
     pending, labels = expand_or_say(job.get("runs-on"), reference), []
     if isinstance(pending, str):
-        return [pending]
+        return pending
     while pending:
         value = pending.pop()
         if isinstance(value, list):
             for item in value:
                 more = expand_or_say(item, reference)
                 if isinstance(more, str):
-                    return [more]
+                    return more
                 pending += more
         else:
             labels.append(value)
+    return labels
+
+
+def wrong_labels(events: dict, job: dict) -> list[str]:
+    labels = labels_of(events, job)
+    if isinstance(labels, str):
+        return [labels]
     wrong = sorted({f"the runner `{label}`" for label in labels if not (isinstance(label, str) and label in ALLOWED)})
     return wrong or ([] if labels else ["an empty `runs-on`"])
 
@@ -208,7 +224,80 @@ def read_exceptions(text: str) -> tuple[dict[str, str], list[str]]:
     return exceptions, wrong
 
 
-def check(root: Path, short_check: str, exceptions_text: str = "") -> list[str]:
+def read_external(text: str) -> tuple[dict[str, list[str]], list[str]]:
+    declared, wrong = {}, []
+    for line in (text or "").splitlines():
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        uses, _, labels = line.partition("=")
+        names = [label.strip() for label in labels.split(",") if label.strip()]
+        if not names:
+            wrong.append(f"external-labels: `{line.strip()}` names no label. Fix: write it as `<uses> = label, label`")
+        declared[uses.strip()] = names
+    return declared, wrong
+
+
+def round_images(workflows: dict, round_files: str, images_job: str, external_text: str = "") -> list[str]:
+    """Rule 5: the labels the images job records are the labels the round runs on."""
+    if not round_files and not images_job and not external_text.strip():
+        return []
+    if not (round_files and images_job):
+        return ["round and images-job go together. Fix: give both inputs, or neither"]
+    declared, wrong = read_external(external_text)
+    images_file, _, images_name = images_job.rpartition(":")
+    images = ((workflows.get(images_file) or {}).get("jobs") or {}).get(images_name)
+    if images is None:
+        return [*wrong, f"images-job `{images_job}`: no such job. Fix: write it as `file.yml:job`"]
+    recorded = labels_of(events_of(workflows[images_file]), images)
+    if isinstance(recorded, str):
+        return [*wrong, f"images-job `{images_job}`: {recorded}. Fix: a literal matrix of labels"]
+
+    wanted, used, seen = {}, set(), set()
+
+    def walk(file: str) -> None:
+        if file in seen:
+            return
+        seen.add(file)
+        for name, job in (workflows[file].get("jobs") or {}).items():
+            if (file, name) == (images_file, images_name):
+                continue
+            uses = job.get("uses")
+            if uses:
+                callee = local_call(job)
+                if callee in workflows:
+                    walk(callee)
+                elif uses in declared:
+                    used.add(uses)
+                    for label in declared[uses]:
+                        wanted.setdefault(label, f"{file}, job {name}")
+                elif callee is None:
+                    wrong.append(f"{file}, job {name}: the round calls `{uses}`, whose images nothing here knows. Fix: declare "
+                                 "its labels in the `external-labels` input")
+                continue
+            labels = labels_of(events_of(workflows[file]), job)
+            if not isinstance(labels, str):  # what cannot be followed is red by rule 1
+                for label in labels:
+                    wanted.setdefault(str(label), f"{file}, job {name}")
+
+    for file in (part.strip() for part in round_files.split(",") if part.strip()):
+        if file in workflows:
+            walk(file)
+        else:
+            wrong.append(f"round: `{file}` is no workflow here. Fix: the file name")
+    for uses in declared:
+        if uses not in used:
+            wrong.append(f"external-labels: `{uses}` is called by no job of the round. Fix: remove the line, or write the new commit")
+    have = {str(label) for label in recorded}
+    for label in sorted(set(wanted) - have):
+        wrong.append(f"{wanted[label]}: runs on `{label}`, which `{images_job}` does not record, so a verdict would be reused after "
+                     f"that image changed. Fix: add the label to its matrix")
+    for label in sorted(have - set(wanted)):
+        wrong.append(f"images-job `{images_job}`: records `{label}`, which no job of the round runs on. Fix: remove it")
+    return wrong
+
+
+def check(root: Path, short_check: str, exceptions_text: str = "", round_files: str = "", images_job: str = "",
+          external_text: str = "") -> list[str]:
     folder = Path(root) / ".github" / "workflows"
     files = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")])
     if not files:
@@ -240,6 +329,8 @@ def check(root: Path, short_check: str, exceptions_text: str = "") -> list[str]:
                 wrong.append(f"{file}, job {name}: {', '.join(labels)}. Fix: use one of {', '.join(ALLOWED)}, written "
                              "literally, in a matrix list, as the options of a `choice` input or as "
                              "`${{{{ <condition> && '<label>' || '<label>' }}}}`")
+
+    wrong += round_images(workflows, round_files, images_job, external_text)
 
     short_file, _, short_job = short_check.rpartition(":")
 
@@ -284,13 +375,75 @@ def check(root: Path, short_check: str, exceptions_text: str = "") -> list[str]:
     return wrong
 
 
+def rules_steps(root: Path) -> list[tuple[str, dict[str, str]]]:
+    """(`file:job`, `with`) of every step of a repository that runs these rules on its own workflows."""
+    found = []
+    folder = Path(root) / ".github" / "workflows"
+    for path in sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError:
+            continue  # `check` says it is not YAML
+        for name, job in (data.get("jobs") or {}).items():
+            for step in job.get("steps") or []:
+                given = step.get("with") or {}
+                if RULES_STEP.search(str(step.get("uses") or "")) and "config-from" not in given:  # not the guard itself
+                    found.append((f"{path.name}:{name}", {key: str(value) for key, value in given.items()}))
+    return found
+
+
+def guard_config(root: Path, base: Path) -> tuple[dict[str, str] | None, list[str], list[str]]:
+    """(the inputs to check a change with, what is wrong, what the reviewer must see).
+
+    HELD comes from the base: a change cannot rename the short check, or leave the reused round, in the same step that would be judged by
+    it. The exceptions and the labels of the called workflows come from the change, because a new job or a new commit of a called
+    workflow needs them in the same change; what differs from the base is named."""
+    held = rules_steps(base)
+    if not held:
+        return None, ["the base of the change runs these rules in no step, so there is nothing to hold it to. Fix: merge the step "
+                      "that runs them first"], []
+    wrong, notes = [], []
+    if len({tuple(sorted(given.items())) for _, given in held}) > 1:
+        wrong.append(f"the base runs these rules with different inputs ({', '.join(where for where, _ in held)}). Fix: one configuration")
+    before = held[0][1]
+    mine = rules_steps(root)
+    if not mine:
+        wrong.append("the change takes the step that runs these rules out of its workflows. Fix: keep it")
+    theirs = mine[0][1] if mine else before
+    given = {key: before.get(key, "") for key in HELD}
+    for key in HELD:
+        if "${{" in given[key]:
+            wrong.append(f"`{key}` of the base is an expression, which cannot be read as data. Fix: write it literally")
+        if theirs.get(key, "") != given[key]:
+            notes.append(f"the change sets `{key}` to `{theirs.get(key, '')}`; the base's `{given[key]}` is what is checked")
+    for key, read in (("exceptions", read_exceptions), ("external-labels", read_external)):
+        given[key] = theirs.get(key, "")
+        old, new = read(before.get(key, ""))[0], read(given[key])[0]
+        notes += [f"the change adds to `{key}`: {name} = {new[name]}" for name in new if new[name] != old.get(name)]
+    return given, wrong, notes
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=".")
-    parser.add_argument("--short-check", required=True)
+    parser.add_argument("--short-check", default="")
+    parser.add_argument("--config-from", default="", help="a checkout of the base of the change: the guard's configuration")
     parser.add_argument("--exceptions", default="")
+    parser.add_argument("--round", default="")
+    parser.add_argument("--images-job", default="")
+    parser.add_argument("--external-labels", default="")
     args = parser.parse_args(argv)
-    wrong = check(Path(args.root), args.short_check, args.exceptions)
+    if args.config_from:
+        given, wrong, notes = guard_config(Path(args.root), Path(args.config_from))
+        for line in notes:
+            print(f"::warning::{line}")
+        if given is not None:
+            wrong += check(Path(args.root), given["short-check"], given["exceptions"], given["round"], given["images-job"],
+                           given["external-labels"])
+    elif not args.short_check:
+        parser.error("--short-check is required without --config-from")
+    else:
+        wrong = check(Path(args.root), args.short_check, args.exceptions, args.round, args.images_job, args.external_labels)
     for line in wrong:
         print(f"::error::{line}")
     if not wrong:

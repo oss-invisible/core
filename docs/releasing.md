@@ -8,7 +8,9 @@ A rule about these workflows lives here; other files link to it.
   proves something waits for it: a red there starts nothing else.
 - A pull request runs `ci.yml`; `gate` is the check the branch protection asks for.
 - A push of a branch that is not `main`, a `release/*` or an engine line runs `branch.yml`, which calls `short.yml` and
-  nothing else: the whole round starts when a pull request is opened.
+  nothing else: the whole round starts when a pull request is opened. The branch round stands aside where an open pull
+  request of the branch covers the pushed commit (`scripts/ci_branch_route.py`: GitHub says it is mergeable); a pull
+  request in conflict gets no `pull_request` run, so there the push runs the short check.
 - A push to `main` or to an engine line (`engine/firefox-<N>`) runs `ci.yml`. On an engine line, and in the merge queue, the
   `gate` signs its verdict over the wheel and the sdist that the job `package-dist` built (`.github/actions/verdict`,
   `.github/actions/attest-verdict`). The signature names the tree, the run, the engine and the files.
@@ -16,10 +18,14 @@ A rule about these workflows lives here; other files link to it.
   version the index serves and the ledger lacks is red there, before `publish.yml` would refuse it.
 - While the engine of a line has no release yet, `ci/engine-candidate.json` names the run that built it
   (`.github/actions/engine-candidate`).
-- A push to `main` of a commit the merge queue has tested (a green `merge_group` run of `ci.yml` on that very sha) reuses that
-  verdict (`scripts/ci_reuse_verdict.py`): the long jobs (`tests`, both `default-selection-stays-inside`, `branding-is-retail`,
-  `zone-names-are-the-ones-of-windows`) are skipped and declared to `gate`, the wide judge says it has nothing to do, and the
-  wrapper's jobs are not asked for when the queue ran them. Every other push runs everything.
+- A push to `main` of a commit the merge queue has tested reuses that verdict (`scripts/ci_reuse_verdict.py`) only where the
+  queue's green `merge_group` run of that very sha recorded the same key (`scripts/ci_round_key.py`: the tree, the image of
+  every machine the round runs on, which the job `images` reads, the versions of the packages a step installs, since the core
+  has no lock file, what a job downloads by a moving name, and for the wrapper's jobs the wrapper's commit). Then the long
+  jobs (`tests`, both `default-selection-stays-inside`, `branding-is-retail`, `zone-names-are-the-ones-of-windows`,
+  `user-install`) are skipped and declared to `gate`, the wide judge says it has nothing to do, and the wrapper's jobs are not
+  asked for when the queue ran them. Another key, a part of it that cannot be read, or a record that is gone (it is kept 7
+  days) runs everything, like every other push.
 
 ## The release
 
@@ -46,6 +52,10 @@ By hand (`publish.yml` on the release line) it does what is missing and uploads 
 `chain-guard.yml`, `noreply-identity.yml`, `sheets.yml`, `retail-capture.yml`, `retail-window-geometry.yml`;
 `wrapper-on-this-core.yml` and `wrapper-unit-on-this-core.yml` are called by `ci.yml`.
 
+`guard.yml` holds the rules of the workflows on a change from outside it: it reads the change's workflow files as data, takes
+the rules from `main` and their configuration from the base of the change. An organization ruleset is what requires it; in
+this repository it runs only with the repository variable `WORKFLOW_GUARD` set to `on`.
+
 ## The map, written by `scripts/workflow_map.py`
 
 <!-- workflow-map:begin -->
@@ -53,7 +63,8 @@ By hand (`publish.yml` on the release line) it does what is missing and uploads 
 |---|---|---|---|---|
 | `branch.yml` | push (branches-ignore: main, engine/**, gh-readonly-queue/**, release/**, probe/**, proof/**, study/**, caccia/**, hunt/**) | route, ci (calls short.yml), verdict | verdict: route, ci | - |
 | `chain-guard.yml` | push (branches: main; paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml), pull_request (paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml) | tests, bite, verdict | verdict: tests, bite | - |
-| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, user-install (calls user-install.yml), gate | gate: noreply-identity, tests, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, short | the merge (required check `gate`) |
+| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, images, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, user-install (calls user-install.yml), gate | gate: noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, short | the merge (required check `gate`) |
+| `guard.yml` | pull_request, merge_group | guard | - | - |
 | `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
 | `publish.yml` | push (branches: release/**), workflow_dispatch | already-published, gate, upload, on-index, user-install (calls user-install.yml), release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
 | `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |

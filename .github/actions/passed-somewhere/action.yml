@@ -14,7 +14,7 @@ runs:
       run: |
         d="$RUNNER_TEMP/somewhere"
         mkdir -p "$d"
-        git fetch -q --depth 1 origin main
+        python scripts/ci_git_network.py git fetch -q --depth 1 origin main
         if git show FETCH_HEAD:scripts/ci_skips.py > "$d/ci_skips.py" && grep -q '^def somewhere(' "$d/ci_skips.py" \
             && git show FETCH_HEAD:ci/runs-in-no-job.json > "$d/runs-in-no-job.json"; then
           echo "the judge and the list are main's"

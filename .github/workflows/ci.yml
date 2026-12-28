@@ -894,8 +894,33 @@ jobs:
   # e2e job does. INVISIBLE_CORE_PIN=allow and INVISIBLE_CORE_AUTOFIX=off: the
   # wrapper checks its pin at import, and the repair would put the pinned core back
   # over the one under test.
+  # THE IMAGE OF EVERY MACHINE OF THE ROUND, one of the parts of the key a push to main needs to reuse the merge queue's verdict
+  # (scripts/ci_round_key.py). The labels are the ones the round's jobs run on: the rule of .github/actions/workflow-rules (short.yml) holds them.
+  images:
+    name: images
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [ubuntu-latest, ubuntu-24.04, windows-latest, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 10
+    env:
+      TEMP: ${{ startsWith(matrix.label, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.label, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - name: the image of this machine
+        shell: bash
+        run: |
+          printf '%s\n' "${ImageOS:-}-${ImageVersion:-}" > image.txt
+          cat image.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: runner-image-${{ matrix.label }}
+          path: image.txt
+          overwrite: true
+
   wrapper-job-needed:
-    needs: [short]
+    needs: [short, images]
     name: wrapper-job-needed
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -907,6 +932,9 @@ jobs:
       # skipped (`reuse-core`), and the wrapper's jobs are not asked for when the queue ran them (`run` is false then).
       run: ${{ steps.reuse.outputs.wrapper != 'true' && steps.decide.outputs.run || 'false' }}
       reuse-core: ${{ steps.reuse.outputs.core }}
+      # What `user-install` installs in a run of this workflow: the wheel of this tree, since nothing of it is published yet.
+      user-install-source: git
+      user-install-version: ''
       # The wrapper commit this run tries, resolved ONCE below and handed to every leg (empty where `run` is not true).
       wrapper-sha: ${{ steps.wrapper.outputs.sha }}
       wrapper-main-sha: ${{ steps.wrapper.outputs.main_sha }}
@@ -951,8 +979,45 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify_series_run.sh
+      # THE KEY OF THE ROUND (scripts/ci_round_key.py): the merge queue records its verdict with it, a push to main compares it. These steps
+      # carry no `if:` (the job must not be skippable): a key is computed only on those two events, and an upload with no file uploads nothing.
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: runner-image-*
+          path: runner-images
+      - id: key
+        name: the key of this round
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if [ "$EVENT" = "merge_group" ] || [ "$REF" = "refs/heads/main" ]; then
+            python -m pip install --quiet "uv==0.14.0"
+          fi
+          python3 scripts/ci_round_key.py --images runner-images --event "$EVENT" --ref "$REF" --ref-type "$REF_TYPE" --head-ref "$HEAD_REF" --line-file ci/wrapper-line --dir "$RUNNER_TEMP"
+      # The merge group run that succeeds with these uploaded is the only verdict a push to main may reuse.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: core-round-${{ steps.key.outputs.core }}
+          path: ${{ runner.temp }}/core-round.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: wrapper-round-${{ steps.key.outputs.wrapper }}
+          path: ${{ runner.temp }}/wrapper-round.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
       # WHAT THE MERGE QUEUE ALREADY PROVED (scripts/ci_reuse_verdict.py): only a push to main, only of a sha a green merge group run of this
-      # workflow tested. Anything else, or an answer of the API that cannot be read, reuses nothing.
+      # workflow tested and recorded with today's key. Anything else, or an answer of the API that cannot be read, reuses nothing.
       - id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1283,10 +1348,11 @@ jobs:
       contents: read
     uses: ./.github/workflows/user-install.yml
     with:
-      source: git
+      source: ${{ needs.wrapper-job-needed.outputs.user-install-source }}
+      version: ${{ needs.wrapper-job-needed.outputs.user-install-version }}
 
   gate:
-    needs: [noreply-identity, tests, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
+    needs: [noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
             engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, short]
     if: always()
@@ -1326,6 +1392,8 @@ jobs:
           echo "wide-judge: ${{ needs.wide-judge.result }}"
           echo "short: ${{ needs.short.result }}"
           test "${{ needs.short.result }}" = "success"
+          echo "images: ${{ needs.images.result }}"
+          test "${{ needs.images.result }}" = "success"
           echo "user-install: ${{ needs.user-install.result }}"
           echo "package-dist: ${{ needs.package-dist.result }}"
           test "${{ needs.package-dist.result }}" = "success"

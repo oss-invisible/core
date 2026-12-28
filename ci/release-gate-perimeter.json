@@ -549,6 +549,17 @@
       "twin": "ci-gate-user-install-is-green"
     },
     {
+      "id": "ci-gate-images-is-green",
+      "source": "ci.yml:gate",
+      "check": "images=success",
+      "kind": "positive",
+      "covers": "job images succeeded (positive): the image of every machine the round runs on was read for its key",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "ci-gate-tests-is-green",
       "source": "ci.yml:gate",
       "check": "tests=success",

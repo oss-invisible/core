@@ -5,9 +5,10 @@ name: branch
 
 # THE ROUND OF A BRANCH THAT HAS NO PULL REQUEST IS THE SHORT CHECK ONLY. ci.yml runs on pull requests, on the merge queue and on
 # main; a branch pushed without a pull request runs short.yml here (lint, registry, language, workflows, documents: what only reads
-# files), and the whole round starts when a pull request is opened. A branch with an open pull request (any base: ci.yml's
-# `pull_request` has no branch filter) starts nothing here: the pull request's own round already runs on that commit and a second one
-# must not start (one run per commit: tests/test_ci_runs_once_per_commit.py). The queue's branches (`gh-readonly-queue/**`) have
+# files), and the whole round starts when a pull request is opened. A branch with an open pull request that can be merged (any base:
+# ci.yml's `pull_request` has no branch filter) starts nothing here: the pull request's own round already runs on that commit and a second
+# one must not start (one run per commit: tests/test_ci_runs_once_per_commit.py). A pull request in conflict with its base gets no round
+# from GitHub at all, so the branch round starts here (scripts/ci_branch_route.py). The queue's branches (`gh-readonly-queue/**`) have
 # their merge_group run; a tag is not a branch and does not start this.
 #
 # The required check `gate` (ruleset 28157060 and the branch protection, app GitHub Actions) comes only from the
@@ -31,8 +32,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Is there an open pull request for this branch? The branch name is untrusted: it reaches the script through `env:` only. A
-  # call that fails is red, never "no pull request" (that would start a second round, or none).
+  # Does a pull request round cover this commit (scripts/ci_branch_route.py)? The branch name is untrusted: it reaches the script
+  # through `env:` only. A call that fails is red, never "no pull request" (that would start a second round, or none).
   route:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -42,22 +43,15 @@ jobs:
     outputs:
       run: ${{ steps.route.outputs.run }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - id: route
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          numbers="$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$OWNER:$BRANCH" --jq 'map(.number|tostring)|join(" ")')"
-          if [ -n "$numbers" ]; then
-            echo "the branch has an open pull request ($numbers): its round runs on this commit, none starts here"
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "the branch has no open pull request: its round starts here"
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+          SHA: ${{ github.sha }}
+        run: python3 scripts/ci_branch_route.py
 
   ci:
     needs: route

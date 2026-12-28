@@ -7,16 +7,39 @@
 #       exceptions: |                          # one per line, each with its reason
 #         publish.yml = runs after the verdict of the tree it publishes
 #         branch.yml:route = decides whether the branch runs at all
+#       round: ci.yml                          # only where a verdict is reused: the files of the round
+#       images-job: ci.yml:images              # the job whose matrix records the image of every label of the round
+#       external-labels: |                     # the labels of each workflow of another repository the round calls
+#         oss-invisible/<repo>/.github/workflows/<file>.yml@<40 hex> = ubuntu-24.04
+#
+# The organization's guard (.github/workflows/guard.yml) instead gives `root` and `config-from`: a change cannot switch it off.
 name: workflow-rules
 description: >-
   Red for a runner outside the standard list, a workflow on a date, pull_request_target, workflow_run,
-  or a job of a change that does not wait for the short check.
+  a job of a change that does not wait for the short check, or a label of a round whose image is not recorded.
 inputs:
   short-check:
-    description: "The job every proof job waits for: `file.yml:job`, or `job`"
-    required: true
+    description: "The job every proof job waits for: `file.yml:job`, or `job`; required without config-from"
+    required: false
+    default: ""
+  config-from:
+    description: "A checkout of the base of the change: the guard reads the short check, the round and the images job from it"
+    required: false
+    default: ""
   exceptions:
     description: "Jobs that need not wait, one `file.yml[:job] = reason` per line; one that excuses nothing is red"
+    required: false
+    default: ""
+  round:
+    description: "The workflow files of the round whose verdict is reused (comma separated); with images-job"
+    required: false
+    default: ""
+  images-job:
+    description: "`file.yml:job` whose matrix records the image of every label the round runs on; with round"
+    required: false
+    default: ""
+  external-labels:
+    description: "One `<uses> = label, label` per line, for each workflow of another repository the round calls"
     required: false
     default: ""
   root:
@@ -36,5 +59,11 @@ runs:
       env:
         ROOT: ${{ inputs.root }}
         SHORT_CHECK: ${{ inputs.short-check }}
+        CONFIG_FROM: ${{ inputs.config-from }}
         EXCEPTIONS: ${{ inputs.exceptions }}
-      run: python "${{ github.action_path }}/rules.py" --root "$ROOT" --short-check "$SHORT_CHECK" --exceptions "$EXCEPTIONS"
+        ROUND: ${{ inputs.round }}
+        IMAGES_JOB: ${{ inputs.images-job }}
+        EXTERNAL_LABELS: ${{ inputs.external-labels }}
+      run: >-
+        python "${{ github.action_path }}/rules.py" --root "$ROOT" --short-check "$SHORT_CHECK" --exceptions "$EXCEPTIONS"
+        --round "$ROUND" --images-job "$IMAGES_JOB" --external-labels "$EXTERNAL_LABELS" --config-from "$CONFIG_FROM"
