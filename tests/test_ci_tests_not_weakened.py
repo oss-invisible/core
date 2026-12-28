@@ -316,3 +316,71 @@ def test_a_conftest_that_gives_fewer_cases_is_red(tmp_path, capsys):
 def test_a_test_taken_out_of_collection_is_red(tmp_path, capsys, path, text):
     code, out = run(tmp_path, capsys, {path: text})
     assert code == 1, out
+
+
+def history(tmp_path, *states: dict):
+    """A repository with one commit per state ({path: text}); returns its folder."""
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "main")
+    for files in states:
+        for rel, text in files.items():
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text(text, encoding="utf-8", newline="\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "c")
+    return str(repo)
+
+
+def judged(tmp_path, capsys, *states: dict):
+    """(what is red, the `JUDGE` lines) of the last commit."""
+    found = _load().judge(history(tmp_path, *states), "HEAD^", "HEAD", [])
+    return found, [line for line in capsys.readouterr().out.splitlines() if line.startswith("JUDGE ")]
+
+
+HELD = "from _lab import CASES\n" + case("CASES")
+
+
+@pytest.mark.parametrize("before,after,said", [
+    ({"tests/test_old.py": HELD}, {"tests/test_old.py": HELD.replace("assert n", "assert n, n")},
+     "JUDGE tests/test_old.py::test_n takes its cases from code or another module, they are not counted"),
+    ({"tests/test_old.py": case("sorted(open(__file__))")}, {"tests/test_old.py": case("sorted(open(__file__))") + "\n\nX = 1\n"},
+     "JUDGE tests/test_old.py::test_n takes its cases from code or another module, they are not counted"),
+    ({"tests/test_old.py": case('[("a", 1), ("b", 2)]')}, {"tests/test_old.py": case('[("a", 1), ("b", 900)]')},
+     "JUDGE tests/test_old.py::test_n has no fewer cases than before, and a value of them is gone or replaced"),
+    ({"tests/test_old.py": HELD, "tests/_lab.py": "CASES = [1, 2]\n"}, {"tests/_lab.py": "CASES = [1]\n"},
+     "JUDGE tests/test_old.py::test_n takes its cases from a module this change touches"),
+    ({"tests/test_old.py": "import _lab\n" + case("_lab.CASES"), "tests/_lab.py": "CASES = [1, 2]\n"}, {"tests/_lab.py": "CASES = [1]\n"},
+     "JUDGE tests/test_old.py::test_n takes its cases from a module this change touches"),
+    ({"tests/test_old.py": "from pkg.platforms import ALL\n" + case("sorted(ALL)"), "src/pkg/platforms.py": "ALL = [1, 2]\n"},
+     {"src/pkg/platforms.py": "ALL = [1]\n"}, "JUDGE tests/test_old.py::test_n takes its cases from a module this change touches"),
+    ({"tests/test_old.py": "from pkg import ALL\n" + case("ALL"), "src/pkg/platforms.py": "ALL = [1, 2]\n"},
+     {"src/pkg/platforms.py": "ALL = [1]\n"}, "JUDGE tests/test_old.py::test_n takes its cases from a module this change touches"),
+    ({"tests/conftest.py": fixture("params=[1, 2]").split("\n\ndef test_n")[0]},
+     {"tests/conftest.py": fixture("params=[1, 3]").split("\n\ndef test_n")[0]},
+     "JUDGE the fixture n of tests/conftest.py has no fewer cases than before, and a value of them is gone or replaced"),
+    ({"tests/conftest.py": "from _lab import CASES\n" + fixture("params=CASES").split("\n\ndef test_n")[0], "tests/_lab.py": "CASES = [1, 2]\n"},
+     {"tests/_lab.py": "CASES = [1]\n"}, "JUDGE the fixture n of tests/conftest.py takes its cases from a module this change touches"),
+    ({"tests/conftest.py": "def pytest_generate_tests(metafunc):\n    metafunc.parametrize('n', [1, 2])\n"},
+     {"tests/conftest.py": "def pytest_generate_tests(metafunc):\n    metafunc.parametrize('n', [1])\n"},
+     "JUDGE the pytest_generate_tests of tests/conftest.py takes its cases from code or another module, they are not counted"),
+], ids=["another-module-and-the-test-changes", "code-and-its-file-changes", "a-value-replaced", "the-module-of-the-cases",
+        "the-module-read-by-attribute", "a-product-module", "a-name-the-package-gives", "a-conftest-value", "a-conftest-module", "a-conftest-hook"])
+def test_what_the_count_cannot_say_is_named_for_the_judge(tmp_path, capsys, before, after, said):
+    found, lines = judged(tmp_path, capsys, before, after)
+    assert found == [] and lines == [said], (found, lines)
+
+
+@pytest.mark.parametrize("before,after", [
+    ({"tests/test_old.py": case("[1, 2]")}, {"tests/test_old.py": case("[1, 2, 3]")}),
+    ({"tests/test_old.py": OLD}, {"tests/test_old.py": OLD + "\n\nX = 1\n"}),
+    ({"tests/test_old.py": HELD, "tests/_lab.py": "CASES = [1, 2]\n"}, {"src/pkg/other.py": "A = 1\n"}),
+    ({"tests/test_old.py": "from pkg.launch import go\nfrom _lab import CASES\n" + case("CASES"), "src/pkg/launch.py": "go = 1\n"},
+     {"src/pkg/launch.py": "go = 2\n"}),
+    ({"tests/test_old.py": "from pkg import data\n" + case("data.ALL"), "src/pkg/data.py": "ALL = [1, 2]\n", "src/pkg/launch.py": "go = 1\n"},
+     {"src/pkg/launch.py": "go = 2\n"}),
+], ids=["a-value-added", "a-test-with-no-parameters", "a-module-no-cases-come-from", "a-module-the-file-imports-but-not-for-its-cases",
+        "another-module-of-the-same-package"])
+def test_the_judge_is_not_sent_to_a_test_the_change_does_not_reach(tmp_path, capsys, before, after):
+    found, lines = judged(tmp_path, capsys, before, after)
+    assert found == [] and lines == [], (found, lines)

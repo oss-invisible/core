@@ -369,3 +369,9 @@ def test_only_a_commit_of_the_core_that_moves_forward_is_no_loss(tmp_path):
     assert not verdict.pin_moves_forward(folder, use + new, use + old)
     assert not verdict.pin_moves_forward(folder, use + old, "oss-invisible/core/.github/actions/other@" + new)
     assert not verdict.pin_moves_forward(folder, use + old, use + "c" * 40)
+
+
+def test_the_guard_names_the_tests_whose_cases_it_cannot_count(tmp_path, capsys):
+    held = "import pytest\nfrom _lab import CASES\n\n\n" '@pytest.mark.parametrize("n", CASES)\ndef test_n(n):\n    assert n\n'
+    rc, out = judge(tmp_path, capsys, {"tests/_lab.py": "CASES = [1]\n"}, {"tests/test_held.py": held, "tests/_lab.py": "CASES = [1, 2]\n"})
+    assert rc == 0 and "JUDGE tests/test_held.py::test_n takes its cases from a module this change touches" in out, (rc, out)

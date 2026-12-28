@@ -25,6 +25,11 @@ An assertion is an `assert` (each operand of its `and` counts), a call of `raise
 WHAT IT CANNOT CALL RED it lists, green or red, under the title `assertions changed, for the judge`: every assertion that is gone or
 replaced, by test, with the file and the line before and after (another expected value, `==` turned into `>=`, `assert True` in its place).
 
+LEFT TO THE JUDGE (judgement, not a check). Cases that a test takes from code or from another module are not counted, and a value replaced
+while the cases stay as many is not red. Each such test that the change reaches (its file changes, or a module its cases are imported from
+does) gets a line `JUDGE <file>::<test> ...`, which turns nothing red. A fixture of a conftest.py gets the same. On 28 December 2026, 63 of
+the 5173 tests of invisible-core and 125 of the 9369 of invisible-playwright took their cases so.
+
 A TEST THAT WAS WRONG (against its source: retail, stock Firefox, the formula) is corrected with the label `test-corrected-from-source`,
 read from the event payload, with the source written in the card of the pull request. Only the pm sets the label, and the pm is the one who
 merges. No file in the branch can exempt a change, because nothing here reads one. A label put on after the run is read on the next push.
@@ -58,9 +63,9 @@ class CannotJudge(Exception):
     """The check could not be made: exit 2."""
 
 
-def _git(root: str, *args: str) -> str:
+def _git(root: str, *args: str, good: tuple[int, ...] = (0,)) -> str:
     done = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if done.returncode != 0:
+    if done.returncode not in good:
         raise CannotJudge("git %s exited %d: %s" % (" ".join(args), done.returncode, done.stderr.strip()[-300:]))
     return done.stdout
 
@@ -245,29 +250,49 @@ def written_over(tree: ast.Module, name: str) -> bool:
     return False
 
 
-def size(values: ast.expr | None, tree: ast.Module, defined: dict, seen: tuple = ()) -> int | None:
-    """How many values `values` gives, where the file itself says it; None where it does not."""
+def value_of(node: ast.expr, defined: dict) -> str:
+    """A value as the file writes it, with what the file defines for the names in it."""
+    names = reached({n.id for n in ast.walk(node) if isinstance(n, ast.Name)}, defined)
+    return ast.dump(node) + "".join(as_written(d) for name in sorted(names) for d in defined[name])
+
+
+def values_of(values: ast.expr | None, tree: ast.Module, defined: dict, seen: tuple = ()) -> collections.Counter | None:
+    """The values `values` gives, each with how many times, where the file itself says them; None where it does not."""
     if isinstance(values, (ast.List, ast.Tuple, ast.Set)):
-        parts = [size(e.value, tree, defined, seen) if isinstance(e, ast.Starred) else 1 for e in values.elts]
-        return None if None in parts else sum(parts)
+        found = collections.Counter()
+        for e in values.elts:
+            if not isinstance(e, ast.Starred):
+                found[value_of(e, defined)] += 1
+                continue
+            part = values_of(e.value, tree, defined, seen)
+            if part is None:
+                return None
+            found.update(part)
+        return found
     if isinstance(values, ast.Dict):
-        return None if None in values.keys else len(values.keys)
+        if None in values.keys:
+            return None
+        return collections.Counter(value_of(k, defined) + value_of(v, defined) for k, v in zip(values.keys, values.values))
     if isinstance(values, ast.BinOp) and isinstance(values.op, ast.Add):
-        parts = [size(side, tree, defined, seen) for side in (values.left, values.right)]
-        return None if None in parts else sum(parts)
+        parts = [values_of(side, tree, defined, seen) for side in (values.left, values.right)]
+        return None if None in parts else parts[0] + parts[1]
     if isinstance(values, ast.Name):
         made = defined.get(values.id, [])
         if values.id in seen or len(made) != 1 or not isinstance(made[0], (ast.Assign, ast.AnnAssign)) or written_over(tree, values.id):
             return None
-        return size(made[0].value, tree, defined, (*seen, values.id))
+        return values_of(made[0].value, tree, defined, (*seen, values.id))
     if isinstance(values, ast.Call):
         if _dotted(values.func) in ("list", "tuple", "sorted", "reversed", "enumerate") and values.args:
-            return size(values.args[0], tree, defined, seen)
+            return values_of(values.args[0], tree, defined, seen)
         if isinstance(values.func, ast.Attribute) and values.func.attr in ("items", "keys", "values"):
-            return size(values.func.value, tree, defined, seen)
+            return values_of(values.func.value, tree, defined, seen)
         if _dotted(values.func) == "range" and values.args and all(isinstance(a, ast.Constant) and isinstance(a.value, int) for a in values.args):
-            return len(range(*[a.value for a in values.args]))
+            return collections.Counter({ast.dump(values): len(range(*[a.value for a in values.args]))})
     return None
+
+
+def number(values: collections.Counter | None) -> int | None:
+    return None if values is None else sum(values.values())
 
 
 def fewer_cases(what: str, had: int | None, has: int | None) -> list[str]:
@@ -279,14 +304,118 @@ def fewer_cases(what: str, had: int | None, has: int | None) -> list[str]:
     return ["%s stays with %d cases, it had %d" % (what, has, had)] if has < had else []
 
 
-def fixtures_of(tree: ast.Module) -> dict[str, int | None]:
-    """The cases every fixture of a module gives, by name (one without `params` gives one)."""
+def fixtures_of(tree: ast.Module) -> dict[str, tuple[int | None, collections.Counter]]:
+    """The cases every fixture of a module gives, by name: how many and which (one without `params` gives one)."""
     found, defined = {}, definitions(tree.body)
     for name, nodes in defined.items():
         for node in nodes:
             fixture = fixture_of(node)
             if fixture:
-                found[name] = 1 if fixture[0] is None else size(fixture[0], tree, defined)
+                values = collections.Counter() if fixture[0] is None else values_of(fixture[0], tree, defined)
+                found[name] = (1 if fixture[0] is None else number(values), values or collections.Counter())
+    return found
+
+
+def unsaid(before: tuple, after: tuple) -> str | None:
+    """Why the judge is to look at cases that are not red, given how many and which they were and are; None if the count says it all."""
+    if before[0] is None or after[0] is None:
+        return "takes its cases from code or another module, they are not counted"
+    if before[1] - after[1]:
+        return "has no fewer cases than before, and a value of them is gone or replaced"
+    return None
+
+
+def sources(tree: ast.Module, name: str, node: ast.AST) -> tuple:
+    """What gives a test its cases: (the classes around it, its decorators and theirs, what its file and they define, the hooks of the
+    module, the names of those definitions its parameters come from, the expressions of its values)."""
+    classes = [classes_of(tree)[".".join(name.split(".")[:depth])] for depth in range(1, len(name.split(".")))]
+    decorators = [d for owner in (*classes, node) for d in owner.decorator_list]
+    defined = definitions(tree.body)
+    for c in classes:
+        defined.update(definitions(c.body))
+    arguments = {a.arg for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)}
+    hooks = [n for n in tree.body if (isinstance(n, FUNCTIONS) and n.name == "pytest_generate_tests")
+             or (n in defined.get("pytestmark", []) and ("parametrize" in ast.dump(n) or "usefixtures" in ast.dump(n)))]
+    named = {n.id for d in [*decorators, *hooks] for n in ast.walk(d) if isinstance(n, ast.Name)} | arguments
+    named |= {n.value for d in [*decorators, *hooks] for call in ast.walk(d) if isinstance(call, ast.Call) and _dotted(call.func).endswith("usefixtures")
+              for n in call.args if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    parameters = reached(named, defined)
+    marks = [n for body in (tree.body, *(c.body for c in classes)) for n in definitions(body).get("pytestmark", [])]
+    values = [v for d in (*decorators, *marks) for v in parametrized(d)]
+    for fixture_name, nodes in defined.items():
+        for fixture in filter(None, map(fixture_of, nodes)):
+            if fixture[0] is not None and (fixture_name in parameters or fixture[1]):
+                values.append(fixture[0])
+    return classes, decorators, defined, hooks, parameters, values
+
+
+def modules(path: str) -> set[str]:
+    """The names a .py file is imported by: its dotted path, the one under src/, tests/ or scripts/, and the packages that hold it."""
+    parts = path[:-3].split("/")
+    parts = parts[:-1] if parts[-1] == "__init__" else parts
+    found = {".".join(parts)}
+    if len(parts) > 1 and parts[0] in ("src", "tests", "scripts"):
+        found.add(".".join(parts[1:]))
+        if parts[0] != "src":
+            found.add(parts[-1])
+    found |= {name.rpartition(".")[0] for name in found}
+    return found - {"", "src", "tests", "scripts"}
+
+
+def imported(tree: ast.Module, existing: set[str]) -> dict[str, set[str]]:
+    """The modules every imported name of a file may come from. `existing` are the modules of the repository: `from pkg import x` is the
+    module `pkg.x` where there is one, else a name `pkg` gives, from wherever it takes it."""
+    found = collections.defaultdict(set)
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                found[a.asname or a.name.split(".")[0]].add(a.name.removeprefix("tests."))
+        elif isinstance(n, ast.ImportFrom):
+            module = "" if n.module == "tests" else (n.module or "").removeprefix("tests.")
+            for a in n.names:
+                inner = (module + "." + a.name).lstrip(".")
+                found[a.asname or a.name] |= {inner} if inner in existing else {module, inner}
+    return found
+
+
+def takes_from(expressions: list, defined: dict, names: set[str]) -> bool:
+    """These expressions lead to one of `names`, through the definitions of the file."""
+    direct = {n.id for e in expressions if e is not None for n in ast.walk(e) if isinstance(n, ast.Name)}
+    through = {n.id for name in reached(direct, defined) for d in defined[name] for n in ast.walk(d) if isinstance(n, ast.Name)}
+    return bool((direct | through) & names)
+
+
+def from_a_touched_module(root: str, base: str, head: str) -> list[str]:
+    """The tests, fixtures and hooks under tests/ whose cases are imported from a module the change touches."""
+    paths = _git(root, "diff", "--name-only", "--no-renames", base, head).splitlines()
+    touched = set().union(*(modules(path) for path in paths if path.endswith(".py")))
+    if not touched:
+        return []
+    listed = _git(root, "grep", "-l", "-F", "-e", "parametrize", "-e", "params", "-e", "pytest_generate_tests", head, "--", "tests", good=(0, 1))
+    tracked = _git(root, "ls-tree", "-r", "--name-only", head).splitlines()
+    existing = set().union(*(modules(path) for path in tracked if path.endswith(".py")))
+    found, words = [], {name.rpartition(".")[2] for name in touched}
+    candidates = [path for path in (row.partition(":")[2] for row in listed.splitlines())
+                  if path.endswith(".py") and (path.rsplit("/", 1)[-1] == "conftest.py" or collected_file(path))]
+    for path, text in zip(candidates, _texts(root, head, candidates)):
+        if not any(word in text for word in words):  # it names no touched module: not worth reading
+            continue
+        conftest = path.rsplit("/", 1)[-1] == "conftest.py"
+        tree = _parse(text, head, path)
+        names = {name for name, origins in imported(tree, existing).items() if origins & touched}
+        if not names:
+            continue
+        for name, node in tests_of(tree).items():
+            _, _, defined, hooks, _, values = sources(tree, name, node)
+            if takes_from([*values, *hooks], defined, names):
+                found.append("%s::%s" % (path, name))
+        if conftest:
+            defined = definitions(tree.body)
+            for name, nodes in defined.items():
+                if takes_from([fixture[0] for fixture in filter(None, map(fixture_of, nodes))], defined, names):
+                    found.append("the fixture %s of %s" % (name, path))
+            if takes_from(defined.get("pytest_generate_tests", []), defined, names):
+                found.append("the pytest_generate_tests of %s" % path)
     return found
 
 
@@ -295,7 +424,7 @@ class Test:
 
     def __init__(self, tree: ast.Module, path: str, name: str, node: ast.AST):
         self.path, self.name = path, name
-        classes = [classes_of(tree)[".".join(name.split(".")[:depth])] for depth in range(1, len(name.split(".")))]
+        classes, decorators, defined, hooks, parameters, values = sources(tree, name, node)
         self.collected = collected_file(path) and all(
             c.name.startswith("Test") or any(_dotted(base).endswith("TestCase") for base in c.bases) for c in classes)
         code = copy.copy(node)
@@ -303,27 +432,11 @@ class Test:
         if classes and code.args.args and code.args.args[0].arg == "self":  # a function moved into a class of tests gains only this
             code.args = copy.copy(code.args)
             code.args.args = code.args.args[1:]
-        decorators = [d for owner in (*classes, node) for d in owner.decorator_list]
         self.code = (as_written(code), tuple(ast.dump(d) for c in classes for d in c.decorator_list))
-        defined = definitions(tree.body)
-        for c in classes:
-            defined.update(definitions(c.body))
-        arguments = {a.arg for a in (*code.args.posonlyargs, *code.args.args, *code.args.kwonlyargs)}
-        hooks = [n for n in tree.body if (isinstance(n, FUNCTIONS) and n.name == "pytest_generate_tests")
-                 or (n in defined.get("pytestmark", []) and ("parametrize" in ast.dump(n) or "usefixtures" in ast.dump(n)))]
-        named = {n.id for d in [*decorators, *hooks] for n in ast.walk(d) if isinstance(n, ast.Name)} | arguments
-        named |= {n.value for d in [*decorators, *hooks] for call in ast.walk(d) if isinstance(call, ast.Call) and _dotted(call.func).endswith("usefixtures")
-                  for n in call.args if isinstance(n, ast.Constant) and isinstance(n.value, str)}
-        parameters = reached(named, defined)
-        marks = [n for body in (tree.body, *(c.body for c in classes)) for n in definitions(body).get("pytestmark", [])]
-        values = [v for d in (*decorators, *marks) for v in parametrized(d)]
-        for name, nodes in defined.items():
-            for fixture in filter(None, map(fixture_of, nodes)):
-                if fixture[0] is not None and (name in parameters or fixture[1]):
-                    values.append(fixture[0])
-        counts = [size(v, tree, defined) for v in values]
+        counts = [values_of(v, tree, defined) for v in values]
         generated = any(isinstance(n, FUNCTIONS) for n in hooks)
-        self.cases = None if generated or None in counts else math.prod(counts)
+        self.cases = None if generated or None in counts else math.prod(map(number, counts))
+        self.values = sum((c for c in counts if c is not None), collections.Counter())
         used = parameters | reached({n.id for n in ast.walk(node) if isinstance(n, ast.Name)}, defined)
         dumps = {name: [as_written(n) for n in defined[name]] for name in used}
         self.parameters = ({name: dumps[name] for name in parameters}, tuple(as_written(n) for n in hooks))
@@ -344,26 +457,50 @@ class Test:
                 and all(other.uses[name] == dump for name, dump in self.uses.items() if name in other.uses) and not other.skips - self.skips)
 
 
-def unmatched(gone: list[Test], added: list[Test]) -> list[Test]:
-    """The tests that are gone and have no test of their own among the added ones: one added test stands for one that is gone."""
+def unmatched(gone: list[Test], added: list[Test], moved: list[Test]) -> list[Test]:
+    """The tests that are gone and have no test of their own among the added ones: one added test stands for one that is gone. `moved`
+    receives the added tests that stand for one."""
     free, lost = list(added), []
     for test in gone:
         for other in sorted(free, key=lambda t: t.name.rsplit(".", 1)[-1] != test.name.rsplit(".", 1)[-1]):
             if test.is_now(other):
                 free.remove(other)
+                moved.append(other)
                 break
         else:
             lost.append(test)
     return lost
 
 
-def _read(root: str, sha: str, path: str) -> ast.Module:
+def _parse(text: str, sha: str, path: str) -> ast.Module:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            return ast.parse(_git(root, "show", "%s:%s" % (sha, path)))
+            return ast.parse(text)
     except SyntaxError as exc:
         raise CannotJudge("%s at %s does not parse: %s" % (path, sha[:12], exc)) from None
+
+
+def _read(root: str, sha: str, path: str) -> ast.Module:
+    return _parse(_git(root, "show", "%s:%s" % (sha, path)), sha, path)
+
+
+def _texts(root: str, sha: str, paths: list[str]) -> list[str]:
+    """The text of every one of `paths` at `sha`, read by one git process: there can be hundreds."""
+    asked = "".join("%s:%s\n" % (sha, path) for path in paths).encode("utf-8")
+    done = subprocess.run(["git", "-C", root, "cat-file", "--batch"], input=asked, capture_output=True)
+    if done.returncode != 0:
+        raise CannotJudge("git cat-file --batch exited %d" % done.returncode)
+    texts, data, at = [], done.stdout, 0
+    for path in paths:
+        end = data.index(b"\n", at)
+        header = data[at:end].split()  # <object> blob <size>
+        if len(header) != 3:
+            raise CannotJudge("git has no %s at %s" % (path, sha[:12]))
+        size = int(header[2])
+        texts.append(data[end + 1:end + 1 + size].decode("utf-8", errors="replace"))
+        at = end + 2 + size
+    return texts
 
 
 def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
@@ -372,6 +509,7 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
     listed = _git(root, "diff", "--name-status", "-M", base, head, "--", "tests").splitlines()
     old_all, new_all = collections.Counter(), collections.Counter()
     fewer, skipped = [], []
+    judged: dict[str, str] = {}  # what the judge is to look at -> why
     gone, added, fresh = [], [], []  # the tests that left their place, the ones that are new in theirs; the files whose new tests or classes skip
     for row in filter(None, listed):
         columns = row.split("\t")
@@ -413,18 +551,34 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
             if new_skips > old_skips:
                 skipped.append("a skip or an xfail appears in the test %s::%s" % (new, name))
             before, after = Test(trees["old"], old, name, had[name]), Test(trees["new"], new, name, has[name])
-            fewer += fewer_cases("the test %s::%s" % (new, name), before.cases, after.cases)
+            lost_cases = fewer_cases("the test %s::%s" % (new, name), before.cases, after.cases)
+            fewer += lost_cases
+            why = unsaid((before.cases, before.values), (after.cases, after.values))
+            if why and not lost_cases:
+                judged["%s::%s" % (new, name)] = why
         if new.rsplit("/", 1)[-1] == "conftest.py":
             now = fixtures_of(trees["new"])
             for name, cases in sorted(fixtures_of(trees["old"]).items()):
-                if name in now:
-                    fewer += fewer_cases("the fixture %s of %s" % (name, new), cases, now[name])
+                if name not in now:
+                    continue
+                subject = "the fixture %s of %s" % (name, new)
+                lost_cases = fewer_cases(subject, cases[0], now[name][0])
+                fewer += lost_cases
+                why = unsaid(cases, now[name])
+                if why and not lost_cases:
+                    judged[subject] = why
+            if any(isinstance(n, FUNCTIONS) and n.name == "pytest_generate_tests" for n in trees["new"].body):
+                judged["the pytest_generate_tests of %s" % new] = "takes its cases from code or another module, they are not counted"
         if outside["new"] > outside["old"]:
             skipped.append("a skip or an xfail appears outside the tests of %s" % new)
     found = fewer
     if sum(new_all.values()) < sum(old_all.values()):
         found.append("the changed test files hold %d assertions, they held %d" % (sum(new_all.values()), sum(old_all.values())))
-    lost_tests = unmatched(gone, added)
+    moved: list[Test] = []
+    lost_tests = unmatched(gone, added, moved)
+    for test in moved:
+        if test.cases is None:
+            judged.setdefault("%s::%s" % (test.path, test.name), "takes its cases from code or another module, they are not counted")
     found += ["the test %s::%s is gone, and no test this change adds has its body, its parameters and its skips" % (test.path, test.name)
               for test in lost_tests]
     found += skipped
@@ -436,6 +590,10 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
         by_shape[shape(assertion)].append(assertion)
     found += ["only a number changed: `assert %s` is now `assert %s`" % (assertion, by_shape[shape(assertion)][0])
               for assertion in sorted(lost) if shape(assertion) in by_shape]
+    for subject in from_a_touched_module(root, base, head):
+        judged.setdefault(subject, "takes its cases from a module this change touches")
+    for subject in sorted(judged):
+        print("JUDGE %s %s" % (subject, judged[subject]))
     return found
 
 
