@@ -1,0 +1,27 @@
+# EVERY TEST OF THE SUITE PASSED IN SOME JOB OF THE RUN. A skip is not a pass, and no single leg can say it: a file that skipped as a whole on every
+# leg was green for as long as nobody read the junit files of a run together. A test no job can run is named, one by one and with its reason, in
+# ci/runs-in-no-job.json. The judge (scripts/ci_skips.py somewhere) and that list are read from main.
+name: every test passed somewhere
+description: Red for a test of the run's junit files (artifacts unit-junit-*) that passed in none of them and that ci/runs-in-no-job.json does not name.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+      with:
+        pattern: unit-junit-*
+        path: ${{ runner.temp }}/junit
+    - shell: bash
+      run: |
+        d="$RUNNER_TEMP/somewhere"
+        mkdir -p "$d"
+        git fetch -q --depth 1 origin main
+        if git show FETCH_HEAD:scripts/ci_skips.py > "$d/ci_skips.py" && grep -q '^def somewhere(' "$d/ci_skips.py" \
+            && git show FETCH_HEAD:ci/runs-in-no-job.json > "$d/runs-in-no-job.json"; then
+          echo "the judge and the list are main's"
+        else
+          echo "main has no whole-run judge or no list yet: this branch creates them, so its own are used"
+          cp scripts/ci_skips.py ci/runs-in-no-job.json "$d/"
+        fi
+        args=()
+        while IFS= read -r f; do args+=(--junit "$f"); done < <(find "$RUNNER_TEMP/junit" -name '*.xml' | sort)
+        python3 "$d/ci_skips.py" somewhere "${args[@]}" --listed "$d/runs-in-no-job.json" --root .
