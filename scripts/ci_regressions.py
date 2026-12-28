@@ -1326,9 +1326,25 @@ def _junit_phases(junit: Path) -> tuple[int, int]:
     return (sum(1 for c in cases if c.find("failure") is not None), sum(1 for c in cases if c.find("error") is not None))
 
 
-# What pytest writes at the start of the <failure> message of a call that failed by assertion: a rewritten `assert`, an AssertionError
-# (`assert` with a message, unittest, `pytest.raises(match=)`), and a `pytest.raises` or `pytest.warns` that nothing met.
+# What pytest says of a call that failed by assertion: a rewritten `assert`, an AssertionError (`assert` with a message, unittest,
+# `pytest.raises(match=)`), and a `pytest.raises` or `pytest.warns` that nothing met.
 _BY_ASSERTION = re.compile(r"assert |AssertionError(:|$)|Failed: DID NOT ")
+
+
+def _said(failure) -> str:
+    """The first line of what a failed case raised. It is the `message` of the case, which pytest takes from the crash itself. A plugin that
+    turns a report into text (to hide a key) leaves no crash: the message is then the whole report, and what was raised is the first of its
+    last run of `E` lines (the earlier runs are the causes it was chained from)."""
+    message = (failure.get("message") or "").strip()
+    if message != (failure.text or "").strip():
+        return (message.splitlines() or [""])[0]
+    first, inside = "", False
+    for line in message.splitlines():
+        marked = line == "E" or line.startswith("E ")
+        if marked and not inside:
+            first = line[1:].strip()
+        inside = marked
+    return first or (message.splitlines() or [""])[0]
 
 
 def _not_by_assertion(junit: Path) -> str | None:
@@ -1339,10 +1355,10 @@ def _not_by_assertion(junit: Path) -> str | None:
         cases = list(ET.parse(junit).getroot().iter("testcase"))
     except (OSError, ET.ParseError):
         return "no junit file"
-    said = [(f.get("message") or "").strip() for case in cases for f in case.findall("failure")]
-    if any(_BY_ASSERTION.match(message) for message in said):
+    said = [_said(f) for case in cases for f in case.findall("failure")]
+    if any(_BY_ASSERTION.match(line) for line in said):
         return None
-    return (said[0].splitlines() or ["no message"])[0][:160] if said else "no failed case"
+    return (said[0] or "no message")[:160] if said else "no failed case"
 
 
 _BROAD = ("Exception", "BaseException")

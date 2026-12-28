@@ -171,6 +171,7 @@ _NOT_BY_ASSERTION = {
     "a-new-keyword": "    toy.VALUE.bit_length(bogus=True)\n",
     "a-missing-key": "    assert vars(toy)['double'](2) == 4\n",
     "pytest-fail": "    pytest.fail('the old code')\n",
+    "pytest-fail-that-writes-the-lines-of-an-assert": "    pytest.fail('E   assert False', pytrace=False)\n",
     "a-message-that-talks-of-assertions": "    raise RuntimeError('AssertionError: assert False')\n",
     "a-class-named-like-the-assertion": "    class AssertionErrorOfMine(Exception):\n        pass\n\n    raise AssertionErrorOfMine()\n",
 }
@@ -203,6 +204,37 @@ def test_a_test_that_fails_by_assertion_on_the_parent_is_green(toy, capsys, body
     c, (code, out) = _prove_a_body(toy, capsys, body)
     assert code == 0, out
     assert "it fails on the parent %s" % c["parent"][:12] in out
+
+
+# A plugin that turns a report into text (to hide a key, say) leaves pytest no message of the crash: it writes the report, which starts with the
+# arguments of the test, and what was raised is read on its `E` lines.
+_AS_TEXT = """\
+import pytest
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    if report.longrepr is not None:
+        report.longrepr = str(report.longrepr)
+    return report
+"""
+
+
+@pytest.mark.parametrize("body, wanted", [(_BY_ASSERTION["a-plain-assert"], 0), (_BY_ASSERTION["a-raise-that-does-not-happen"], 0),
+                                          (_NOT_BY_ASSERTION["a-missing-attribute"], 1), (_NOT_BY_ASSERTION["a-message-that-talks-of-assertions"], 1)],
+                         ids=["a-plain-assert", "a-raise-that-does-not-happen", "a-missing-attribute", "a-message-that-talks-of-assertions"])
+def test_a_report_a_plugin_turned_into_text_is_read_for_what_it_raised(toy, capsys, body, wanted):
+    repo, c = toy
+    # The plugin is in the parent, as any conftest the proof runs with: it goes before the fix, and main is there.
+    git(repo, "checkout", "-q", "--detach", c["parent"])
+    put(repo, "tests/conftest.py", _AS_TEXT)
+    parent = commit(repo, "a plugin that turns every report into text")
+    git(repo, "update-ref", "refs/remotes/origin/main", parent)
+    git(repo, "cherry-pick", c["fix"])
+    changed = {"parent": parent, "fix": git(repo, "rev-parse", "HEAD")}
+    _, (code, out) = _prove_a_body((repo, changed), capsys, body)
+    assert code == wanted, out
 
 
 def test_one_case_that_fails_by_assertion_is_enough_among_the_parameters(toy, capsys):
