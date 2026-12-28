@@ -40,6 +40,10 @@ STOPS = re.compile(r"^(?:exit|return|exec|trap|set \+|if|elif|else|case|while|un
 #: The only lines the body of `gate` may gain.
 ADDITIVE = (re.compile(r'echo "[\w .:()$-]*\$\{\{\s*needs\.[\w-]+\.(?:result|outputs\.[\w-]+)\s*\}\}[\w .:()$-]*"'),
             re.compile(r'test "\$\{\{\s*needs\.[\w-]+\.result\s*\}\}" = "(?:success|skipped)"'))
+#: The floor of a count of what passed: the step refuses under it, so a higher number asks for more.
+FLOOR = re.compile(r"((?:el)?if passed < )(\d+):")
+#: A line that only says something.
+SAYS = re.compile(r"(?:print\(|echo )(?![^\n]*(?:[>`]|\$\())")
 STATUS_FUNCTION = re.compile(r"\b(?:failure|cancelled|always)\s*\(")
 ORGANIZATION = "oss-invisible/"
 
@@ -257,6 +261,8 @@ def with_losses(place: str, uses: str, old: dict, new: dict) -> list[Loss]:
     for key in sorted({*was, *now}, key=str):
         if canonical(was.get(key)) == canonical(now.get(key)):
             continue
+        if uses.startswith("actions/upload-artifact@") and key == "name" and str(now.get(key)).startswith(str(was.get(key) or "\0")):
+            continue  # fetched by the name it starts with; a fetch by the whole name that finds nothing is red by itself
         if uses.startswith(("./", ORGANIZATION)):
             counts = True
         elif uses.startswith("actions/checkout@"):
@@ -269,9 +275,39 @@ def with_losses(place: str, uses: str, old: dict, new: dict) -> list[Loss]:
     return found
 
 
+def raised_floors(lost: list[str], added: list[tuple[int, str]]) -> tuple[list[str], list[tuple[int, str]]]:
+    """What is left of the lines gone and added once a floor that only went up, and the message that says its number, are
+    taken as the lines they were."""
+    lost, added, numbers = list(lost), list(added), {}
+
+    def pair(line: str, matches) -> None:
+        for entry in added:
+            if matches(entry[1]):
+                added.remove(entry)
+                lost.remove(line)
+                return
+
+    for line in list(lost):
+        floor = FLOOR.fullmatch(line)
+        if floor:
+            def higher(new, floor=floor, line=line):
+                other = FLOOR.fullmatch(new)
+                if not other or other[1] != floor[1] or int(other[2]) < int(floor[2]):
+                    return False
+                numbers[floor[2]] = other[2]
+                return True
+            pair(line, higher)
+    for line in list(lost) if numbers else []:
+        if SAYS.match(line):
+            said = re.sub(r"\b(?:%s)\b" % "|".join(numbers), lambda m: numbers[m[0]], line)
+            pair(line, lambda new, said=said: new == said)
+    return lost, added
+
+
 def run_losses(place: str, old, new, gate: bool) -> list[Loss]:
     before, after = code_lines(old), code_lines(new)
     lost, added, last = align(before, after)
+    lost, added = raised_floors(lost, added)
     if gate:
         harmful = [line for _, line in added if not any(form.fullmatch(line) for form in ADDITIVE)]
         if lost or harmful:

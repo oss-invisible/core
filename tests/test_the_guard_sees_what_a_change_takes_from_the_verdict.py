@@ -199,6 +199,41 @@ def test_an_ordinary_change_loses_nothing(tmp_path, capsys, change):
     assert rc == 0 and "nothing is lost" in said, said
 
 
+def with_step(step: str) -> dict:
+    return {".github/workflows/ci.yml": CI.replace("      - uses: ./.github/actions/proof\n", step + "      - uses: ./.github/actions/proof\n")}
+
+
+FLOOR = """      - run: |
+          python - <<'PY'
+          if passed < 9:
+              print(f"only {passed} of the 9 cases passed")
+              raise SystemExit(1)
+          PY
+          timeout 9 python -m more
+          test "$failed" -lt 9
+"""
+
+
+@pytest.mark.parametrize("old, new, red", [
+    ("9", "10", False),
+    ("if passed < 9:", "if passed < 8:", True),
+    ("-lt 9", "-lt 10", True),
+    ("timeout 9", "timeout 10", True),
+    ("if passed < 9:", "if passed <= 0:", True),
+])
+def test_only_a_floor_that_goes_up_loses_nothing(tmp_path, capsys, old, new, red):
+    step = FLOOR.replace(old, new) if red else FLOOR.replace("< 9:", "< 10:").replace("the 9 cases", "the 10 cases")
+    rc, said = judge(tmp_path, capsys, with_step(step), with_step(FLOOR))
+    assert (rc == 1) is red, said
+
+
+@pytest.mark.parametrize("name, red", [("report-${{ matrix.os }}", False), ("other", True)])
+def test_an_artifact_keeps_the_name_it_is_fetched_by(tmp_path, capsys, name, red):
+    step = f"      - uses: actions/upload-artifact@{PIN}\n        with:\n          path: r.xml\n          name: NAME\n"
+    rc, said = judge(tmp_path, capsys, with_step(step.replace("NAME", name)), with_step(step.replace("NAME", "report")))
+    assert (rc == 1) is red, said
+
+
 def test_the_lines_that_go_are_printed_under_the_loss(tmp_path, capsys):
     said = judge(tmp_path, capsys, ci(SUITE, ""))[1]
     assert "    - python -m pytest" in said.splitlines(), said
