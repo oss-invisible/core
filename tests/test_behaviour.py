@@ -597,12 +597,14 @@ def test_a_movement_does_not_end_in_one_late_step_more_often_than_people_do(dist
 
 def test_some_approaches_actually_overshoot_and_come_back():
     """People enter a 42x20 box, leave it and come back in 6.4% of the movements of 300 to 800 px, the median of 120
-    participants (SapiMouse, 12,336 movements). The band is that figure give or take a quarter."""
+    participants (SapiMouse, 12,336 movements). The band is that figure give or take a quarter.
+
+    3,000 seeds: blocks of 300 of one generator hold from 0.05 to 0.10, wider than the band."""
     box = (300.0, 430.0, 42.0, 20.0)
     bx, by, bw, bh = box
     overshot = 0
     total = 0
-    for seed in range(300):
+    for seed in range(3000):
         p = PointerPersona.from_seed(seed)
         steps = plan_approach(seed, p, (60.0, 60.0), box, VIEWPORT, render=_renderer(seed))
         total += 1
