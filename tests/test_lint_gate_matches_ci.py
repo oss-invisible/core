@@ -128,7 +128,7 @@ def english_gate_problems(short_text: str, caller_text: str) -> list[str]:
     return out
 
 
-def test_the_ci_job_runs_the_language_gate_behind_the_gate():
+def test_the_ci_job_runs_the_language_gate_on_a_leg_that_exists_behind_the_gate():
     if not _WORKFLOW.is_file():
         pytest.skip("an installed copy has no workflow")
     problems = english_gate_problems(_WORKFLOW.read_text(encoding="utf-8"), _CALLER.read_text(encoding="utf-8"))
