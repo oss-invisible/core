@@ -1638,6 +1638,17 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_the_suite_of_the_package_does_not_run_under_the_limits_of_the_checkouts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the stall limits of the checkout steps reached the suite of the package: the tests that read what a git fetch is given saw values the workflow had set, not the ones the script declares",
+  "fix": "oss-invisible/core@c00646a7cfd5afc89749859b71f8e73a48b5560a",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_headless_display_job_runs_the_real_xvfb_cases_behind_the_gate.py::test_a_job_of_ci_runs_the_real_xvfb_cases_of_test_headless_behind_the_gate",
   "os": [
    "linux",
@@ -3600,6 +3611,39 @@
   ],
   "defect": "a real assertion was still refused when the report a plugin turned into text was long enough to be cut in the message",
   "fix": "oss-invisible/core@0b613684252dff9eaa0a05bba2acc9a043cc508c",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_every_new_row_is_shown_to_the_judge_with_its_fix_and_what_failed_on_the_parent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proved row printed only OK: the judge saw neither the fix nor the assertion that failed, so a red that says nothing about the defect passed unread",
+  "fix": "oss-invisible/core@c00646a7cfd5afc89749859b71f8e73a48b5560a",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_fix_that_changes_only_test_files_and_documents_is_named_for_the_judge[a-file-of-the-tests]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a fix that changes only test files and documents was accepted as silently as a correction of the product",
+  "fix": "oss-invisible/core@c00646a7cfd5afc89749859b71f8e73a48b5560a",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_renamed_row_whose_test_says_something_else_is_proved",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row of main renamed with another test body was not run at all: any test could take the place of a proved one",
+  "fix": "oss-invisible/core@c00646a7cfd5afc89749859b71f8e73a48b5560a",
   "pr": "oss-invisible/core#560",
   "added": "2026-12-28"
  },
