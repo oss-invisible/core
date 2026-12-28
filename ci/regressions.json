@@ -3593,6 +3593,17 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_regressions_prove.py::test_a_report_a_plugin_turned_into_text_is_read_for_what_it_raised[a-long-report-of-an-assert]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a real assertion was still refused when the report a plugin turned into text was long enough to be cut in the message",
+  "fix": "oss-invisible/core@0b613684252dff9eaa0a05bba2acc9a043cc508c",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_juggler_lifecycle.py::test_the_http_document_is_the_fall_back_whenever_the_abort_and_the_https_end_are_told",
   "os": [
    "linux",
