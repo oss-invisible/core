@@ -128,7 +128,8 @@ def test_a_verdict_that_reused_anything_else_is_red(reused, run):
 
 
 def test_a_verdict_that_reused_a_run_of_the_merge_queue_verifies_without_a_merge_to_ask_about():
-    assert _standing_on([{"run": 5, "tree": "t" * 40}], {"event": "merge_group", "referenced_workflows": []}, {}) == []
+    queued = {"event": "merge_group", "head_branch": "gh-readonly-queue/main/pr-1-abc", "referenced_workflows": []}
+    assert _standing_on([{"run": 5, "tree": "t" * 40}], queued, {}) == []
 
 
 @pytest.mark.parametrize("run, github", [
@@ -138,6 +139,8 @@ def test_a_verdict_that_reused_a_run_of_the_merge_queue_verifies_without_a_merge
     (None, _merged(compare="diverged")),
     (None, {}),                                                 # GitHub does not say
     ({"referenced_workflows": []}, None),
+    ({"event": "merge_group", "head_branch": "gh-readonly-queue/release/80.x/pr-1-abc"}, None),
+    ({"event": "merge_group", "head_branch": None}, None),
     ({"referenced_workflows": [{**CALLED[0], "ref": None}]}, None),
 ])
 def test_a_verdict_that_reused_a_pull_request_not_merged_toward_main_as_this_tree_is_red(run, github):

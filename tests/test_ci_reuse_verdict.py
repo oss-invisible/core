@@ -49,7 +49,7 @@ rv = _load()
 
 def _run(run_id=7, **over):
     run = {"id": run_id, "event": "merge_group", "head_sha": SHA, "conclusion": "success", "head_repository": {"full_name": REPO}, "html_url": f"https://x/runs/{run_id}",
-           "path": ".github/workflows/ci.yml", "head_commit": {"tree_id": TREE}}
+           "path": ".github/workflows/ci.yml", "head_commit": {"tree_id": TREE}, "head_branch": "gh-readonly-queue/main/pr-1-abc"}
     run.update(over)
     return run
 
@@ -341,6 +341,12 @@ def test_the_queue_reuses_nothing_of_a_pull_request_whose_merge_is_not_of_this_t
 ])
 def test_the_queue_reuses_nothing_of_a_pull_request_whose_merge_github_does_not_name(called):
     answer, used, _ = _from_the_queue(_get([_pr(referenced_workflows=called)], _jobs()))
+    assert answer == (False, False) and used == []
+
+
+@pytest.mark.parametrize("branch", ["gh-readonly-queue/release/80.x/pr-1-abc", "gh-readonly-queue/mainline/pr-1-abc", "main", None])
+def test_the_queue_reuses_nothing_of_a_run_of_the_queue_of_another_branch(branch):
+    answer, used, _ = _from_the_queue(_get([_run(head_branch=branch)], _jobs()))
     assert answer == (False, False) and used == []
 
 

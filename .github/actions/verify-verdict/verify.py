@@ -46,14 +46,16 @@ def expected_engine(seal: str, listed: str) -> dict:
     return want
 
 
-def merge_fault(run: dict, repo: str, tree: str, get) -> str:
-    """Why a green run of a pull request proves nothing about `tree`; "" where it does.
+def base_fault(run: dict, repo: str, tree: str, get) -> str:
+    """Why the branch a green run was aimed at does not let it stand for `tree`; "" where it does.
 
-    The workflows such a run executes are those of the merge of its head with its base, not those of its head: a base that rewrote them judges
+    A run of the merge queue executes its own commit: it has to be a run of the queue of main. The workflows such a run executes are those of the merge of its head with its base, not those of its head: a base that rewrote them judges
     with them while the head carries today's tree. GitHub names that merge in `referenced_workflows` (every workflow of this repository the run
     called: the merge ref and its sha). It has to be of this very tree, of the head of the run and of a pull request toward main, with a base
     that is on main. get(path) is the answer of the API, {} where there is none; a run GitHub says nothing about is not reused. The one reading
     of both places that ask: scripts/ci_reuse_verdict.py when it reuses, verify-verdict when the signed verdict says it did."""
+    if run.get("event") == "merge_group":
+        return "" if str(run.get("head_branch") or "").startswith("gh-readonly-queue/main/") else "it is not a run of the queue of main"
     called = [w for w in run.get("referenced_workflows") or [] if str(w.get("path") or "").startswith(repo + "/.github/workflows/")]
     merges = {(str(w.get("ref") or ""), str(w.get("sha") or "")) for w in called}
     ref, sha = merges.pop() if len(merges) == 1 else ("", "")
@@ -76,8 +78,8 @@ def merge_fault(run: dict, repo: str, tree: str, get) -> str:
 
 def reused_faults(reused, expect: dict, run_of, get=None) -> list[str]:
     """Every run the signed round stands on instead of running its jobs: GitHub has to say it was a green run of the same workflow of this
-    repository, of a pull request or of the merge queue, on the very tree that entered, and a pull request's run one whose merge was of that
-    tree toward main (merge_fault). `run_of(id)` is the run as the API gives it, `get(path)` any other answer, {} where it gives none."""
+    repository, of a pull request or of the merge queue, on the very tree that entered, one of the queue of main, and a pull request's run one
+    whose merge was of that tree toward main (base_fault). `run_of(id)` is the run as the API gives it, `get(path)` any other answer, {} where it gives none."""
     if reused in (None, []):
         return []
     if not isinstance(reused, list):
@@ -96,8 +98,8 @@ def reused_faults(reused, expect: dict, run_of, get=None) -> list[str]:
             wrong.append("reused: run %s is %r, expected %r (tree, repository, conclusion, workflow)" % (run_id, got, wanted))
         elif run.get("event") not in ("pull_request", "merge_group"):
             wrong.append("reused: run %s is a %r, expected a pull_request or a merge_group" % (run_id, run.get("event")))
-        elif run.get("event") == "pull_request":
-            why = merge_fault(run, expect["repo"], expect["tree"], get or (lambda path: {}))
+        else:
+            why = base_fault(run, expect["repo"], expect["tree"], get or (lambda path: {}))
             if why:
                 wrong.append("reused: run %s: %s" % (run_id, why))
     return wrong

@@ -8,8 +8,8 @@ A pull request up to date with main is tested on the tree the merge queue builds
 that take long are not run again. It is read from GitHub, never assumed. A run is reused only if all of this is true of it: it is a run of
 ci.yml of this repository (never of a fork), of a pull request or of the merge queue, concluded `success`, on a commit whose whole tree is
 today's (so the workflows that judged it are the ones judging now); a pull request's run executes the merge of its head with its base, so that
-merge too is of today's tree, of a pull request toward main (`merge_fault` of .github/actions/verify-verdict/verify.py, all asked of GitHub;
-no answer, no reuse); it recorded today's key of the round (scripts/ci_round_key.py: tree,
+merge too is of today's tree, of a pull request toward main, and a run of the queue is one of the queue of main (`base_fault` of
+.github/actions/verify-verdict/verify.py, all asked of GitHub; no answer, no reuse); it recorded today's key of the round (scripts/ci_round_key.py: tree,
 images, packages, downloads; the step writes `round-key.json` in $RUNNER_TEMP, and the run uploads it as `core-round-<key>`, the gate as
 `wrapper-round-<key>`); and every job ci.yml declares is in it, every leg, and green (the table JOBS), so a run that reused, which skipped the
 long ones, or one that lists fewer jobs, proves nothing to anyone. A push to
@@ -28,7 +28,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github" / "actions" / "verify-verdict"))
-from verify import merge_fault  # noqa: E402 - the action's script, found by the line above
+from verify import base_fault  # noqa: E402 - the action's script, found by the line above
 
 API = "https://api.github.com"
 WORKFLOW = "ci.yml"
@@ -97,13 +97,6 @@ def _every_job_green(jobs: list[dict]) -> bool:
     return all(sum(n == job or n.startswith((job + " (", job + " / ")) for n in names) >= legs for job, legs in JOBS.items())
 
 
-def _merge_fault(run: dict, repo: str, tree: str, get) -> str:
-    """Why the merge a pull request's run executed does not let it stand for `tree`; "" for a run of the queue, which executes its own commit."""
-    if run.get("event") != "pull_request":
-        return ""
-    return merge_fault(run, repo, tree, lambda path: get(f"{API}/{path}"))
-
-
 def _proofs(repo: str, name: str, tree: str, get):
     """(run, its jobs) for every run that recorded the artifact `name` and proves something about `tree`, newest first."""
     found = get(f"{API}/repos/{repo}/actions/artifacts?name={name}&per_page=100")["artifacts"]
@@ -111,7 +104,7 @@ def _proofs(repo: str, name: str, tree: str, get):
         run = get(f"{API}/repos/{repo}/actions/runs/{run_id}")
         if not _judged(run, repo, tree):
             continue
-        why = _merge_fault(run, repo, tree, get)
+        why = base_fault(run, repo, tree, lambda path: get(f"{API}/{path}"))
         if why:
             print(f"run {run_id} is not reused: {why}")
             continue
