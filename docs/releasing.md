@@ -50,7 +50,8 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
 
 The publication installs only `ci/py-lock/release.txt`, with `--require-hashes` (`scripts/release_lock.py`), and this tree
 with nothing fetched for it; the build of the files that get signed (`package-dist` of `ci.yml`) installs from the same
-lock. `gate` records the sha256 the signed verdict lists before it installs anything, and every job that takes the files
+lock; `package-dist` ends with the gate's tools step on a copy of the tree one version ahead, because the tree of a release has a
+version that no index serves yet. `gate` records the sha256 the signed verdict lists before it installs anything, and every job that takes the files
 compares them with those (`scripts/signed_dist.py`). After a change of the dependencies in `pyproject.toml`, run
 `python scripts/release_lock.py write` (it needs `uv`); until then
 `tests/test_the_publication_installs_only_a_hashed_lock.py` is red.

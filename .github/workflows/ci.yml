@@ -499,6 +499,14 @@ jobs:
       - name: the ledger of the line records every version the index serves
         if: startsWith(github.ref, 'refs/heads/engine/firefox-')
         run: python scripts/release_line.py covered
+      # THE TOOLS STEP OF publish.yml ON A VERSION THE INDEX DOES NOT SERVE, which is what the tree of a release is on its day: the lock holds
+      # no package of ours and the core comes from the tree, with nothing fetched. Last, so it replaces nothing a step above uses.
+      - name: the tools of the publication, with the core at a version the index does not serve
+        run: |
+          cp -r . "$RUNNER_TEMP/next-version"
+          echo '__version__ = "9999.0.0"' >> "$RUNNER_TEMP/next-version/src/invisible_core/_version.py"
+          python "$RUNNER_TEMP/next-version/scripts/release_lock.py" install --core
+          python -c 'import importlib.metadata as m; assert m.version("invisible_core") == "9999.0.0", m.version("invisible_core")'
 
   # ONE CONTEXT FOR THE BRANCH PROTECTION, and that is the reason this job
   # exists. The protection used to list `tests (windows-latest)` and

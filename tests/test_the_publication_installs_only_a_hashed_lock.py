@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -86,6 +87,37 @@ def test_every_job_that_takes_the_files_compares_them_with_the_signed_digests():
     assert _at(upload, LOCKED) < _at(upload, CHECKED) < _at(upload, "invisible_core.release publish")
 
 
+def test_the_gate_runs_its_scripts_before_the_tools_step_on_a_bare_python():
+    """No step before the tools step has a package installed: what it runs starts with the standard library and its sibling files (`-S`)."""
+    steps = _jobs("publish.yml")["gate"]["steps"]
+    before = "\n".join(str(s.get("run", "")) for s in steps[:_at(steps, LOCKED)])
+    shells = re.findall(r"\bbash (scripts/\w+\.sh)", before)
+    before += "".join((ROOT / name).read_text(encoding="utf-8") for name in shells)
+    scripts = sorted(set(re.findall(r"(?<!series/tools/)\bscripts/\w+\.py", before)))
+    assert {"scripts/release_line.py", "scripts/wrapper_on_this_core.py", "scripts/ci_package_round.py"} <= set(scripts)
+    commands = [[name, "--help"] for name in scripts]
+    commands.append(["scripts/wrapper_on_this_core.py", "read-wrapper-proof", "--file", "ci/wrapper-proof.json"])
+    commands.append(["scripts/ci_regressions.py", "publishable", "--registry", "ci/regressions.json"])
+    for command in commands:
+        ran = subprocess.run([sys.executable, "-S", "-E", *command], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert "ModuleNotFoundError" not in ran.stderr, ran.stderr
+        if command[1] == "--help":
+            assert ran.returncode == 0, (command, ran.stderr)
+
+
+def test_every_round_runs_the_tools_step_on_a_version_the_index_does_not_serve():
+    steps = _jobs("ci.yml")["package-dist"]["steps"]
+    last = steps[-1]
+    lines = last["run"].splitlines()
+    assert "if" not in last
+    assert lines[1].startswith("echo '__version__ = ") and lines[1].endswith('>> "$RUNNER_TEMP/next-version/src/invisible_core/_version.py"')
+    assert lines[2] == 'python "$RUNNER_TEMP/next-version/scripts/release_lock.py" install --core'
+    gate = _jobs("publish.yml")["gate"]["steps"]
+    assert gate[_at(gate, LOCKED)]["run"] == "python scripts/release_lock.py install --core"
+    # The build and the upload of the files come first: the copy at another version reaches neither.
+    assert _at(steps, "python -m build") < _at(steps, "upload-artifact") < len(steps) - 1
+
+
 # ── the lock ─────────────────────────────────────────────────────────────────
 
 
@@ -116,6 +148,11 @@ def test_the_release_lock_is_what_its_sources_say():
     assert [name for name, hashes in entries.items() if not hashes] == []
     wanted = {lock.name_of(line) for line in written.splitlines() if not line.startswith("#")}
     assert wanted <= set(entries)
+
+
+def test_the_lock_holds_no_package_of_ours_so_no_version_of_ours_can_miss_from_the_index():
+    lock = _script("release_lock")
+    assert [name for name in _entries(lock.TXT_PATH.read_text(encoding="utf-8")) if name.startswith("invisible")] == []
 
 
 def test_a_new_dependency_is_red_until_the_lock_holds_it():
