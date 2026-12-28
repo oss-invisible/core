@@ -54,6 +54,9 @@ BY_HAND_JOB = re.compile(
     r"          INVISIBLE_NAMES_KEY: \$\{\{ secrets\.INVISIBLE_NAMES_KEY \}\}\n"
     r"        run: python3 -I \.github/actions/published-names/of_pull_request\.py\n")
 BY_HAND_KEY = "          INVISIBLE_NAMES_KEY: ${{ secrets.INVISIBLE_NAMES_KEY }}\n"
+# The whole of what its top `env` may hold: the two limits of git every workflow that checks out has
+# (test_a_stalled_git_fetch_ends.py). Anything else up there, the key first, would reach every step.
+BY_HAND_ENV = {"GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
 RUN_NAME = "names of ${{ inputs.repo }}#${{ inputs.pr }} at ${{ inputs.sha }}"
 
 
@@ -64,8 +67,10 @@ def by_hand_problems(text):
         found.append("%s starts by hand and in no other way" % BY_HAND)
     if document.get("run-name") != RUN_NAME:
         found.append("%s: the title of a run says what it read" % BY_HAND)
-    if document.get("permissions") != {"contents": "read", "pull-requests": "read"} or "env" in document:
+    if document.get("permissions") != {"contents": "read", "pull-requests": "read"}:
         found.append("%s reads and writes nothing" % BY_HAND)
+    if document.get("env") != BY_HAND_ENV:
+        found.append("%s gives every step the two limits of git and nothing else" % BY_HAND)
     of_it = jobs(text)
     if list(of_it) != ["names"] or not BY_HAND_JOB.fullmatch(of_it["names"]):
         found.append("the job of %s is not the one that reads and runs nothing of the pull request" % BY_HAND)
@@ -155,6 +160,10 @@ def test_a_job_that_reads_less_or_lets_the_key_out_is_red(change):
     pytest.param(replaced(r"(      - name: )", r"      - run: pip install -e .\n\1"), id="another step"),
     pytest.param(replaced(r"(\n    timeout-minutes: 20\n)", r"\1    env:\n      K: ${{ secrets.INVISIBLE_NAMES_KEY }}\n"),
                  id="the key for the whole job"),
+    pytest.param(replaced(r"(  GIT_HTTP_LOW_SPEED_TIME: \"60\"\n)", r"\1  K: ${{ secrets.INVISIBLE_NAMES_KEY }}\n"),
+                 id="the key for every job"),
+    pytest.param(replaced(r"(  GIT_HTTP_LOW_SPEED_TIME: \"60\"\n)", r"\1  GIT_TRACE_CURL: \"1\"\n"),
+                 id="one more variable for every step"),
     pytest.param(appended("\n  other:\n    runs-on: ubuntu-latest\n    steps:\n      - env:\n" + BY_HAND_KEY
                           + "        run: env\n"), id="the key in a second job"),
 ])
