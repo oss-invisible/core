@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -172,7 +173,9 @@ def _run_gate(results: dict[str, str], required: bool) -> subprocess.CompletedPr
     script, _ = _gate_script()
     script = re.sub(r"\$\{\{\s*needs\.([\w-]+)\.result\s*\}\}", lambda m: results[m.group(1)], script)
     env = {**os.environ, "WRAPPER_JOB_REQUIRED": "true" if required else "false"}
-    return subprocess.run([_bash(), "--noprofile", "--norc", "-eo", "pipefail", "-c", script], check=False, env=env, capture_output=True, text=True)
+    with tempfile.TemporaryDirectory() as runner_temp:  # the runner's own folder, where a step of `gate` writes
+        env["RUNNER_TEMP"] = runner_temp
+        return subprocess.run([_bash(), "--noprofile", "--norc", "-eo", "pipefail", "-c", script], check=False, env=env, capture_output=True, text=True)
 
 
 WRAPPER_JOBS = ("wrapper-on-this-core", "wrapper-unit-on-this-core")

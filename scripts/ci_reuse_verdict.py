@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""A push to main reuses the verdict of the merge group run of the same commit (ci.yml, job `wrapper-job-needed`).
+"""The merge queue and a push to main reuse a verdict already given on the same whole tree (ci.yml, job `wrapper-job-needed`).
 
-    ci_reuse_verdict.py     reads EVENT, REF, SHA, GITHUB_REPOSITORY and GH_TOKEN (actions: read), writes
-                            `core=true|false` and `wrapper=true|false` to $GITHUB_OUTPUT and the reason to stdout
+    ci_reuse_verdict.py     reads EVENT, REF, SHA, GITHUB_REPOSITORY and GH_TOKEN (actions: read), writes `core=true|false`,
+                            `wrapper=true|false` and `reused=<the runs it stands on, JSON>` to $GITHUB_OUTPUT and the reason to stdout
 
-The merge queue tests the commit that becomes main, so a push of that very sha to main has been proved already and the jobs that take
-long are not run again. It is read from GitHub, never assumed: a run of ci.yml of this repository, event `merge_group`, on this sha,
-concluded `success`, that recorded the same key of the round as today (scripts/ci_round_key.py: images, packages, downloads; the step
-writes `round-key.json` in $RUNNER_TEMP, and the merge group run uploads it as `core-round-<key>` and `wrapper-round-<key>`). The wrapper's
-jobs are reused only when that run really ran them: a merge group that touched nothing of them skips them, and a push to main always asks
-for them. Any other event, another ref, no key, an answer of the API that cannot be read: nothing is reused and everything runs. Tested by
+A pull request up to date with main is tested on the tree the merge queue builds, and the queue on the commit that becomes main, so the jobs
+that take long are not run again. It is read from GitHub, never assumed. A run is reused only if all of this is true of it: it is a run of
+ci.yml of this repository (never of a fork), of a pull request or of the merge queue, concluded `success`, on a commit whose whole tree is
+today's (so the workflows that judged it are the ones judging now); it recorded today's key of the round (scripts/ci_round_key.py: tree,
+images, packages, downloads; the step writes `round-key.json` in $RUNNER_TEMP, and the run uploads it as `core-round-<key>`, the gate as
+`wrapper-round-<key>`); and every job of it ran green, so a run that reused, which skipped the long ones, proves nothing to anyone. A push to
+main also needs a green merge group run of its sha. The wrapper's jobs are reused only from a run that ran them all, with the wrapper commit
+that is in today's key: a pull request that tried another branch of the wrapper, or a `main` of the wrapper that went on, means they run
+here. Only the queue of main and a push to main reuse. No key, an answer of the API that cannot be read: nothing is reused and everything
+runs. The signed verdict names the runs of `reused`, and .github/actions/verify-verdict asks GitHub for each of them. Tested by
 tests/test_ci_reuse_verdict.py.
 """
 from __future__ import annotations
@@ -21,6 +25,7 @@ import urllib.request
 
 API = "https://api.github.com"
 WORKFLOW = "ci.yml"
+QUEUE_OF_MAIN = "refs/heads/gh-readonly-queue/main/"
 #: The callers of the two wrapper jobs: a job that ran is named "<caller> / <job of the called file>"; one that was skipped is just "<caller>".
 WRAPPER_CALLERS = ("wrapper-on-this-core", "wrapper-unit-on-this-core")
 
@@ -57,33 +62,61 @@ def wrapper_ran(jobs: list[dict]) -> bool:
     return True
 
 
-def recorded(repo: str, run_id: int, name: str, get) -> bool:
-    """The run uploaded an artifact with this name and it is still there."""
-    found = get(f"{API}/repos/{repo}/actions/runs/{run_id}/artifacts?name={name}&per_page=100")["artifacts"]
-    return any(a.get("name") == name and not a.get("expired") for a in found)
+def _judged(run: dict, repo: str, tree: str) -> bool:
+    """A green run of this repository's ci.yml, of a pull request or of the queue, on a commit of this very tree."""
+    return (str(run.get("path") or "").split("@")[0] == f".github/workflows/{WORKFLOW}" and run.get("event") in ("pull_request", "merge_group")
+            and run.get("conclusion") == "success" and (run.get("head_repository") or {}).get("full_name") == repo
+            and (run.get("head_commit") or {}).get("tree_id") == tree)
 
 
-def decide(event: str, ref: str, sha: str, repo: str, get, keys: dict) -> tuple[bool, bool, str]:
-    """(reuse the core's jobs, reuse the wrapper's jobs, why). `keys` holds today's key of the round, of the core and of the wrapper."""
-    if event != "push" or ref != "refs/heads/main":
-        return False, False, f"a {event} of {ref} is not a push to main: everything runs"
+def _every_job_green(jobs: list[dict]) -> bool:
+    """Nothing failed and nothing was skipped, but a wrapper caller the change did not ask for (a skipped caller is just its name)."""
+    return bool(jobs) and all(j.get("conclusion") == "success" or (j.get("conclusion") == "skipped" and j.get("name") in WRAPPER_CALLERS)
+                              for j in jobs)
+
+
+def _proofs(repo: str, name: str, tree: str, get):
+    """(run, its jobs) for every run that recorded the artifact `name` and proves something about `tree`, newest first."""
+    found = get(f"{API}/repos/{repo}/actions/artifacts?name={name}&per_page=100")["artifacts"]
+    for run_id in sorted({a["workflow_run"]["id"] for a in found if a.get("name") == name and not a.get("expired")}, reverse=True):
+        run = get(f"{API}/repos/{repo}/actions/runs/{run_id}")
+        if not _judged(run, repo, tree):
+            continue
+        jobs = _jobs(repo, run_id, get)
+        if _every_job_green(jobs):
+            yield run, jobs
+
+
+def decide(event: str, ref: str, sha: str, repo: str, get, keys: dict, used: list | None = None) -> tuple[bool, bool, str]:
+    """(reuse the core's jobs, reuse the wrapper's jobs, why). `keys` holds today's key of the round, of the core and of the wrapper, and
+    the parts they are made of; `used` receives {"run", "tree"} of every run the answer stands on."""
+    queue = event == "merge_group" and ref.startswith(QUEUE_OF_MAIN)
+    main_push = event == "push" and ref == "refs/heads/main"
+    if not queue and not main_push:
+        return False, False, f"a {event} of {ref} is neither the merge queue of main nor a push to main: everything runs"
     core_key, wrapper_key = keys.get("core") or "", keys.get("wrapper") or ""
-    if not core_key:
+    tree = ((keys.get("parts") or {}).get("core") or {}).get("tree") or ""
+    if not core_key or not tree:
         return False, False, "no key of the round today (the step before says why): everything runs"
     try:
-        runs = _queue_runs(repo, sha, get)
-        if not runs:
+        if main_push and not _queue_runs(repo, sha, get):
             return False, False, f"no green merge group run of {WORKFLOW} on {sha}: everything runs"
-        same = [r for r in runs if recorded(repo, r["id"], f"core-round-{core_key}", get)]
-        if not same:
-            return False, False, (f"the merge group run of {sha} recorded another key than today's (an image, a package or a download "
-                                  f"changed): everything runs")
-        run = max(same, key=lambda r: r["id"])
-        wrapper = bool(wrapper_key) and wrapper_ran(_jobs(repo, run["id"], get)) and recorded(repo, run["id"], f"wrapper-round-{wrapper_key}", get)
+        run, _ = next(_proofs(repo, f"core-round-{core_key}", tree, get), (None, None))
+        if run is None:
+            return False, False, (f"no run of {WORKFLOW} that ran every job green on the tree {tree} recorded today's key (another key: an "
+                                  "image, a package or a download changed; or the run of this tree did not pass, or reused): everything runs")
+        wrapper = None
+        if wrapper_key:
+            wrapper = next((r for r, jobs in _proofs(repo, f"wrapper-round-{wrapper_key}", tree, get) if wrapper_ran(jobs)), None)
     except Exception as err:  # an answer that cannot be read proves nothing: run everything, and say why
-        return False, False, f"the merge group runs of {sha} could not be read ({type(err).__name__}: {err}): everything runs"
-    said = "and the wrapper's" if wrapper else "but not the wrapper's (it did not run them, or their key changed): those run here"
-    return True, wrapper, f"run {run.get('html_url', run['id'])} of the merge queue tested {sha}: the core's verdict is reused, {said}"
+        return False, False, f"the runs that judged the tree {tree} could not be read ({type(err).__name__}: {err}): everything runs"
+    stands_on = [run] + ([wrapper] if wrapper and wrapper["id"] != run["id"] else [])
+    if used is not None:
+        used.extend({"run": r["id"], "tree": tree} for r in stands_on)
+    said = ("and the wrapper's" if wrapper else
+            "but not the wrapper's (no such run tried the wrapper commit of today's key): those run here")
+    named = " and ".join(str(r.get("html_url") or r["id"]) for r in stands_on)
+    return True, bool(wrapper), f"{named} ran every job green on the tree {tree}: the core's verdict is reused, {said}"
 
 
 def round_key(env) -> dict:
@@ -99,12 +132,15 @@ def round_key(env) -> dict:
 def main() -> int:
     env = os.environ
     repo, token = env.get("GITHUB_REPOSITORY", ""), env.get("GH_TOKEN", "")
-    core, wrapper, why = decide(env.get("EVENT", ""), env.get("REF", ""), env.get("SHA", ""), repo, lambda url: fetch(url, token), round_key(env))
+    used: list = []
+    core, wrapper, why = decide(env.get("EVENT", ""), env.get("REF", ""), env.get("SHA", ""), repo, lambda url: fetch(url, token),
+                                round_key(env), used)
     print(why)
     out = env.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as handle:
-            handle.write(f"core={'true' if core else 'false'}\nwrapper={'true' if wrapper else 'false'}\n")
+            handle.write(f"core={'true' if core else 'false'}\nwrapper={'true' if wrapper else 'false'}\n"
+                         f"reused={json.dumps(used, separators=(',', ':'))}\n")
     return 0
 
 

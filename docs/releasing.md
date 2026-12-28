@@ -25,15 +25,18 @@ A rule about these workflows lives here; other files link to it.
   version the index serves and the ledger lacks is red there, before `publish.yml` would refuse it.
 - While the engine of a line has no release yet, `ci/engine-candidate.json` names the run that built it
   (`.github/actions/engine-candidate`).
-- A push to `main` of a commit the merge queue has tested reuses that verdict (`scripts/ci_reuse_verdict.py`) only where the
-  queue's green `merge_group` run of that very sha recorded the same key (`scripts/ci_round_key.py`: the tree, the image of
-  every machine the round runs on, which the job `images` reads, the versions each install command of the round would get,
-  resolved one command at a time since the core has no lock file, what a job downloads by a moving name, and for the wrapper's
-  jobs the wrapper's commit). Then the long
-  jobs (`tests`, both `default-selection-stays-inside`, `branding-is-retail`, `zone-names-are-the-ones-of-windows`,
-  `user-install`) are skipped and declared to `gate`, the wide judge says it has nothing to do, and the wrapper's jobs are not
-  asked for when the queue ran them. Another key, a part of it that cannot be read, or a record that is gone (it is kept 7
-  days) runs everything, like every other push.
+- The merge queue and a push to `main` reuse a verdict already given on the same whole tree (`scripts/ci_reuse_verdict.py`). A
+  run is reused only if it is a green `ci.yml` run of this repository (never of a fork), of a pull request or of the queue, on
+  that tree, that ran every job green (a run that reused skipped some, so it is reused by nobody) and recorded today's key
+  (`scripts/ci_round_key.py`: the tree, the image of every machine the round runs on, which the job `images` reads, the versions
+  each install command of the round would get, resolved one command at a time since the core has no lock file, what a job
+  downloads by a moving name, and for the wrapper's jobs the wrapper's commit). A push to `main` also needs the green
+  `merge_group` run of its sha. So a pull request that is up to date with `main` is tested once. Then the long jobs (`tests`,
+  both `default-selection-stays-inside`, `branding-is-retail`, `zone-names-are-the-ones-of-windows`, `user-install`) are skipped
+  and declared to `gate`, the wide judge says it has nothing to do, and the wrapper's jobs are not asked for when a run of that
+  tree ran them with that wrapper commit. The signed verdict names the runs it stands on, and `verify-verdict` asks GitHub for
+  each of them. Another key, a part of it that cannot be read, or a record that is gone (it is kept 7 days) runs everything,
+  like every other run.
 
 ## The release
 

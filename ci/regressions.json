@@ -26,6 +26,17 @@
   "added": "2026-11-26"
  },
  {
+  "test": "tests/test_wrapper_job_needed.py::test_one_file_outside_the_closed_list_needs_the_job",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper jobs of a change were decided by a list of what starts them: a change of the retail fetch script, of the capture runner, of the regression checker the wrapper runs, or of a file nobody had classified skipped them, and the change merged without the wrapper having run on it",
+  "fix": "oss-invisible/core@39cca99de4df46bd41a4169d65d77474fe32ccd4",
+  "pr": "oss-invisible/core#557",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_on_a_tag_the_retired_tests_are_mains_so_a_test_retired_after_the_previous_release_is_excused",
   "os": [
    "linux",
@@ -1208,6 +1219,17 @@
   "fix": "oss-invisible/core@aafa7e1f210e36f05f2ed0a8605aa5a4d935a457",
   "pr": "oss-invisible/core#421",
   "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_wide_judge_needed.py::test_a_commit_already_judged_is_not_judged_again_by_a_push_or_the_queue",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the merge queue ran the whole round again on the very tree the pull request's run had just judged: only a push to main reused a verdict, so every pull request up to date with main was tested twice before the merge",
+  "fix": "oss-invisible/core@ef12ab9e6fe65787b73d4abf9c90b19b7c0762ae",
+  "pr": "oss-invisible/core#557",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_an_http_proxy_declares_v4_none_and_the_engine_is_told_it_has_no_ipv4",
@@ -2988,6 +3010,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_short_check_runs_the_censuses.py::test_the_short_check_runs_every_census",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests that scan every test file, workflow or script ran only with the whole suite, and a change does not name them: a new test that counted seconds passed its own files and the short check, and ten jobs of the round were red on the census that refuses it (run 52277156658)",
+  "fix": "oss-invisible/core@73f00faf156b9458ba218f7855990ec3a11e814f",
+  "pr": "oss-invisible/core#557",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_short_check_runs_the_censuses.py::test_a_short_check_that_loses_a_late_test_or_the_proof_of_the_rows_is_caught",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests of the key of the round, of the release with its wrapper and of the release gate, and the proof of the new rows of the ledger, ran only after the legs: their red was met a whole round late",
+  "fix": "oss-invisible/core@dc48ac2182b7445d071502c626456307229a6555",
+  "pr": "oss-invisible/core#557",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_probes_speak_to_a_proxy_as_the_browser_does.py::test_the_connect_of_the_probe_on_443_is_the_one_of_the_browser",
   "os": [
    "linux",
@@ -3184,6 +3228,17 @@
   "fix": "oss-invisible/core@da4d3e0e395276de72959225b0fd88d8817ed388",
   "pr": "oss-invisible/core#543",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_ci_round_key.py::test_each_side_of_a_single_ampersand_is_a_command_of_its_own",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reader of the round's installs did not see an install written in capitals, run as -Impip or -mpipx, or made by get-pip.py, and read the two sides of a single ampersand as one command: a command of the round could install from the index without a set in the key, and a verdict was reused over a package that had changed",
+  "fix": "oss-invisible/core@9920f5fc56a58d16223008976efb3cd1a8c98a7c",
+  "pr": "oss-invisible/core#557",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_forced_run_on_the_head",
@@ -3628,6 +3683,17 @@
   "defect": "the wrapper's unit suite, split into parts, ran without the wrapper's main: the step that fetches it had stayed in the job that judges, so the test of the wrapper that compares with origin/main could not run and the part that held it was red",
   "fix": "oss-invisible/core@79c3c0686dd42d99bb472274aae6a684b8049ed9",
   "pr": "oss-invisible/core#553",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_registry_is_checked_by_this_cores_checker_before_the_suite",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core checked the wrapper's registry of regressions with its own checker only inside one test of the wrapper's suite, which has a limit of 240 s and ran under four workers: the check grew with the registry and the core's round was red on a change that broke nothing (job 161668713972)",
+  "fix": "oss-invisible/core@c4c3665ebfff2d94ea41c98ee3fae05032561b00",
+  "pr": "oss-invisible/core#557",
   "added": "2026-12-28"
  },
  {

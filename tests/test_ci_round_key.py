@@ -10,12 +10,13 @@ import base64
 import importlib.util
 import json
 import re
-import shlex
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+
+from _round_installs import NOT_AN_INSTALL, installs_of, parts_of
 
 pytestmark = pytest.mark.unit
 
@@ -159,9 +160,12 @@ def test_a_round_that_tries_no_wrapper_has_no_key_of_the_wrapper(tmp_path):
     assert len(answer["core"]) == 64 and answer["wrapper"] == ""
 
 
-def _api(world: World, heads: dict[str, str]):
-    """The world's API, plus the heads of the wrapper's repository."""
+def _api(world: World, heads: dict[str, str], ahead: int = 1):
+    """The world's API, plus the heads of the wrapper's repository and how far a branch is ahead of its main."""
     def get(url):
+        if "/compare/" in url:
+            assert url.endswith(f"/repos/oss-invisible/playwright/compare/{heads['main']}...{'c' * 40}"), url
+            return {"ahead_by": ahead, "behind_by": 3}
         if "/git/matching-refs/heads/" in url:
             asked = url.split("/git/matching-refs/heads/")[1]
             return [{"ref": f"refs/heads/{name}", "object": {"sha": sha}} for name, sha in heads.items() if name.startswith(asked)]
@@ -169,7 +173,7 @@ def _api(world: World, heads: dict[str, str]):
     return get
 
 
-def _main(tmp_path: Path, monkeypatch, event: str, ref: str, heads: dict[str, str], line: str = "", world=None):
+def _main(tmp_path: Path, monkeypatch, event: str, ref: str, heads: dict[str, str], line: str = "", world=None, body="", head="main", ahead=1):
     world = world or World()
     folder = tmp_path / "temp"
     folder.mkdir(exist_ok=True)
@@ -179,8 +183,9 @@ def _main(tmp_path: Path, monkeypatch, event: str, ref: str, heads: dict[str, st
     output = tmp_path / "output"
     output.write_text("", encoding="utf-8")
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("PR_BODY", body)
     code = rk.main(["--images", str(_images(tmp_path / "images")), "--event", event, "--ref", ref, "--ref-type", "branch",
-                    "--head-ref", "main", "--line-file", str(line_file), "--dir", str(folder)], get=_api(world, heads), run=world.run)
+                    "--head-ref", head, "--line-file", str(line_file), "--dir", str(folder)], get=_api(world, heads, ahead), run=world.run)
     assert code == 0
     written = sorted(path.name for path in folder.iterdir())
     keys = dict(row.split("=", 1) for row in output.read_text(encoding="utf-8").splitlines())
@@ -210,12 +215,40 @@ def test_a_wrapper_that_cannot_be_read_leaves_the_key_of_the_core(tmp_path, monk
     assert written == ["core-round.json", "round-key.json"]
 
 
-@pytest.mark.parametrize("event, ref", [("pull_request", "refs/pull/1/merge"), ("push", "refs/heads/engine/firefox-80")])
+@pytest.mark.parametrize("event, ref", [("push", "refs/heads/release/80.x"), ("push", "refs/heads/engine/firefox-80")])
 def test_another_run_asks_nothing_and_has_no_key(tmp_path, monkeypatch, event, ref):
     world = World()
     world.get = world.run = lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked"))
     keys, written, _ = _main(tmp_path, monkeypatch, event, ref, {}, world=world)
     assert keys == {"core": "", "wrapper": ""} and written == ["round-key.json"]
+
+
+def _pull(tmp_path, monkeypatch, heads, **over):
+    tmp_path.mkdir(exist_ok=True)
+    return _main(tmp_path, monkeypatch, "pull_request", "refs/pull/1/merge", heads, head=over.pop("head", "fix/x"), **over)
+
+
+def test_a_pull_request_records_the_keys_the_queue_of_the_same_tree_computes(tmp_path, monkeypatch):
+    keys, written, answer = _pull(tmp_path / "pr", monkeypatch, {"main": WRAPPER_SHA}, body="a change\n")
+    assert written == ["core-round.json", "round-key.json", "wrapper-round.json"] and answer["why"] == []
+    (tmp_path / "q").mkdir()
+    queued, _, _ = _main(tmp_path / "q", monkeypatch, "merge_group", "refs/heads/gh-readonly-queue/main/pr-1", {"main": WRAPPER_SHA})
+    assert keys == queued and keys["keyed-sha"] == WRAPPER_SHA
+
+
+@pytest.mark.parametrize("heads, body, said", [
+    ({"main": WRAPPER_SHA, "fix/x": "c" * 40}, "", "tries its branch `fix/x`"),                       # a twin of the core's branch
+    ({"main": WRAPPER_SHA, "other": "c" * 40}, "wrapper-ref: other\n", "tries its branch `other`"),   # a branch the body declares
+])
+def test_a_pull_request_that_tries_another_branch_records_no_key_of_the_wrapper(tmp_path, monkeypatch, heads, body, said):
+    keys, written, answer = _pull(tmp_path / "pr", monkeypatch, heads, body=body)
+    assert keys["wrapper"] == "" and "keyed-sha" not in keys and said in answer["why"][-1]
+    assert written == ["core-round.json", "round-key.json"]
+
+
+def test_a_branch_of_the_wrapper_with_nothing_main_lacks_is_no_twin(tmp_path, monkeypatch):
+    keys, _, _ = _pull(tmp_path / "pr", monkeypatch, {"main": WRAPPER_SHA, "fix/x": "c" * 40}, ahead=0)
+    assert keys["keyed-sha"] == WRAPPER_SHA
 
 
 def test_a_run_whose_parts_cannot_be_read_is_not_failed(tmp_path, monkeypatch, capsys):
@@ -266,86 +299,6 @@ INSTALLS_OF_CALLS = {
     # `pip install playwright==<pin>` on a cache miss, where the call names a wrapper ref; its .deb files are in a cache entry the image names.
     "oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53": [("playwright==pin",)],
 }
-PIN_WORD = "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
-OTHER_INSTALLERS = re.compile(r"(?<![`\w-])(?:apt(?:-get)?(?: [^\s;&|]+)*? install|(?:brew|choco|winget|cargo|gem|dnf|zypper|conda) install"
-                              r"|(?:npm|yarn|pnpm) (?:i|ci|add|install)|npx)(?![\w-])")
-# The programs of Python that install from an index are read the other way round: every part of a line that names one is a
-# `pip install` this reader reads in full, or a line of NOT_AN_INSTALL. Anything else is refused, so a form nobody thought of
-# (`pip --quiet install`, `python -mpip`, `uv run --with`) is red instead of unseen.
-PYTHON_INSTALLERS = re.compile(r"(?<![\w-])(?:-mpip|pip[\d.]*|pipx|uvx?)(?![\w-])")
-PIP_INSTALL = re.compile(r"(?<![`\w-])pip3? install(?![\w-])")
-#: Every part of the round that names one of them and installs nothing, whole.
-NOT_AN_INSTALL = (
-    # the installer of the latest uv: FETCHED, its tag is in the key
-    "curl -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.sh",
-    'curl.exe -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.ps1 -o "$env:RUNNER_TEMP\\uv-install.ps1"',
-    'if ($LASTEXITCODE -ne 0) { throw "the installer of uv did not download" }',
-    # words of a message of ci.yml
-    'print(f"only {passed} of the 3 cases ran (uv, the seeded pip, "',
-    'f"pip 23.2.1)", file=sys.stderr)',
-    # user-install.yml asks the index whether it serves a version yet: `uv pip compile --no-deps` installs nothing
-    'uv = json.loads(os.environ.get("INDEX_WAIT_UV", \'["uv"]\'))',
-    'r = subprocess.run(uv + ["pip", "compile", "-", "--no-deps", "--no-cache", "--quiet"],',
-    'ok, said = False, f"uv did not answer within {call_limit:.0f} s"',
-    'print(f"::notice::uv resolves {dist} {version} from the index, {need} times in a row (attempt {n})")',
-    'f"and {n} attempts, {streak} of {need} confirmations in a row (uv said: {said})")',
-)
-
-
-def pip_sets(rest: str, tree: str) -> list[tuple[str, ...]] | None:
-    """The sets of `pip install <rest>`: one resolution of its words, and the build of the tree where one of them is a tree."""
-    words, built, alone = [], False, False
-    for word in shlex.split(rest):
-        if word == "-e":
-            built = True
-        elif word == "--no-deps":
-            alone = True
-        elif word in ("--upgrade", "--quiet", "--force-reinstall"):
-            continue
-        elif word.startswith("-"):
-            return None                               # an option that changes what is installed
-        elif word == "$DIST/*.whl":
-            continue                                  # the wheels of a candidate line: test_the_round_installs_no_wheel_of_a_line
-        elif word == PIN_WORD:
-            words.append("playwright==pin")
-        elif word == "." or word.startswith(".["):
-            words.append(tree + word)
-            built = True
-        else:
-            words.append(word)
-    if alone:                                         # --no-deps: nothing from the index but what builds the tree
-        return [(tree + "build-system",)] if built and words == [tree + "."] else None
-    return ([tuple(words)] if words else []) + ([(tree + "build-system",)] if built else [])
-
-
-def parts_of(script: str):
-    """(the command, the folder prefix of its sets) of every part of every line of a script that is not a comment."""
-    for line in script.replace("\\\n", " ").split("\n"):
-        if line.strip().startswith("#"):
-            continue
-        tree = "wrapper/" if re.match(r"\s*\(\s*cd wrapper\s*&&", line) else ""
-        for part in re.split(r"\s#|;|&&|\|\||\s\|\s|\s\d?>>?", line):
-            yield part.strip(), tree
-
-
-def installs_of(script: str) -> list[tuple[str, list[tuple[str, ...]] | None]]:
-    """[(command, the sets it needs, or None where the key cannot name them)] of one script of the round."""
-    found = []
-    for command, tree in parts_of(script):
-        pip = PIP_INSTALL.search(command)
-        before = command[:pip.start()] if pip else command  # what follows an install is its arguments
-        if command not in NOT_AN_INSTALL and PYTHON_INSTALLERS.search(before):
-            found.append((command, None))
-        elif pip:
-            found.append((command, pip_sets(command[pip.end():].rstrip(")"), tree)))
-        elif re.search(r"(?<![\w-])python3? -m build(?![\w-])", command):
-            found.append((command, [] if "--no-isolation" in command else [("build-system",)]))
-        elif OTHER_INSTALLERS.search(command):
-            # apt with --no-download installs the files the linux-deps job put in the run: nothing is asked of a mirror.
-            found.append((command, [] if re.search(r"\bapt(-get)?\s", command) and "--no-download" in command else None))
-    return found
-
-
 def unresolved(runs, calls) -> tuple[list[str], set]:
     """(the faults, the sets the round needs)."""
     known = {frozenset(words) for words in rk.INSTALLS + rk.WRAPPER_INSTALLS}
@@ -404,11 +357,22 @@ def test_every_install_of_the_round_has_its_own_set_in_the_key():
     ("uv pip sync requirements.txt", "not an install the key can name"),
     ("uv run --with ruff ruff check .", "not an install the key can name"),
     ("uv --quiet pip install ruff", "not an install the key can name"),
+    ("PIP install ruff", "not an install the key can name"),
+    ("python -Impip install ruff", "not an install the key can name"),
+    ("python -mpipx run build", "not an install the key can name"),
+    ("python get-pip.py ruff", "not an install the key can name"),
+    ("curl https://bootstrap.pypa.io/get-pip.py | python", "not an install the key can name"),
+    ("${PIP:-pip} install ruff", "not an install the key can name"),
 ])
 def test_an_install_without_its_set_is_caught(script, fault):
     runs, calls = _round()
     faults, _ = unresolved(runs + [(".github/workflows/ci.yml", "set -e\n" + script + "\n")], calls)
     assert len(faults) == 1 and fault in faults[0], faults
+
+
+def test_each_side_of_a_single_ampersand_is_a_command_of_its_own():
+    assert [command for command, _ in installs_of("pip install a & pip3 install b")] == ["pip install a", "pip3 install b"]
+    assert [command for command, _ in installs_of("pip install a 2>&1")] == ["pip install a"]
 
 
 def test_every_line_that_installs_nothing_is_a_line_of_the_round():

@@ -2,7 +2,8 @@
 
 `gh attestation verify` checks the signature, the repository and the signer workflow. Here every field of the predicate is
 compared with what is expected and with what the certificate says (GitHub writes the certificate, the run writes the
-predicate), and the tree of the certified commit is read from the API. Standard library and `gh` only.
+predicate), and the tree of the certified commit is read from the API, as is every run the round says it reused.
+Standard library and `gh` only.
 """
 from __future__ import annotations
 
@@ -43,7 +44,29 @@ def expected_engine(seal: str, listed: str) -> dict:
     return want
 
 
-def problems(result: dict, expect: dict, name: str, digest: str, tree_of) -> list[str]:
+def reused_faults(reused, expect: dict, run_of) -> list[str]:
+    """Every run the signed round stands on instead of running its jobs: GitHub has to say it was a green run of the same workflow of this
+    repository on the very tree that entered. `run_of(id)` is the run as the API gives it, {} where it gives none."""
+    if reused in (None, []):
+        return []
+    if not isinstance(reused, list):
+        return ["reused: got %r, expected a list of runs" % (reused,)]
+    wrong = []
+    for one in reused:
+        run_id = one.get("run") if isinstance(one, dict) else None
+        if type(run_id) is not int or one.get("tree") != expect["tree"]:
+            wrong.append("reused: got %r, expected a run and the tree %s" % (one, expect["tree"]))
+            continue
+        run = run_of(run_id) if run_of else {}
+        got = ((run.get("head_commit") or {}).get("tree_id"), (run.get("head_repository") or {}).get("full_name"), run.get("conclusion"),
+               str(run.get("path") or "").split("@")[0])
+        wanted = (expect["tree"], expect["repo"], "success", expect["workflow"])
+        if got != wanted:
+            wrong.append("reused: run %s is %r, expected %r (tree, repository, conclusion, workflow)" % (run_id, got, wanted))
+    return wrong
+
+
+def problems(result: dict, expect: dict, name: str, digest: str, tree_of, run_of=None) -> list[str]:
     """What does not match in one verified attestation of the file `name` with sha256 `digest`. Empty: it holds."""
     predicate = result["statement"]["predicate"]
     cert = result["signature"]["certificate"]
@@ -86,7 +109,7 @@ def problems(result: dict, expect: dict, name: str, digest: str, tree_of) -> lis
     check("file %s" % name, digest, files.get(name) == digest, "the sha256 the predicate lists for it (%r)" % files.get(name))
     count = (predicate.get("proofs") or {}).get("count")
     check("proofs", count, isinstance(count, int) and count > 0, "more than none")
-    return wrong
+    return wrong + reused_faults((predicate.get("inputs") or {}).get("reused"), expect, run_of)
 
 
 def paths(patterns: str) -> list[Path]:
@@ -116,6 +139,10 @@ def main(env=os.environ, run=subprocess.run) -> int:
         done = run(["gh", "api", "repos/%s/git/commits/%s" % (repo, commit), "-q", ".tree.sha"], capture_output=True, text=True)
         return done.stdout.strip() if done.returncode == 0 else "unknown (%s)" % done.stderr.strip()
 
+    def run_of(run_id: int) -> dict:
+        done = run(["gh", "api", "repos/%s/actions/runs/%d" % (repo, run_id)], capture_output=True, text=True)
+        return json.loads(done.stdout) if done.returncode == 0 else {}
+
     bad, first = 0, None
     for path in paths(env["VERIFY_FILES"]):
         done = run(["gh", "attestation", "verify", str(path), "--repo", repo, "--signer-workflow", "%s/%s" % (repo, signer),
@@ -127,7 +154,7 @@ def main(env=os.environ, run=subprocess.run) -> int:
         found = [entry["verificationResult"] for entry in json.loads(done.stdout)]
         refusals = []
         for result in found:
-            wrong = problems(result, expect, path.name, sha256(path), tree_of)
+            wrong = problems(result, expect, path.name, sha256(path), tree_of, run_of)
             if not wrong:
                 first = first or result["statement"]["predicate"]
                 print("ok %s: run %s of %s, tree %s" % (path.name, result["statement"]["predicate"]["run_id"], repo, expect["tree"]))

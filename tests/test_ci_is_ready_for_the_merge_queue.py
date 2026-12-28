@@ -273,7 +273,7 @@ def _decider():
     return _script(DECIDER, "wrapper_job_needed_under_test")
 
 
-UNRELATED = ["README.md", "docs/a.md", "tests/test_branding_source.py", "scripts/other.py"]
+UNRELATED = ["README.md", "docs/a.md", "tests/test_branding_source.py", "CONTRIBUTING.md"]
 #: What the installed core is made of (ci-12): the same rule in a pull request and in a merge group.
 CORE = ["src/invisible_core/config.py"]
 
@@ -428,7 +428,8 @@ def test_gate_names_no_event_and_follows_wrapper_job_needed_in_every_run():
     # (an engine line or the merge queue, with the wrapper's tests run); what the gate REQUIRES depends on no event.
     signs = [s for s in gate["steps"] if s.get("id") == "sign"]
     assert [_flat(s["if"]) for s in signs] == [
-        _flat("needs.wrapper-job-needed.outputs.run == 'true' && (github.event_name == 'merge_group' || "
+        _flat("(needs.wrapper-job-needed.outputs.run == 'true' || needs.wrapper-job-needed.outputs.reuse-wrapper == 'true') && "
+              "(github.event_name == 'merge_group' || "
               "(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-')))")]
     rest = dict(gate, steps=[{k: v for k, v in s.items() if not (k == "if" and s.get("id") == "sign")} for s in gate["steps"]])
     text = "\n".join(_strings(rest))
