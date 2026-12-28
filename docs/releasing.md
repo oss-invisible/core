@@ -5,7 +5,9 @@ A rule about these workflows lives here; other files link to it.
 ## The rounds
 
 - Every round starts with the short check, `short.yml` (the job `short` of `ci.yml`): what only reads files. Every job that
-  proves something waits for it: a red there starts nothing else.
+  proves something waits for it: a red there starts nothing else. A job with `always()`, `!cancelled()` or `failure()` in
+  its `if` asks for the success of a job that waits, or is a named exception of the `workflow-rules` step (the two that
+  read the results of the others).
 - A pull request runs `ci.yml`; `gate` is the check the branch protection asks for.
 - The long suites run in parts, each on its own machine: `tests` and both `default-selection-stays-inside` jobs, the wrapper's
   unit suite (`scripts/ci_unit_part.py`: one job judges the junit of all its parts) and the zone names. Which test is in which
@@ -45,6 +47,14 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
    (`scripts/ci_package_round.py`: without one the upload does not start and the command that starts a round is printed),
    and the ledger admits the version.
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
+
+The publication installs only `ci/py-lock/release.txt`, with `--require-hashes` (`scripts/release_lock.py`), and this tree
+with nothing fetched for it; the build of the files that get signed (`package-dist` of `ci.yml`, a job that signs) installs
+only `ci/py-lock/build.txt`, the build tools at the same versions. `wheel-carries-the-tables` runs the gate's tools step on a
+copy of the tree one version ahead, because the tree of a release has a version that no index serves yet. `gate` records the sha256 the signed verdict lists before it installs anything, and every job that takes the files
+compares them with those (`scripts/signed_dist.py`). After a change of the dependencies in `pyproject.toml`, run
+`python scripts/release_lock.py write` (it needs `uv`); until then
+`tests/test_the_publication_installs_only_a_hashed_lock.py` is red.
 3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. `follow` starts
    the core-follow workflow of the three packages that pin the core, with the version just published, and waits for them
    (`scripts/ci_follow.py`). Red there holds nothing back. Its token is the follow App's, read from the `pypi` environment

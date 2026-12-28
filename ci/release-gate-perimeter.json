@@ -907,6 +907,37 @@
       ]
     },
     {
+      "id": "publish-gate-signed-digests",
+      "source": "publish.yml:gate",
+      "check": "the sha256 the signed verdict lists, and dist/ holds exactly those files",
+      "kind": "positive",
+      "covers": "a dist that is not what the signed verdict lists: other bytes, a missing or an extra file, no file listed",
+      "proved_by": [
+        "test_the_digests_are_those_the_signed_verdict_lists"
+      ]
+    },
+    {
+      "id": "publish-gate-locked-tools",
+      "source": "publish.yml:gate",
+      "check": "the tools of the publication, from the lock",
+      "kind": "positive",
+      "covers": "a tool of the publication that is not the one the lock names by hash",
+      "proved_by": [
+        "test_the_lock_is_installed_with_hashes_and_the_tree_with_nothing_fetched",
+        "test_the_release_lock_is_what_its_sources_say"
+      ]
+    },
+    {
+      "id": "publish-gate-files-still-signed",
+      "source": "publish.yml:gate",
+      "check": "the files are still the signed ones",
+      "kind": "positive",
+      "covers": "a file that changed after its sha256 was taken from the signed verdict",
+      "proved_by": [
+        "test_the_digests_are_those_the_signed_verdict_lists"
+      ]
+    },
+    {
       "id": "ci-gate-short-is-green",
       "source": "ci.yml:gate",
       "check": "short=success",

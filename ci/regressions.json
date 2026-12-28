@@ -1737,6 +1737,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_publication_installs_only_a_hashed_lock.py::test_the_publication_and_its_build_install_nothing_but_the_lock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tools of a release were installed by name, not from a locked list with hashes",
+  "fix": "oss-invisible/core@88462af5db4d4502fcd62f8b5bdadeb8cdcb9728",
+  "pr": "oss-invisible/core#554",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_reader_says_where_a_wait_was_decided.py::test_it_is_decided_after_every_listener_of_its_message_and_before_the_next",
   "os": [
    "linux",

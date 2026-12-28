@@ -1333,6 +1333,30 @@ def test_a_filled_row_is_proved_like_a_new_one(toy, tmp_path, outcome, red):
         assert problems == [] and lines[0].startswith("OK %s: it failed in run 777" % GT), (lines, problems)
 
 
+MOVED = {"old": "gtest:Suite.Before", "why": "the test was renamed", "pr": REPO + "#2"}
+
+
+@pytest.mark.parametrize("outcome, red", [("failed", False), ("passed", True)])
+def test_a_pending_row_filled_under_a_new_name_is_proved(toy, tmp_path, outcome, red):
+    repo, c = toy
+    main, rows = [row(MOVED["old"], c["fix"], **WAITING)], [row(GT, c["fix"], replaced=MOVED, **ON_BASE)]
+    fake = named_run(c, {"junitpart-gtest-red-on-old-linux-x86_64": junit_xml(("Suite", "Name", outcome))})
+    lines, problems = prove_against(repo, fake, rows, main, tmp_path)
+    if red:
+        assert len(problems) == 1 and "does not prove the defect" in problems[0], (lines, problems)
+    else:
+        assert problems == [] and lines[0].startswith("OK %s: it failed in run 777" % GT), (lines, problems)
+
+
+def test_a_pending_row_under_a_new_name_is_not_a_new_row(toy, tmp_path):
+    repo, c = toy
+    main, rows = [row(MOVED["old"], c["fix"], **WAITING)], [row(GT, c["fix"], replaced=MOVED, **WAITING)]
+    fake = FakeGh([], {})
+    lines, problems = prove_against(repo, fake, rows, main, tmp_path)
+    assert problems == [] and fake.calls == [], (lines, problems, fake.calls)
+    assert lines == ["OK ci_regressions prove: no new row"], lines
+
+
 def test_a_filled_row_is_judged_on_the_linux_leg_alone(toy, tmp_path):
     repo, c = toy
     main, rows = [row(GT, c["fix"], **WAITING)], [row(GT, c["fix"], **ON_BASE)]

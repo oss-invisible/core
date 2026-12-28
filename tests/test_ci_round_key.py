@@ -118,13 +118,13 @@ def test_what_is_resolved_is_what_the_steps_install(tmp_path):
     assert world.asked == [*core.values(), *wrapper.values()]
     assert len(core) == len(rk.INSTALLS) and len(wrapper) == len(rk.WRAPPER_INSTALLS)
     assert core["."] == ["requests[socks]>=2"] and core[".[dev]"] == ["requests[socks]>=2", "pytest>=8"]
-    assert core["build-system"] == ["hatchling", rk.EDITABLE] and core["pip build hatchling"] == ["pip", "build", "hatchling"]
+    assert core["build-system"] == ["hatchling", rk.EDITABLE] and core["pip pytest packaging"] == ["pip", "pytest", "packaging"]
     assert wrapper["wrapper/.[dev]"] == ["greenlet", "playwright==1.60.0", "h2"], "the core is the tree, not a package of the index"
     assert wrapper["playwright==pin"] == ["playwright==1.61.0"]
 
 
 def test_a_constraint_of_one_install_does_not_hide_what_another_gets(tmp_path):
-    """The dev extra can hold a package back that `pip install pip build hatchling` gets at its newest: resolved as one set, only the held
+    """The dev extra can hold a package back that `pip install pip pytest packaging` gets at its newest: resolved as one set, only the held
     version would be in the key, and a new newest one would change nothing."""
     world, newest = World(), ["2.8.1"]
     git = world.run
@@ -267,8 +267,29 @@ INSTALLS_OF_CALLS = {
     "oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53": [("playwright==pin",)],
 }
 PIN_WORD = "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
-OTHER_INSTALLERS = re.compile(r"(?<![`\w-])(?:apt(?:-get)?(?: [^\s;&|]+)*? install|(?:brew|choco|winget|cargo|gem|dnf|zypper|pipx|conda) install"
-                              r"|(?:npm|yarn|pnpm) (?:i|ci|add|install)|npx|uvx|uv (?:pip install|tool|add|sync|run))(?![\w-])")
+OTHER_INSTALLERS = re.compile(r"(?<![`\w-])(?:apt(?:-get)?(?: [^\s;&|]+)*? install|(?:brew|choco|winget|cargo|gem|dnf|zypper|conda) install"
+                              r"|(?:npm|yarn|pnpm) (?:i|ci|add|install)|npx)(?![\w-])")
+# The programs of Python that install from an index are read the other way round: every part of a line that names one is a
+# `pip install` this reader reads in full, or a line of NOT_AN_INSTALL. Anything else is refused, so a form nobody thought of
+# (`pip --quiet install`, `python -mpip`, `uv run --with`) is red instead of unseen.
+PYTHON_INSTALLERS = re.compile(r"(?<![\w-])(?:-mpip|pip[\d.]*|pipx|uvx?)(?![\w-])")
+PIP_INSTALL = re.compile(r"(?<![`\w-])pip3? install(?![\w-])")
+#: Every part of the round that names one of them and installs nothing, whole.
+NOT_AN_INSTALL = (
+    # the installer of the latest uv: FETCHED, its tag is in the key
+    "curl -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.sh",
+    'curl.exe -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.ps1 -o "$env:RUNNER_TEMP\\uv-install.ps1"',
+    'if ($LASTEXITCODE -ne 0) { throw "the installer of uv did not download" }',
+    # words of a message of ci.yml
+    'print(f"only {passed} of the 3 cases ran (uv, the seeded pip, "',
+    'f"pip 23.2.1)", file=sys.stderr)',
+    # user-install.yml asks the index whether it serves a version yet: `uv pip compile --no-deps` installs nothing
+    'uv = json.loads(os.environ.get("INDEX_WAIT_UV", \'["uv"]\'))',
+    'r = subprocess.run(uv + ["pip", "compile", "-", "--no-deps", "--no-cache", "--quiet"],',
+    'ok, said = False, f"uv did not answer within {call_limit:.0f} s"',
+    'print(f"::notice::uv resolves {dist} {version} from the index, {need} times in a row (attempt {n})")',
+    'f"and {n} attempts, {streak} of {need} confirmations in a row (uv said: {said})")',
+)
 
 
 def pip_sets(rest: str, tree: str) -> list[tuple[str, ...]] | None:
@@ -297,23 +318,31 @@ def pip_sets(rest: str, tree: str) -> list[tuple[str, ...]] | None:
     return ([tuple(words)] if words else []) + ([(tree + "build-system",)] if built else [])
 
 
-def installs_of(script: str) -> list[tuple[str, list[tuple[str, ...]] | None]]:
-    """[(command, the sets it needs, or None where the key cannot name them)] of one script of the round."""
-    found = []
+def parts_of(script: str):
+    """(the command, the folder prefix of its sets) of every part of every line of a script that is not a comment."""
     for line in script.replace("\\\n", " ").split("\n"):
         if line.strip().startswith("#"):
             continue
         tree = "wrapper/" if re.match(r"\s*\(\s*cd wrapper\s*&&", line) else ""
         for part in re.split(r"\s#|;|&&|\|\||\s\|\s|\s\d?>>?", line):
-            command = part.strip()
-            pip = re.search(r"(?<![`\w-])(?<!uv )pip3? install(?![\w-])", command)
-            if pip:
-                found.append((command, pip_sets(command[pip.end():].rstrip(")"), tree)))
-            elif re.search(r"(?<![\w-])python3? -m build(?![\w-])", command):
-                found.append((command, [] if "--no-isolation" in command else [("build-system",)]))
-            elif OTHER_INSTALLERS.search(command):
-                # apt with --no-download installs the files the linux-deps job put in the run: nothing is asked of a mirror.
-                found.append((command, [] if re.search(r"\bapt(-get)?\s", command) and "--no-download" in command else None))
+            yield part.strip(), tree
+
+
+def installs_of(script: str) -> list[tuple[str, list[tuple[str, ...]] | None]]:
+    """[(command, the sets it needs, or None where the key cannot name them)] of one script of the round."""
+    found = []
+    for command, tree in parts_of(script):
+        pip = PIP_INSTALL.search(command)
+        before = command[:pip.start()] if pip else command  # what follows an install is its arguments
+        if command not in NOT_AN_INSTALL and PYTHON_INSTALLERS.search(before):
+            found.append((command, None))
+        elif pip:
+            found.append((command, pip_sets(command[pip.end():].rstrip(")"), tree)))
+        elif re.search(r"(?<![\w-])python3? -m build(?![\w-])", command):
+            found.append((command, [] if "--no-isolation" in command else [("build-system",)]))
+        elif OTHER_INSTALLERS.search(command):
+            # apt with --no-download installs the files the linux-deps job put in the run: nothing is asked of a mirror.
+            found.append((command, [] if re.search(r"\bapt(-get)?\s", command) and "--no-download" in command else None))
     return found
 
 
@@ -365,11 +394,26 @@ def test_every_install_of_the_round_has_its_own_set_in_the_key():
     ("sudo apt-get install -y jq", "not an install the key can name"),
     ("npm install -g prettier", "not an install the key can name"),
     ("uvx ruff check", "not an install the key can name"),
+    ("pipx install ruff", "not an install the key can name"),
+    ("pip download ruff", "not an install the key can name"),
+    ("pip --quiet install ruff", "not an install the key can name"),
+    ("python -m pip -q install ruff", "not an install the key can name"),
+    ("pip  install ruff", "not an install the key can name"),
+    ("python -mpip install ruff", "not an install the key can name"),
+    ("pip3.12 install ruff", "not an install the key can name"),
+    ("uv pip sync requirements.txt", "not an install the key can name"),
+    ("uv run --with ruff ruff check .", "not an install the key can name"),
+    ("uv --quiet pip install ruff", "not an install the key can name"),
 ])
 def test_an_install_without_its_set_is_caught(script, fault):
     runs, calls = _round()
     faults, _ = unresolved(runs + [(".github/workflows/ci.yml", "set -e\n" + script + "\n")], calls)
     assert len(faults) == 1 and fault in faults[0], faults
+
+
+def test_every_line_that_installs_nothing_is_a_line_of_the_round():
+    said = {command for _, script in _round()[0] for command, _ in parts_of(script)}
+    assert set(NOT_AN_INSTALL) <= said, set(NOT_AN_INSTALL) - said
 
 
 def test_a_call_at_a_commit_nobody_read_is_caught():

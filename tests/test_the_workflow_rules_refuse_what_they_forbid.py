@@ -90,10 +90,69 @@ def test_a_forbidden_event_is_red(tmp_path, event):
     assert len(wrong) == 1 and wrong[0].startswith(f"other.yml: it starts on `{event}`"), wrong
 
 
+@pytest.mark.parametrize("event", ["create", "issues", "issue_comment", "delete", "fork", "watch"])
+def test_an_event_that_is_neither_a_change_nor_a_request_is_red(tmp_path, event):
+    wrong = judge(tmp_path, ci=ci(), other=f"on:\n  workflow_dispatch:\n  {event}:\njobs: {{}}\n")
+    assert len(wrong) == 1 and f"other.yml: it starts on `{event}`, which is neither" in wrong[0], wrong
+
+
+def test_every_change_and_request_event_is_kept(tmp_path):
+    events = "".join(f"  {event}:\n" for event in sorted(rules.CHANGE_EVENTS | rules.REQUEST_EVENTS))
+    assert judge(tmp_path, ci=ci(), other=f"on:\n{events}jobs: {{}}\n") == []
+
+
 def test_a_job_that_does_not_wait_for_the_short_check_is_red(tmp_path):
     wrong = judge(tmp_path, ci=ci(job("ubuntu-latest", needs="")))
     assert len(wrong) == 1 and "job proof: it does not wait for the short check" in wrong[0], wrong
     assert judge(tmp_path, ci=ci(job("ubuntu-latest", needs=""), on="on: workflow_dispatch\n")) == []
+
+
+@pytest.mark.parametrize("condition", [
+    "always()",
+    "${{ always() }}",
+    "${{ !cancelled() }}",
+    "failure()",
+    "always() && needs.first.result != 'success'",
+    "always() && !(needs.first.result == 'success')",
+    "always() && needs.other.result == 'success'",                                # a job it does not need
+    "always() || needs.first.result == 'success'",
+    "${{ !cancelled() && (needs.first.result == 'success' || inputs.force) }}",   # one side of an `||` asks nothing
+    "${{ (always() && needs.first.result == 'success') == false }}",
+])
+def test_a_job_that_runs_when_the_short_check_fails_is_red(tmp_path, condition):
+    body = ("  first:\n    needs: short-check\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"
+            + job("ubuntu-latest", needs="first", extra=f'    if: "{condition}"\n'))
+    wrong = judge(tmp_path, ci=ci(body))
+    assert len(wrong) == 1 and "job proof: its `if` lets it run when the short check" in wrong[0], wrong
+    assert judge(tmp_path, exceptions="ci.yml:proof = it reports the failure", ci=ci(body)) == []
+
+
+@pytest.mark.parametrize("condition", [
+    "github.event_name == 'push'",                        # no status function: GitHub skips it with its chain
+    "success()",
+    "always() && needs.first.result == 'success'",
+    "${{ !cancelled() && needs.first.result == 'success' && (inputs.a || inputs.b) }}",
+    "${{ !cancelled() && ((needs.first.result == 'success') || (needs.first.result == 'success' && inputs.a)) }}",
+    "failure() && 'success' == needs.first.result",
+])
+def test_a_job_whose_if_asks_for_the_success_waits(tmp_path, condition):
+    body = ("  first:\n    needs: short-check\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"
+            + job("ubuntu-latest", needs="first", extra=f'    if: "{condition}"\n'))
+    assert judge(tmp_path, ci=ci(body)) == []
+
+
+def test_the_success_of_a_job_that_does_not_wait_proves_nothing(tmp_path):
+    body = ("  first:\n    needs: short-check\n    if: always()\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"
+            + job("ubuntu-latest", needs="first", extra="    if: always() && needs.first.result == 'success'\n"))
+    wrong = judge(tmp_path, ci=ci(body))
+    assert sorted(line.split(":")[0].split()[-1] for line in wrong) == ["first", "proof"], wrong
+
+
+def test_a_call_that_runs_anyway_does_not_cover_the_jobs_it_calls(tmp_path):
+    called = "on: workflow_call\njobs:\n" + job("ubuntu-latest", needs="")
+    call = "  call:\n    needs: [short-check]\n    if: always()\n    uses: ./.github/workflows/part.yml\n"
+    wrong = judge(tmp_path, ci=ci(call), part=called)
+    assert len(wrong) == 1 and "part.yml, job proof" in wrong[0] and "reached from ci.yml:call" in wrong[0], wrong
 
 
 def test_waiting_through_another_job_is_waiting(tmp_path):
