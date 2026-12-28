@@ -44,7 +44,7 @@ def test_the_engine_turns_the_signals_on_and_off_and_refuses_a_frame_it_does_not
 
         def ask(frame_id, enabled):
             browser.conn.send("Page.setEarlySignals", {"frameId": frame_id, "enabled": enabled},
-                              session=page.session, timeout=30)
+                              session=page.session)
 
         ask(page.main_frame_id, True)
         ask(page.main_frame_id, False)
