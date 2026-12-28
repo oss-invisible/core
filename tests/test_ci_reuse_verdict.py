@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -50,8 +51,28 @@ def _run(run_id=7, **over):
     return run
 
 
+def _declared() -> dict:
+    """{job: how many runs of it a complete round shows}, read from ci.yml: one per leg of a matrix, at least one of a called workflow."""
+    found = {}
+    for key, job in yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"].items():
+        matrix = (job.get("strategy") or {}).get("matrix") or {}
+        found[job.get("name") or key] = math.prod(len(values) for values in matrix.values())
+    return found
+
+
 def _jobs(wrapper: str = "success", *extra: tuple[str, str]):
-    names = [("short / short", "success"), ("gate", "success")]
+    """The jobs of a run as GitHub lists them: every job of ci.yml with its legs, the two wrapper callers as `wrapper` says, and `extra`."""
+    ci = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
+    names = [("short / short", "success")]
+    for job, legs in _declared().items():
+        if job == "short" or job in rv.WRAPPER_CALLERS:
+            continue
+        if ci[job].get("uses"):
+            names.append((f"{job} / {job}", "success"))
+        elif (ci[job].get("strategy") or {}).get("matrix"):
+            names += [(f"{job} ({leg})", "success") for leg in range(legs)]
+        else:
+            names.append((job, "success"))
     if wrapper:
         names += [("wrapper-on-this-core / wrapper-on-this-core (ubuntu-latest)", wrapper), ("wrapper-unit-on-this-core / wrapper-unit-on-this-core (windows-latest, 1)", wrapper)]
     else:  # a skipped reusable call shows as one job with the caller's name alone
@@ -97,6 +118,7 @@ def test_the_wrapper_is_not_reused_when_the_merge_group_skipped_it():
 
 def test_the_wrapper_is_not_reused_unless_both_callers_ran():
     jobs = [j for j in _jobs() if not j["name"].startswith("wrapper-unit-on-this-core")]
+    jobs.append({"name": "wrapper-unit-on-this-core", "conclusion": "skipped"})
     assert _decide(_get([_run()], jobs)) == (True, False)
 
 
@@ -110,6 +132,22 @@ def test_the_wrapper_is_not_reused_unless_both_callers_ran():
     [],
 ])
 def test_nothing_is_reused_from_a_run_that_did_not_run_every_job_green(jobs):
+    assert _decide(_get([_run()], jobs)) == (False, False)
+
+
+def test_the_table_of_the_jobs_is_the_one_ci_yml_declares():
+    assert rv.JOBS == _declared()
+
+
+@pytest.mark.parametrize("job", ["tests", "default-selection-stays-inside", "wide-judge-piece", "msix-host", "user-install", "gate",
+                                 "wrapper-on-this-core"])
+def test_nothing_is_reused_from_a_run_that_lacks_a_job_or_a_leg_of_one(job):
+    jobs = _jobs()
+    mine = [j for j in jobs if j["name"] == job or j["name"].startswith((job + " (", job + " / "))]
+    if job in ("user-install", "wrapper-on-this-core"):   # a called workflow: how many jobs it has is its own affair, none is a lack
+        jobs = [j for j in jobs if j not in mine]
+    else:
+        jobs.remove(mine[-1])
     assert _decide(_get([_run()], jobs)) == (False, False)
 
 

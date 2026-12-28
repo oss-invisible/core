@@ -83,7 +83,7 @@ def _standing_on(reused, run=None):
     result = signed()
     result["statement"]["predicate"]["inputs"] = {"reused": reused}
     said = {"head_commit": {"tree_id": "t" * 40}, "head_repository": {"full_name": "o/r"}, "conclusion": "success",
-            "path": ".github/workflows/ci.yml", **(run or {})}
+            "path": ".github/workflows/ci.yml", "event": "pull_request", **(run or {})}
     return v.problems(result, EXPECT, "p.whl", "w" * 64, lambda c: "t" * 40, lambda run_id: said if run_id == 5 else {})
 
 
@@ -97,6 +97,8 @@ def test_a_verdict_that_reused_a_run_of_the_same_tree_verifies():
     ([{"run": 5, "tree": "t" * 40}], {"head_repository": {"full_name": "someone/r"}}),
     ([{"run": 5, "tree": "t" * 40}], {"conclusion": "failure"}),
     ([{"run": 5, "tree": "t" * 40}], {"path": ".github/workflows/other.yml"}),
+    ([{"run": 5, "tree": "t" * 40}], {"event": "push"}),                       # only a pull request or the queue gives a verdict to reuse
+    ([{"run": 5, "tree": "t" * 40}], {"event": "workflow_dispatch"}),
     ([{"run": 6, "tree": "t" * 40}], None),                                    # a run GitHub does not give
     ([{"run": "5", "tree": "t" * 40}], None),
     ([{"tree": "t" * 40}], None),

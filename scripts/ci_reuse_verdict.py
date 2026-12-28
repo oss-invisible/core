@@ -9,7 +9,8 @@ that take long are not run again. It is read from GitHub, never assumed. A run i
 ci.yml of this repository (never of a fork), of a pull request or of the merge queue, concluded `success`, on a commit whose whole tree is
 today's (so the workflows that judged it are the ones judging now); it recorded today's key of the round (scripts/ci_round_key.py: tree,
 images, packages, downloads; the step writes `round-key.json` in $RUNNER_TEMP, and the run uploads it as `core-round-<key>`, the gate as
-`wrapper-round-<key>`); and every job of it ran green, so a run that reused, which skipped the long ones, proves nothing to anyone. A push to
+`wrapper-round-<key>`); and every job ci.yml declares is in it, every leg, and green (the table JOBS), so a run that reused, which skipped the
+long ones, or one that lists fewer jobs, proves nothing to anyone. A push to
 main also needs a green merge group run of its sha. The wrapper's jobs are reused only from a run that ran them all, with the wrapper commit
 that is in today's key: a pull request that tried another branch of the wrapper, or a `main` of the wrapper that went on, means they run
 here. Only the queue of main and a push to main reuse. No key, an answer of the API that cannot be read: nothing is reused and everything
@@ -28,6 +29,18 @@ WORKFLOW = "ci.yml"
 QUEUE_OF_MAIN = "refs/heads/gh-readonly-queue/main/"
 #: The callers of the two wrapper jobs: a job that ran is named "<caller> / <job of the called file>"; one that was skipped is just "<caller>".
 WRAPPER_CALLERS = ("wrapper-on-this-core", "wrapper-unit-on-this-core")
+
+
+#: Every job ci.yml declares and how many runs of it a complete round shows: one per leg of a matrix, at least one of a called workflow.
+#: tests/test_ci_reuse_verdict.py reads the same table from ci.yml, so a job or a leg added or taken away is red until it is written here
+#: (a table and not the file itself: the step runs on a bare Python, with nothing that reads YAML).
+JOBS = {
+    "short": 1, "tests": 40, "msix-host": 1, "repair-through-the-installer": 2, "wheel-carries-the-tables": 2, "engine-born-in-the-job": 1,
+    "linux-deps-headless": 1, "headless-display": 1, "arm64-host": 1, "package-dist": 1, "branding-is-retail": 1,
+    "default-selection-stays-inside": 5, "default-selection-stays-inside-windows": 5, "images": 5, "wrapper-job-needed": 1,
+    "wrapper-on-this-core": 1, "wrapper-unit-on-this-core": 1, "package-round": 1, "wide-judge-piece": 10, "wide-judge": 1,
+    "regressions-prove": 2, "noreply-identity": 1, "zone-names-are-the-ones-of-windows": 4, "user-install": 1, "gate": 1,
+}
 
 
 def fetch(url: str, token: str) -> dict:
@@ -70,9 +83,12 @@ def _judged(run: dict, repo: str, tree: str) -> bool:
 
 
 def _every_job_green(jobs: list[dict]) -> bool:
-    """Nothing failed and nothing was skipped, but a wrapper caller the change did not ask for (a skipped caller is just its name)."""
-    return bool(jobs) and all(j.get("conclusion") == "success" or (j.get("conclusion") == "skipped" and j.get("name") in WRAPPER_CALLERS)
-                              for j in jobs)
+    """Every job of JOBS is there with all its legs, nothing failed and nothing was skipped, but a wrapper caller the change did not ask for
+    (a skipped caller is just its name)."""
+    if not all(j.get("conclusion") == "success" or (j.get("conclusion") == "skipped" and j.get("name") in WRAPPER_CALLERS) for j in jobs):
+        return False
+    names = [str(j.get("name", "")) for j in jobs]
+    return all(sum(n == job or n.startswith((job + " (", job + " / ")) for n in names) >= legs for job, legs in JOBS.items())
 
 
 def _proofs(repo: str, name: str, tree: str, get):

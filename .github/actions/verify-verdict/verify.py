@@ -46,7 +46,8 @@ def expected_engine(seal: str, listed: str) -> dict:
 
 def reused_faults(reused, expect: dict, run_of) -> list[str]:
     """Every run the signed round stands on instead of running its jobs: GitHub has to say it was a green run of the same workflow of this
-    repository on the very tree that entered. `run_of(id)` is the run as the API gives it, {} where it gives none."""
+    repository, of a pull request or of the merge queue, on the very tree that entered. `run_of(id)` is the run as the API gives it, {} where
+    it gives none."""
     if reused in (None, []):
         return []
     if not isinstance(reused, list):
@@ -63,6 +64,8 @@ def reused_faults(reused, expect: dict, run_of) -> list[str]:
         wanted = (expect["tree"], expect["repo"], "success", expect["workflow"])
         if got != wanted:
             wrong.append("reused: run %s is %r, expected %r (tree, repository, conclusion, workflow)" % (run_id, got, wanted))
+        elif run.get("event") not in ("pull_request", "merge_group"):
+            wrong.append("reused: run %s is a %r, expected a pull_request or a merge_group" % (run_id, run.get("event")))
     return wrong
 
 
