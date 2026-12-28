@@ -5091,5 +5091,16 @@
   "fix": "oss-invisible/core@c0b42ce959d11ea47ba4845c5683b114f17bf5fb",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_pipe_is_cut_with_one_split_per_read.py::test_the_bytes_of_the_pipe_are_copied_about_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The reader of the pipe copied the rest of its buffer at every message cut from it, and everything received of a large message at every read: 100 times the bytes of small events, 60 times those of an 8 MB message (F545)",
+  "fix": "oss-invisible/core@790e5654730ce721ed1d7ea43338b99f8d7ac3b2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-28"
  }
 ]
