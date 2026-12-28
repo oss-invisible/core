@@ -63,8 +63,19 @@ def lists_of(commit, root):
 """
 
 
-def _package_files(root, judge):
-    for path, text in (("scripts/ci_round.py", READER), ("scripts/ci_verdict.py", judge), ("ci/required-suites.json", "[]\n")):
+#: The upload of the record of a round, as tests.yml of the package writes it.
+ROUND_WORKFLOW = """jobs:
+  round:
+    steps:
+      - uses: actions/upload-artifact
+        with:
+          name: round-core-${{ steps.proved.outputs.core_tree }}
+"""
+
+
+def _package_files(root, judge, workflow=ROUND_WORKFLOW):
+    for path, text in (("scripts/ci_round.py", READER), ("scripts/ci_verdict.py", judge), ("ci/required-suites.json", "[]\n"),
+                       (".github/workflows/tests.yml", workflow)):
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text, encoding="utf-8")
 
@@ -88,11 +99,11 @@ def _at(root, commit):
             {p: _git(root, "rev-parse", "%s:%s" % (commit, p)) for p in ("ci/required-suites.json", "scripts/ci_verdict.py")})
 
 
-def _line(package, name, judge="# the judge of the line\n"):
+def _line(package, name, judge="# the judge of the line\n", workflow=ROUND_WORKFLOW):
     """A branch of the package's origin that the checkout has not fetched: (its tree, its list and judge)."""
     origin = package.parent / "package-origin"
     _git(origin, "checkout", "--quiet", "-b", name, "main")
-    _package_files(origin, judge)
+    _package_files(origin, judge, workflow)
     (origin / "LINE").write_text(name + "\n", encoding="utf-8")
     _commit(origin, name)
     found = _at(origin, "HEAD")
@@ -234,7 +245,7 @@ def _tree(core):
 
 
 def test_a_green_round_of_a_package_pull_request_that_was_never_merged_is_refused(core, package, capsys):
-    code, head, _ = _ask(core, package, run=_run(event="pull_request"), recorded=_round(_tree(core), package, package_tree="c" * 40))
+    code, head, _ = _ask(core, package, recorded=_round(_tree(core), package, package_tree="c" * 40))
     out = capsys.readouterr().out
     assert code == 1
     assert "it ran on the package tree %s, which is not main of the package (%s)" % ("c" * 40, _at(package, "HEAD")[0]) in out
@@ -351,7 +362,7 @@ def test_a_workflow_that_does_not_ask_the_round_is_caught():
 def test_a_round_that_names_a_tree_github_did_not_run_is_refused(core, package, capsys, ran):
     """The round writes its own record: a run of a branch whose tests.yml was rewritten can name the tree of main in it. The tree GitHub
     says the run ran is the one that counts."""
-    run = _run(event="pull_request", head_commit={"tree_id": ran} if ran else None)
+    run = _run(head_commit={"tree_id": ran} if ran else None)
     code, _, _ = _ask(core, package, run=run)
     assert code == 1
     assert "GitHub says the run ran the tree %s, not the %s its round.json names" % (ran, _at(package, "HEAD")[0]) in capsys.readouterr().out
@@ -368,3 +379,29 @@ def test_a_publication_asks_the_round_even_when_the_number_did_not_move(core, pa
     root, head = core
     assert judged.ask(head, root, package, api=lambda path: {"artifacts": []}, download=None) == 1
     assert "no round of the package proved this core" in capsys.readouterr().out
+
+
+def test_a_round_of_a_pull_request_is_refused_even_with_the_tree_of_main(core, package, capsys):
+    """The tree GitHub gives for a pull request is the one of its head, and the workflow that ran is the one of the merge with the
+    base: a pull request into a branch whose tests.yml was rewritten, with main plus an empty commit as its head, shows the tree of
+    main and ran other code."""
+    code, _, _ = _ask(core, package, run=_run(event="pull_request"))
+    assert code == 1
+    assert "it was started by pull_request, not by one of merge_group, workflow_dispatch" in capsys.readouterr().out
+
+
+def test_a_round_of_the_merge_queue_of_the_package_proves_the_core(core, package, capsys):
+    code, _, _ = _ask(core, package, run=_run(event="merge_group"))
+    assert code == 0
+    assert "https://run/7" in capsys.readouterr().out
+
+
+def test_no_command_is_printed_for_a_line_that_records_no_round_and_the_red_says_why(core, package, capsys):
+    """A round started on such a line runs for an hour and leaves nothing this gate can read."""
+    _line(package, "release/80.x", workflow="jobs: {}\n")
+    code, head, _ = _ask(core, package, artifact="none")
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "release/80.x of the package records no round" in out
+    assert "gh workflow run tests.yml -R %s --ref main -f core_ref=%s" % (REPO, head) in out
+    assert "--ref release/80.x" not in out

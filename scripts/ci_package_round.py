@@ -4,7 +4,9 @@ that core>` with `round.json`: the tree of the package, the tree of the core, th
 objects of the list and of the judge it was read with. A core is published, and a pull request raises its number, only when such a
 round exists for that very tree of the core, ran on the published engine the seal of the core names, and ran on the tree the package
 has at this moment on its main or on `release/<N>.x`, N the engine of the core, judged with the list and the judge of that place,
-and GitHub says the run itself ran that tree. A round of a change of the package that was never merged proves nothing.
+and GitHub says the run itself ran that tree. A round of a change of the package that was never merged proves nothing, and nor
+does a round started by a pull request. A line whose tests.yml uploads no record (77 to 79) has no round that can be read, and no
+command is printed for it.
 
     python scripts/ci_package_round.py pull-request --package DIR              the checkout is the merge commit of the pull request
     python scripts/ci_package_round.py publish --sha SHA --package DIR
@@ -28,7 +30,9 @@ from pathlib import Path
 
 PACKAGE = "oss-invisible/playwright"
 WORKFLOW = ".github/workflows/tests.yml"
-PROVING_EVENTS = ("pull_request", "merge_group", "workflow_dispatch")
+#: The events whose run executes the tree GitHub names for it. A pull request run does not: its `head_commit` is the head, and the
+#: workflow that runs is the one of the merge of the head with the base.
+PROVING_EVENTS = ("merge_group", "workflow_dispatch")
 ARTIFACT = "round-core-"
 SEAL = "src/invisible_core/seal.json"
 VERSION = "src/invisible_core/_version.py"
@@ -50,8 +54,8 @@ def tree_of(commit, root):
 
 
 def places_of(package, engine):
-    """{name of the branch: (its tree, {path: git object} of its list and judge)} where a round of the package may have run, read now:
-    main, and the line of the engine when the package has it."""
+    """{name of the branch: (its tree, {path: git object} of its list and judge, whether its tests.yml records a round)} where a round
+    of the package may have run, read now: main, and the line of the engine when the package has it."""
     script = Path(package) / "scripts" / "ci_round.py"
     if not script.is_file():
         raise SystemExit("::error::the package's main has no scripts/ci_round.py: its rounds cannot be read")
@@ -63,7 +67,15 @@ def places_of(package, engine):
     if _git(package, "ls-remote", "origin", "refs/heads/%s" % line).strip():
         _git(package, "fetch", "--quiet", "--depth=1", "origin", "refs/heads/%s" % line)
         commits[line] = _git(package, "rev-parse", "FETCH_HEAD").strip()
-    return {name: (tree_of(commit, package), module.lists_of(commit, root=Path(package))) for name, commit in commits.items()}
+    return {name: (tree_of(commit, package), module.lists_of(commit, root=Path(package)), records_a_round(commit, package))
+            for name, commit in commits.items()}
+
+
+def records_a_round(commit, package):
+    """Whether tests.yml of the package at `commit` uploads the record of a round."""
+    done = subprocess.run(["git", "-C", str(package), "show", "%s:%s" % (commit, WORKFLOW)], capture_output=True, text=True,
+                          encoding="utf-8")
+    return done.returncode == 0 and "name: " + ARTIFACT in done.stdout
 
 
 def gh_api(path):
@@ -108,10 +120,11 @@ def round_faults(recorded, ran, tree, seal, places):
         found.append("it ran on an engine %r, not on the published one" % (engine.get("source"),))
     elif engine.get("tag") != seal["tag"] or engine.get("assets") != named:
         found.append("it ran on the engine %s with other archives than the seal of this core names (%s)" % (engine.get("tag"), seal["tag"]))
-    ran_on = [name for name, (there, _) in places.items() if there == recorded.get("package_tree")]
+    ran_on = [name for name, (there, _, _) in places.items() if there == recorded.get("package_tree")]
     if not ran_on:
         found.append("it ran on the package tree %s, which is %s" % (recorded.get("package_tree"), " nor ".join(
-            "not %s of the package (%s)" % (name, there) if name == "main" else "%s (%s)" % (name, there) for name, (there, _) in places.items())))
+            "not %s of the package (%s)" % (name, there) if name == "main" else "%s (%s)" % (name, there)
+            for name, (there, _, _) in places.items())))
     elif all(recorded.get("lists") != places[name][1] for name in ran_on):
         found.append("it was judged with another list or judge than %s of the package has now" % " and ".join(ran_on))
     return found
@@ -158,8 +171,16 @@ def ask(sha, root, package, api=gh_api, download=gh_download):
         return 0
     for line in why:
         print(line)
+    runnable = [name for name, (_, _, records) in places.items() if records]
+    for name in places:
+        if name not in runnable:
+            print("%s of the package records no round (its tests.yml uploads no %s<core tree> artifact): no round started there can "
+                  "prove a core" % (name, ARTIFACT))
+    if not runnable:
+        print("::error::no round of the package proved this core, and no branch of the package records one")
+        return 1
     print("::error::no round of the package proved this core. Run it on %s, wait for it to be green, then run this job again:\n"
-          "%s" % (" or on ".join(places), "\n".join("  " + command(sha, ref) for ref in places)))
+          "%s" % (" or on ".join(runnable), "\n".join("  " + command(sha, ref) for ref in runnable)))
     return 1
 
 
