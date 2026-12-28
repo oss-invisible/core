@@ -1965,8 +1965,7 @@ def test_the_path_stays_inside_a_corridor_around_the_travel():
     inside a corrective submovement. No waypoint may sit meaningfully before the
     start or beyond the target, which is the property strict monotonicity was
     really there to give. How far a reach can pass its target is what it can miss
-    by, and that is a share of the way: 95 people of 100 pass an end by less than
-    162 px.
+    by, a share of the way under the seed's cap.
     """
     rng = random.Random(2)
     for seed in range(6):

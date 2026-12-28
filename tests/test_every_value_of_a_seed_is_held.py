@@ -240,7 +240,7 @@ HELD = {
 #: and the press pair of a double click of the 77 line (125d4b0f).
 #: The reach and its corrections move the "hand" again, and `prefs` carry the report period of the mouse: a value of
 #: "hand" is of the system it was taken on, the Linux one comes from the jobs of CI. The chance of a planned stop then
-#: took its two constants from the people of SapiMouse (`overshoot_probability`), and the "hand" moved with them. A movement then has its
+#: took its two constants from the people of SapiMouse, and the "hand" moved with them. A movement then has its
 #: last report at the end of its duration (F487), and the constants follow it. Then every report carries the error a
 #: hand has, of an amount the seed draws (F502), and the "hand" moved with it. How unlike a hand's corrections are in
 #: length is now each seed's (4ffa97f2) and the "hand" moved again: its Windows values were taken with that change, the
@@ -248,7 +248,9 @@ HELD = {
 #: `erf` of the C library, which differs between libraries, and read the correctly rounded one (`_floats.erf`); the Linux
 #: values are the ones that one had already given. `prefs` and `prefs on Linux` were taken again with the two prefs of a
 #: profile already in use (F508), which the digests over 2,000 seeds had and these did not: `wide-as-before` takes the two
-#: out and finds the digests of before.
+#: out and finds the digests of before. Then the planned stop past the end went, where a reach lands was drawn with
+#: how far to its side and by its length, and a hand came to rest after its reach: the "hand" moved, Windows values
+#: taken with that change, Linux ones from the jobs of CI.
 HELD_WIDE = {
     "prefs": "9cda6441725399d146f91f8e538a4f54f60ca07df9a5764a576e3d27bf58205c",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",

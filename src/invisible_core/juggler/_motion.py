@@ -222,6 +222,8 @@ STOP_AT_REACH = 0.38
 STOP_SHORTEST_MS, STOP_LONGEST_MS = 100.0, 1000.0
 STOP_MEDIAN_MS = 145.0
 STOP_HAND_MS, STOP_SPREAD_MS = 0.14, 1.08
+#: Sets the stream of the rest apart from the one of the movement it is forked from.
+_REST_STREAM = 0x5E57
 
 # Below this the movement is a sub-pixel nudge and gets a single waypoint.
 _EPS = 1e-9
@@ -630,6 +632,7 @@ class _Stroke:
     end_ms: float
     along: float
     across: float
+    waits: bool = False  # the hand rests before it, see ``_rest_ms``
 
     def done_at(self, prof: list[float], tm: float) -> float:
         """The share of this stroke that is behind the pointer at ``tm``."""
@@ -705,6 +708,7 @@ def _control_polygon(rng: random.Random, axis: _Axis, st: MotionStyle,
     over movements. ``share`` is what is left of the bow, as in ``_landing``.
     """
     swing = _swing(axis, st.pivot_angle)
+    hand = st.pivot_strength * swing + (1.0 - st.pivot_strength) * st.bow_bias  # the same at every movement
     amp_scale = (st.bow_frac * share * axis.dist
                  + st.bow_abs_px * axis.dist / (axis.dist + st.bow_knee_px))
 
@@ -716,10 +720,7 @@ def _control_polygon(rng: random.Random, axis: _Axis, st: MotionStyle,
     ctrl = [(axis.from_x, axis.from_y)]
     for j, u in enumerate(axial):
         mag = st.bow_base[j]
-        amp = amp_scale * (
-            st.pivot_strength * swing * mag
-            + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0) * mag
-        )
+        amp = amp_scale * mag * (hand + (1.0 - st.pivot_strength) * rng.gauss(0.0, 1.0))
         amp /= math.hypot(1.0, amp / st.bow_cap_px)
         # Written as (ux * dist) * u, NOT ux * (dist * u), and not via
         # ``axis.at``. Floating-point multiplication is not associative, so the
@@ -789,16 +790,16 @@ def _rest_ms(rng: random.Random, reach: _Axis, axis: _Axis, st: MotionStyle) -> 
 
 
 def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float,
-                  st: MotionStyle, rests: bool = False) -> tuple[list[_Stroke], list[_Stroke], float, float]:
+                  st: MotionStyle, rest_rng: random.Random | None = None) -> tuple[list[_Stroke], list[_Stroke]]:
     """The strokes of the movement on its clock: the two along the reach, and the corrections.
 
     The reach has a length of its own, so what grows with the duration is the
     number of corrections. The strokes along the reach carry shares of its
     curve; a correction carries pixels.
 
-    With ``rests``, one correction waits for everything before it to end, at the
-    end of the reach or after an earlier correction: returns, after the two lists,
-    that instant (0 without a rest) and the time the last stroke ends.
+    With ``rest_rng``, one correction waits for everything before it to end, at
+    the end of the reach or after an earlier correction, and ``rest_rng`` draws
+    which. The movement then ends after ``duration`` if too little of it is left.
     """
     creep = duration * _small_share(rng, st.creep_time)
     room = duration - creep
@@ -820,14 +821,15 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
     start, stop = creep, creep + length
     # The correction the rest comes before: the first one, or one of the later ones.
     waits = 0
-    if rests:
-        waits = 1 if n == 1 or rng.random() < STOP_AT_REACH else 2 + int(rng.random() * (n - 1))
+    if rest_rng is not None:
+        waits = 1 if n == 1 or rest_rng.random() < STOP_AT_REACH else 2 + int(rest_rng.random() * (n - 1))
     rest_at, late = 0.0, 0.0
     for i, part in enumerate(parts, 1):
+        over = rng.random()  # drawn with or without a rest, so that the rest moves no other draw
         if i == waits:
             rest_at = start = stop
         else:
-            start = stop - st.fix_overlap * rng.random() * (stop - start)
+            start = stop - st.fix_overlap * over * (stop - start)
         if i < n:
             stop += room * part / total
             # It stops short more often than it crosses over, a little off the
@@ -844,9 +846,9 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
         # With little time left a correction starts earlier, over the stroke
         # before it, and does not become a jump: a hand slows down before it presses.
         start = max(rest_at, min(start, stop - 0.5 * st.fix_ms))
-        fixes.append(_Stroke(start, stop, along - left[0], across - left[1]))
+        fixes.append(_Stroke(start, stop, along - left[0], across - left[1], i == waits))
         along, across = left
-    return curve, fixes, rest_at, stop
+    return curve, fixes
 
 
 def _sample_curve(ctrl: list[tuple[float, float]], times: list[float],
@@ -950,25 +952,36 @@ def _apply_report_noise(rng: random.Random, path: list[tuple[float, float, float
         path[i] = (nx, ny, tm)
 
 
-def _collapse_duplicate_pixels(raw: list[tuple[float, float, float]]) -> list[Waypoint]:
-    """The reports that moved the pointer: a point on the pixel already reported is not sent.
+def _moved(raw: list[tuple[float, float, float]]) -> list[int]:
+    """Which reports moved the pointer: a point on the pixel already reported is not sent.
 
-    The final waypoint always carries the exact endpoint, replacing a point that had already reached its pixel.
+    The last one is always among them, replacing a point that had already reached its pixel.
     """
-    out: list[Waypoint] = []
+    kept: list[int] = []
     keys: list[tuple[int, int]] = []
-    prev_t = 0.0
-    for i, (px, py, tm) in enumerate(raw):
+    for i, (px, py, _tm) in enumerate(raw):
         key = (round(px), round(py))
         if keys and key == keys[-1]:
             if i != len(raw) - 1:
                 continue
             # The endpoint is not negotiable: drop the point it repeats.
-            out.pop()
+            kept.pop()
             keys.pop()
-            prev_t = out[-1].t_ms if out else 0.0
-        out.append(Waypoint(px, py, tm - prev_t, tm))
+        kept.append(i)
         keys.append(key)
+    return kept
+
+
+def _collapse_duplicate_pixels(raw: list[tuple[float, float, float]]) -> list[Waypoint]:
+    """The waypoints of the reports that moved the pointer, see ``_moved``.
+
+    The final waypoint always carries the exact endpoint.
+    """
+    out: list[Waypoint] = []
+    prev_t = 0.0
+    for i in _moved(raw):
+        px, py, tm = raw[i]
+        out.append(Waypoint(px, py, tm - prev_t, tm))
         prev_t = tm
     return out
 
@@ -988,7 +1001,9 @@ def _plan(
     """Build one path, as a pipeline of the stages above.
 
     ``rng`` supplies every per-movement draw, and the stage order is the draw
-    order - see the note above the stages before reordering anything.
+    order - see the note above the stages before reordering anything. The rest
+    draws from a stream of its own, so a movement without one is what it would be
+    if no hand ever rested.
 
     ``with_jitter=False`` returns the same path with the tremor switched off
     and nothing else changed: same control polygon, same schedule, same
@@ -1005,14 +1020,17 @@ def _plan(
 
     reach = _landing(rng, axis, st, share)
     ctrl = _control_polygon(rng, reach, st, share)
-    rest = _rest_ms(rng, reach, axis, st)
+    fork = random.Random()
+    fork.setstate(rng.getstate())
+    rest_rng = random.Random(fork.getrandbits(64) ^ _REST_STREAM)
+    rest = _rest_ms(rest_rng, reach, axis, st)
     times = _sample_times(min(_movement_duration(rng, axis, st, target_w), MAX_DURATION_MS - rest))
     duration = times[-1]
     ease_a = rng.uniform(st.ease_a_lo, st.ease_a_hi)
     prof = _profile_table(ease_a, ease_a * rng.uniform(st.ease_r_lo, st.ease_r_hi))
-    curve, fixes, rest_at, end = _draw_strokes(rng, reach, axis, duration, st, rest > 0.0)
-    if end > duration:
-        times = _sample_times(end)
+    curve, fixes = _draw_strokes(rng, reach, axis, duration, st, rest_rng if rest > 0.0 else None)
+    if fixes[-1].end_ms > duration:
+        times = _sample_times(fixes[-1].end_ms)
         duration = times[-1]
 
     raw = _sample_curve(ctrl, times, axis, prof, curve, fixes)
@@ -1027,6 +1045,7 @@ def _plan(
     path = list(shaken if with_jitter else raw)
     _apply_report_noise(rng, path, raw, st)
     if rest > 0.0:
+        rest_at = next(f.start_ms for f in fixes if f.waits)
         path = _hold_still(path, shaken, rest_at / min(pace, 1.0), rest)
     return _collapse_duplicate_pixels(path)
 
@@ -1035,16 +1054,22 @@ def _hold_still(path: list[tuple[float, float, float]], hand: list[tuple[float, 
                 rest: float) -> list[tuple[float, float, float]]:
     """The samples after ``at`` come later, so that the report after it is ``rest`` ms after the one before.
 
-    A mouse at rest says nothing, so a rest is only time between two reports, and the reports around the end of a stroke
-    are already apart: what is added is the rest less their gap. The gap is read on ``hand``, the samples with their
-    tremor whether or not it is sent, so that the schedule is the same either way. Never past the longest movement.
+    A mouse at rest says nothing: it reads the same point at every report until the hand moves again, and none of
+    those is sent. The reports around the end of a stroke are already apart, so what is added is the rest less their
+    gap. The gap is read on ``hand``, the samples with their tremor whether or not it is sent, so that the schedule is
+    the same either way. Never past the longest movement.
     """
-    gap = next((w.dt_ms for w in _collapse_duplicate_pixels(hand)[1:] if w.t_ms > at), None)
+    moved = _moved(hand)
+    gap = next((hand[i][2] - hand[j][2] for j, i in zip(moved, moved[1:]) if hand[i][2] > at), None)
     if gap is None:
         return path
-    held = REPORT_PERIOD_MS * round((rest - gap) / REPORT_PERIOD_MS)
-    held = max(0.0, min(held, MAX_DURATION_MS - path[-1][2]))
-    return [(x, y, t + held if t > at else t) for x, y, t in path]
+    still = round((rest - gap) / REPORT_PERIOD_MS)
+    still = max(0, min(still, int((MAX_DURATION_MS - path[-1][2]) / REPORT_PERIOD_MS)))
+    cut = sum(t <= at for _x, _y, t in path)
+    x, y, last = path[cut - 1]
+    return (path[:cut]
+            + [(x, y, last + REPORT_PERIOD_MS * k) for k in range(1, still + 1)]
+            + [(px, py, t + REPORT_PERIOD_MS * still) for px, py, t in path[cut:]])
 
 
 class CursorMotion:
