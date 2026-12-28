@@ -459,7 +459,7 @@ def validate_row(row: object, where: str) -> list[str]:
 
 
 def load_registry(path: str, label: str | None = None) -> tuple[list[dict] | None, list[str]]:
-    """(rows, problems); rows is None when the file cannot be used at all."""
+    """(rows, problems); rows is None when the file cannot be used at all. PUBLIC (tests/test_regressions_registry.py, PUBLIC)."""
     label = label or str(path)
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -654,13 +654,17 @@ def _run_of(row: dict) -> str:
     return red.partition("/job/")[0] if isinstance(red, str) and not is_pending(row) else ""
 
 
-def heir_of(old: dict, rows: list[dict], repo: str | None) -> tuple[dict | None, str | None]:
+#: `repo` not passed to _valid_heir, by a caller of another repository: the one check that needs it is left to `check` and `candidate`.
+_NO_REPO = object()
+
+
+def heir_of(old: dict, rows: list[dict], repo: str | None | object) -> tuple[dict | None, str | None]:
     """The heir of the row `old` (a row of main) among `rows` (the registry of a branch): the first row whose `replaced.old` is the test of
     `old`. (None, None): no row replaces it. (heir, None): the heir is valid, every field but `test` and `replaced` equal to `old`.
     (heir, reason): a row replaces it and is refused (reason says why). An heir that overturns the rule (`replaced.overturned`) may also
     change `defect` and `fix`, and holds its own proof instead of the old one's: it then names another fix, one of `repo` (the repository of
-    the registry; None, not known, refuses it), neither row is pending, a gtest:, xpcshell: or compile: heir does not name the old row's
-    run, and no other row replaces `old`. One rule for `check` and `candidate`."""
+    the registry; None, not known, refuses it; _NO_REPO, not passed, leaves this one check out), neither row is pending, a gtest:, xpcshell:
+    or compile: heir does not name the old row's run, and no other row replaces `old`. One rule for `check` and `candidate`."""
     test = old.get("test")
     heirs = [r for r in rows if isinstance(r.get("replaced"), dict) and r["replaced"].get("old") == test]
     if not heirs:
@@ -674,13 +678,14 @@ def heir_of(old: dict, rows: list[dict], repo: str | None) -> tuple[dict | None,
             return heir, "the row that replaces %s overturns it, and a pending row is not overturned: its proof is still due" % test
         if str(old.get("fix")).partition("@")[2] == str(heir.get("fix")).partition("@")[2]:
             return heir, "%s overturns %s with the same fix: a rule that was wrong is corrected by another commit" % (heir.get("test"), test)
-        if repo is None:
-            return heir, ("%s overturns %s, and the repository of the registry is not known (its checkout has no GitHub `origin` remote), "
-                          "so its fix cannot be told to be a commit of it" % (heir.get("test"), test))
-        fix_repo = str(heir.get("fix")).partition("@")[0]
-        if fix_repo.lower() != repo.lower():
-            return heir, ("%s overturns %s, and its fix is a commit of %s, not of %s, the repository of the registry: name the commit there "
-                          "that corrects the rule" % (heir.get("test"), test, fix_repo, repo))
+        if repo is not _NO_REPO:
+            if repo is None:
+                return heir, ("%s overturns %s, and the repository of the registry is not known (its checkout has no GitHub `origin` remote), "
+                              "so its fix cannot be told to be a commit of it" % (heir.get("test"), test))
+            fix_repo = str(heir.get("fix")).partition("@")[0]
+            if fix_repo.lower() != repo.lower():
+                return heir, ("%s overturns %s, and its fix is a commit of %s, not of %s, the repository of the registry: name the commit there "
+                              "that corrects the rule" % (heir.get("test"), test, fix_repo, repo))
         if kind_of(heir.get("test")) in ("gtest", "xpcshell", "compile") and _run_of(heir) and _run_of(heir) == _run_of(old):
             return heir, "%s holds the run of the old rule, which was red for the old rule: name a run of the new test" % heir.get("test")
         free.update(("defect", "fix"), _PROOF)
@@ -1140,9 +1145,12 @@ def _read_cases(junit_dir: Path) -> tuple[list[ci_skips.Case], list[Path], list[
     return cases, files, problems
 
 
-def _valid_heir(old: dict, branch_rows: list[dict], repo: str | None) -> tuple[dict | None, str | None]:
+def _valid_heir(old: dict, branch_rows: list[dict], repo: str | None | object = _NO_REPO) -> tuple[dict | None, str | None]:
     """(heir, None) when the branch's registry holds a valid heir of the row `old` of main, (None, reason) when a row replaces it and is
-    refused, (None, None) when none does. `check`'s rule (heir_of), then the schema of the heir (its `replaced` well formed)."""
+    refused, (None, None) when none does. `check`'s rule (heir_of), then the schema of the heir (its `replaced` well formed). PUBLIC: other
+    repositories call it with two arguments (tests/test_regressions_registry.py, PUBLIC). Without `repo`, an heir that overturns the rule
+    is still given, and the second value then says, as stderr does, that its fix was not held to the repository of the registry; `check`
+    and `candidate` pass `repo` and are red."""
     if any(r.get("test") == old.get("test") for r in branch_rows):
         return None, None  # the row is still in the branch: it is judged by itself
     heir, refused = heir_of(old, branch_rows, repo)
@@ -1152,7 +1160,14 @@ def _valid_heir(old: dict, branch_rows: list[dict], repo: str | None) -> tuple[d
         schema = validate_row(heir, str(heir.get("test")))
         if schema:
             refused = "the row that replaces %s is malformed (%s)" % (old.get("test"), schema[0].split(". Fix: ")[0].split(": ", 1)[-1])
-    return (None, refused) if refused else (heir, None)
+    if refused:
+        return None, refused
+    if repo is _NO_REPO and overturns(heir):
+        note = ("%s overturns %s, and the repository of the registry was not given: that the fix is a commit of it is NOT checked here, "
+                "`check` and `candidate` check it" % (heir.get("test"), old.get("test")))
+        print("NOTE " + note, file=sys.stderr)
+        return heir, note
+    return heir, None
 
 
 def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[str, str] | None = None,
@@ -1249,7 +1264,7 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
 # ---------------------------------------------------------------- prove
 
 
-PROVE_TIMEOUT = 600  # seconds for the one test on the parent
+PROVE_TIMEOUT = 600  # seconds for the one test on the parent; PUBLIC (tests/test_regressions_registry.py, PUBLIC)
 
 
 #: Waits before each new try of a fetch that the network did not answer, 110 s in all (the waits of scripts/ci_git_network.py, which this file cannot
@@ -2341,7 +2356,8 @@ def _only_filled(old: dict, heir: dict) -> bool:
 def new_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], list[str]]:
     """(the rows of `rows` that main's registry does not have, problems). A registry that is not on main yet makes every row new. A row
     that replaces a row of main is that row under a new id, and is not new, only as `check` accepts it: the old id is gone, it is the
-    first row that says so, and it keeps every other field (`heir_of`). `replaced.old` alone makes no row old."""
+    first row that says so, and it keeps every other field (`heir_of`). `replaced.old` alone makes no row old. PUBLIC
+    (tests/test_regressions_registry.py, PUBLIC)."""
     if main_registry is None or not Path(main_registry).exists():
         return list(rows), []
     old_rows, problems = load_registry(main_registry, "main registry")

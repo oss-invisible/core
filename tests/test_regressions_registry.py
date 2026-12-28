@@ -4,6 +4,7 @@ is still collected, on an id that pytest does not collect, on a row that no suit
 only then; `candidate` is red on a row with no result, a failed or skipped case, and ignores a row of the other os. The test files are small
 real trees in tmp_path (pytest really collects them); the junit files are written by hand. No network."""
 import importlib.util
+import inspect
 import io
 import json
 import re
@@ -1099,3 +1100,49 @@ def test_a_line_the_console_has_no_byte_for_is_printed_escaped_and_the_rows_stay
     assert reg.main(["prove", "--registry", "r.json", "--repo", "oss-invisible/core"]) == 0
     console.flush()
     assert b"\\ufffd" in console.buffer.getvalue()
+
+
+# -------------------------------------------------------------------- the public names
+
+
+#: What other repositories call: the name, and its parameters, "=" on those a caller may leave out.
+PUBLIC = {
+    "load_registry": ("path", "label="),
+    "new_rows": ("rows", "main_registry"),
+    "_valid_heir": ("old", "branch_rows", "repo="),
+}
+
+
+def test_the_names_other_repositories_call_keep_their_signature():
+    """PUBLIC is what other repositories call after reading scripts/ci_regressions.py from the main of this one. A change reaches them the
+    day it is merged, and no round of theirs runs before: a name goes away, or a parameter becomes required, only after its callers stopped
+    using it. The callers, found by grep on the main of every repository that reads the script:
+    - .github/workflows/gate.yml of firefox_antidetect_patch, its copy under platform/ci/src, and the same two files of the series:
+      load_registry(path, label) and _valid_heir(old, rows);
+    - scripts/ci_regressions_prove.py of playwright: load_registry(path), new_rows(rows, main_registry) and PROVE_TIMEOUT.
+    playwright_mcp runs it as a command line only; selenium and puppeteer do not read it."""
+    for name, expected in PUBLIC.items():
+        found = tuple(p.name + ("" if p.default is p.empty else "=") for p in inspect.signature(getattr(reg, name)).parameters.values())
+        assert found == expected, "%s is called from other repositories as %s" % (name, expected)
+    assert reg.PROVE_TIMEOUT > 0
+
+
+def test_the_heir_read_with_two_arguments_says_what_it_did_not_check(capsys):
+    old, new = row(GONE), heir()
+    got, note = reg._valid_heir(old, [new])
+    assert got == new and "NOT checked here" in note and X in note
+    said = capsys.readouterr()
+    assert "NOT checked here" in said.err and said.out == ""  # the caller writes its list of ids to stdout
+    plain = row(P, replaced={k: v for k, v in OVERTURNED.items() if k != "overturned"})
+    assert reg._valid_heir(old, [plain]) == (plain, None)
+    assert capsys.readouterr().err == ""
+    got, why = reg._valid_heir(old, [heir(fix=FIX)])
+    assert got is None and "with the same fix" in why
+
+
+@pytest.mark.parametrize("repo, told", [(None, "is not known"), ("oss-invisible/engine", "not of oss-invisible/engine")], ids=["unknown", "another"])
+def test_the_heir_read_with_a_repository_is_held_to_it(repo, told):
+    old, new = row(GONE), heir()
+    assert reg._valid_heir(old, [new], "oss-invisible/core") == (new, None)
+    got, why = reg._valid_heir(old, [new], repo)
+    assert got is None and told in why
