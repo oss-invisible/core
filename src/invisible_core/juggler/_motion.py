@@ -151,12 +151,48 @@ MAX_FIXES = 5
 FIX_SPREAD_MEDIAN = 0.3
 FIX_SPREAD_SIGMA = 0.12
 
-#: A reach that lands past its target is this many times further to the side than one that falls short by as much:
-#: fitted to how often recorded human movements leave the box of the target. The same for every hand: from one
-#: person to another the ratio moves by no more than the error of each one's own (SapiMouse, 120 people: sd of
-#: its log 0.10, 95% 0..0.17, against an error of 0.29; the two sessions of one person correlate 0.06). It is a
-#: physics of the gesture.
-PAST_ACROSS = 3.43
+# ───────────────────────── where a reach lands ─────────────────────────
+# Fitted to the people of SapiMouse: on half of the participants, checked on the other half. Whether the reach passes its
+# end, how far along and how far to the side are one draw, because in a hand the two lengths go together, more so on a
+# short travel, and both shrink against the travel as it grows. ``at = ln(D / 300)``, D held to LANDING_D, and a pair is
+# (value at 300 px, change per unit of ``at``). The coefficients are not the raw ones of the people: what the curve, the
+# corrections, the tremor and the page's frames add to a path was taken off, so that the path read from a page lands as
+# theirs do.
+LANDING_D = (80.0, 1500.0)
+#: A movement of the client is always aimed: its way is under this many times the line between its ends (SapiMouse, where
+#: a longer way is a hand that wanders before it aims). A reach whose landing alone would make the way longer is not a
+#: reach, and is drawn again: what is left are people's aimed movements, on which the landing is checked.
+AIMED_WAY = 1.34
+#: The log-odds of passing the end.
+PAST_ODDS = (-1.083, -0.235)
+
+
+@dataclass(frozen=True)
+class _Miss:
+    """The reaches that pass their end, or those that stop short of it.
+
+    The spreads inside one hand and the tie of the two lengths differ between people by less than the error of each
+    one's own (SapiMouse, sd of the logs of the two spreads 0.00..0.07 beyond an error of 0.15..0.25, of the tie
+    0.05..0.08 beyond 0.11..0.16), so they are of every hand. The level of each length differs, and is the seed's."""
+
+    along: tuple[float, float]  # median of ln(|along| / D)
+    along_sd: tuple[float, float]  # between the movements of one hand
+    across: tuple[float, float]  # median of ln(across / D)
+    across_sd: tuple[float, float]
+    together: tuple[float, float]  # correlation of the two
+    hand_along: float  # sd of the median of ln |along| between hands
+    hand_across: float  # the same, across
+    hand_together: float  # correlation of those two between hands
+
+
+PAST_MISS = _Miss(along=(-1.740, -0.980), along_sd=(1.324, -0.295), across=(-2.042, -1.003),
+                  across_sd=(1.273, -0.332), together=(0.530, -0.231),
+                  hand_along=0.17, hand_across=0.16, hand_together=0.50)
+SHORT_MISS = _Miss(along=(-1.652, -0.330), along_sd=(1.201, 0.035), across=(-2.825, -0.235),
+                   across_sd=(1.295, -0.073), together=(0.335, 0.181),
+                   hand_along=0.27, hand_across=0.18, hand_together=0.58)
+#: The sd of the log-odds of passing the end between hands.
+PAST_HAND = 0.43
 
 # Below this the movement is a sub-pixel nudge and gets a single waypoint.
 _EPS = 1e-9
@@ -293,20 +329,17 @@ class MotionStyle:
     # Where this seed's hand stands among hands for how unlike its corrections are in length: ``fix_spread`` is born from it.
     fix_spread_rank: float
     # ── the reach and its corrections ───────────────────────────────────
-    # Where the reach lands. The miss is a share of the travel, ``miss_aniso`` of
-    # that to the side, and along the travel the reach falls short by
-    # ``reach_short`` of the way. No absolute term: people are within 1 px of the
-    # line on a 10 px nudge and 65 px off it on a sweep of 1000. ``miss_angle``
+    # Where the reach lands, see ``_landing``. The three ranks say where this
+    # seed's hand stands among hands, 0..1: for how often it passes its end, for
+    # how far along it lands and for how far to the side. ``miss_angle``
     # decides the side of the miss as ``pivot_angle`` does the side of the bow,
     # and it is a draw of its own: with one angle for the two they always add up,
     # and the path opens like a trumpet. The cap is a soft limit on the whole miss.
-    miss_frac: float
-    miss_aniso: float
+    past_rank: float
+    aside_rank: float
     miss_angle: float
     miss_cap_px: float
-    reach_short: float
-    # How long the reach lasts, whatever the distance, and the relative spread of
-    # that and of the length of a correction.
+    long_rank: float
     reach_ms: float
     reach_jitter: float
     # Before the reach the pointer is already creeping: the typical share of the
@@ -334,6 +367,10 @@ class MotionStyle:
         # its log. Log-normal over the seeds, ``fix_spread_rank`` being its quantile.
         object.__setattr__(self, "fix_spread",
                            FIX_SPREAD_MEDIAN * math.exp(FIX_SPREAD_SIGMA * _normal_quantile(self.fix_spread_rank)))
+        # The z of the three ranks of where its reaches land.
+        object.__setattr__(self, "past_z", _normal_quantile(self.past_rank))
+        object.__setattr__(self, "long_z", _normal_quantile(self.long_rank))
+        object.__setattr__(self, "aside_z", _normal_quantile(self.aside_rank))
 
 
 def style_for_seed(seed: int) -> MotionStyle:
@@ -395,9 +432,9 @@ def style_for_seed(seed: int) -> MotionStyle:
         tremor_burst_p=r.uniform(0.028, 0.112),
         tremor_burst_mult=r.uniform(1.5, 2.8),
         tremor_shape=r.uniform(0.60, 1.60),
-        miss_frac=r.uniform(0.15, 0.249),
+        past_rank=r.uniform(0.01, 0.99),
         miss_cap_px=r.uniform(127.0, 255.0),
-        reach_short=r.uniform(0.0714, 0.262),
+        long_rank=r.uniform(0.01, 0.99),
         reach_ms=r.uniform(290.0, 402.0),
         reach_jitter=r.uniform(0.372, 0.62),
         creep_time=creep_time,
@@ -407,7 +444,7 @@ def style_for_seed(seed: int) -> MotionStyle:
         fix_overlap=r.uniform(0.238, 0.806),
         tremor_tau_ms=r.uniform(20.0, 80.0),
         held_share=r.uniform(0.20, 0.70),
-        miss_aniso=r.uniform(0.726, 1.19),
+        aside_rank=r.uniform(0.01, 0.99),
         miss_angle=r.uniform(0.0, 2.0 * math.pi),
         read_lag_ms=r.uniform(0.4, 1.0),
         count_noise_px=r.uniform(0.2, 0.4),
@@ -584,17 +621,37 @@ def _reach_gain(axis: _Axis, st: MotionStyle) -> float:
 
 def _landing(rng: random.Random, axis: _Axis, st: MotionStyle, share: float = 1.0) -> _Axis:
     """The straight line of the reach: from the start to where it lands, which is near the target and not on it.
+
     ``share`` is what is left of the miss: less than 1 with a button down."""
-    miss = st.miss_frac * share
-    across = miss * st.miss_aniso * axis.dist * (
-        st.pivot_strength * _swing(axis, st.miss_angle)
-        + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0))
-    # Log-normal along the way: no draw puts the landing behind the start.
-    along = axis.dist * (math.exp(rng.gauss(-st.reach_short, miss)) - 1.0)
-    # A limit and not a clamp: a clamp would pile the wide misses on one value.
-    if along > 0:
-        across *= PAST_ACROSS
-    size = math.hypot(1.0, math.hypot(along, across) / st.miss_cap_px)
+    at = math.log(_clamp(axis.dist, *LANDING_D) / 300.0)
+
+    def by_length(pair: tuple[float, float]) -> float:
+        return pair[0] + pair[1] * at
+
+    odds = math.exp(-(by_length(PAST_ODDS) + PAST_HAND * st.past_z))
+    while True:
+        past = rng.random() < 1.0 / (1.0 + odds)
+        miss = PAST_MISS if past else SHORT_MISS
+        # With D held to LANDING_D the spreads stay over 0.7 and the correlation in 0..0.85.
+        z1, z2 = rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)
+        rho, tie = by_length(miss.together), miss.hand_together
+        along = math.exp(by_length(miss.along) + by_length(miss.along_sd) * z1 + miss.hand_along * st.long_z)
+        across = math.exp(by_length(miss.across)
+                          + by_length(miss.across_sd) * (rho * z1 + math.sqrt(1.0 - rho * rho) * z2)
+                          + miss.hand_across * (tie * st.long_z + math.sqrt(1.0 - tie * tie) * st.aside_z))
+        side = (st.pivot_strength * _swing(axis, st.miss_angle)
+                + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0))
+        if not past:
+            # No draw puts the landing behind the start.
+            along = -along / math.sqrt(math.sqrt(1.0 + along * along * along * along))
+        # The way there and from there to the end, in shares of D.
+        if math.hypot(1.0 + along, across) + math.hypot(along, across) < AIMED_WAY:
+            break
+    along *= share * axis.dist
+    across = math.copysign(across, side) * share * axis.dist
+    # A limit and not a clamp, of a high order: it leaves the tail people have and stops only what is far past it.
+    wide = math.hypot(along, across) / st.miss_cap_px
+    size = math.sqrt(math.sqrt(1.0 + wide * wide * wide * wide))
     return _Axis.between(axis.from_x, axis.from_y,
                          *axis.at(axis.dist + along / size, across / size))
 

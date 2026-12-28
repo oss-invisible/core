@@ -1536,6 +1536,122 @@ def test_the_steadiness_check_rejects_one_width_for_moves_and_drags():
         check_a_held_button_steadies_the_hand(_held_shares(False))
 
 
+# Where the first stroke of a reach ends, as a page reads it, for the 120 people of SapiMouse (movements that end on a
+# press, 80 px or more, aimed (WANDER), the two legs straight and the first within 30 degrees of the end), by length: the share that
+# end past the target; of those, the median of how far along and how far to the side, in travels; and how the two go
+# together, as a rank correlation. Each with its standard error over the participants (bootstrap) and, last, the one
+# the sample of this test adds to it (bootstrap over its seeds).
+LANDINGS_OF_PEOPLE = {
+    (80, 300): {"past": (0.087, 0.0075, 0.0070), "along": (0.042, 0.0028, 0.0052),
+                "across": (0.049, 0.0047, 0.0046), "rank": (0.12, 0.063, 0.076)},
+    (300, 800): {"past": (0.157, 0.0061, 0.011), "along": (0.050, 0.0020, 0.0027),
+                 "across": (0.042, 0.0014, 0.0054), "rank": (0.08, 0.029, 0.073)},
+    (800, 1500): {"past": (0.184, 0.010, 0.0089), "along": (0.043, 0.0022, 0.0020),
+                  "across": (0.033, 0.0020, 0.0019), "rank": (0.07, 0.040, 0.066)},
+}
+#: A difference under this many standard errors is one of sampling.
+LANDING_ERRORS = 3.0
+
+
+def _first_stroke_end(read: list[Waypoint]) -> tuple[float, float, float] | None:
+    """(travel, along, across) of where the first stroke of a movement ends, seen from its end: along past it is
+    positive. The stroke ends at the first low of the speed, under a fifth of its peak, after the peak; the speed is
+    taken every 16 ms, from reports no more than 48 ms apart, and smoothed over three. None for a movement that is
+    short, has fewer than 8 reports, wanders (WANDER), or is not two straight legs with the first heading at the end."""
+    start, end = read[0], read[-1]
+    travel = math.hypot(end.x - start.x, end.y - start.y)
+    if len(read) < 8 or travel < 80.0 or _path_length(read) >= WANDER * travel:
+        return None
+    xs, i, t = [], 0, start.t_ms
+    while t <= end.t_ms:
+        while i + 1 < len(read) and read[i + 1].t_ms <= t:
+            i += 1
+        a, b = read[i], read[min(i + 1, len(read) - 1)]
+        u = (t - a.t_ms) / (b.t_ms - a.t_ms) if 0.0 < b.t_ms - a.t_ms <= 48.0 else 0.0
+        xs.append((a.x + u * (b.x - a.x), a.y + u * (b.y - a.y)))
+        t += 16.0
+    xs.append((end.x, end.y))
+    v = [math.dist(a, b) for a, b in zip(xs, xs[1:])]
+    speed = [_mean(v[max(0, i - 1):i + 2]) for i in range(len(v))]
+    if len(speed) < 4:
+        return None
+    peak = max(range(len(speed)), key=speed.__getitem__)
+    low = next((j for j in range(peak + 1, len(speed) - 1)
+                if speed[j] < 0.2 * speed[peak] and speed[j] <= speed[j + 1]), len(xs) - 1)
+    x, y = xs[low]
+    ux, uy = (end.x - start.x) / travel, (end.y - start.y) / travel
+    first = sum(math.dist(a, b) for a, b in zip(xs[:low + 1], xs[1:low + 1]))
+    rest = sum(math.dist(a, b) for a, b in zip(xs[low:], xs[low + 1:]))
+    ahead = (x - start.x) * ux + (y - start.y) * uy
+    aside = abs((x - start.x) * -uy + (y - start.y) * ux)
+    left = math.hypot(x - end.x, y - end.y)
+    if (first >= WANDER * math.hypot(x - start.x, y - start.y) or rest >= WANDER * left + 8.0
+            or math.degrees(math.atan2(aside, ahead)) > 30.0):
+        return None
+    return travel, (x - end.x) * ux + (y - end.y) * uy, abs((x - end.x) * -uy + (y - end.y) * ux)
+
+
+def _landings(make_path, per_seed: int = 40, n_seeds: int = 40) -> dict[tuple[int, int], list[tuple[float, float, float]]]:
+    rng = random.Random(77)
+    out: dict[tuple[int, int], list[tuple[float, float, float]]] = {}
+    for band in LANDINGS_OF_PEOPLE:
+        for i in range(per_seed * n_seeds):
+            # as even on a short length as on a long one of the band
+            d = math.exp(rng.uniform(math.log(band[0]), math.log(band[1])))
+            path = make_path(i % n_seeds, rng, *_radial(rng, d))
+            r = _first_stroke_end(_as_a_page_reads(path)) if len(path) > 1 else None
+            if r:
+                out.setdefault(band, []).append(r)
+    return out
+
+
+def _rank_correlation(a: list[float], b: list[float]) -> float:
+    def ranks(x):
+        out = [0.0] * len(x)
+        for r, i in enumerate(sorted(range(len(x)), key=x.__getitem__)):
+            out[i] = float(r)
+        return out
+
+    return _corr(ranks(a), ranks(b))
+
+
+def _past_the_end(rows):
+    """The four numbers of ``LANDINGS_OF_PEOPLE`` for these landings."""
+    past = [(a / d, c / d) for d, a, c in rows if a >= 1.0]
+    return {
+        "past": len(past) / len(rows),
+        "along": _pct([a for a, _ in past], 0.5),
+        "across": _pct([c for _, c in past], 0.5),
+        "rank": _rank_correlation([a for a, _ in past], [c for _, c in past]),
+    }
+
+
+def check_a_reach_passes_its_end_as_a_hand_s(landings) -> None:
+    """How often the first stroke ends past the target, how far along and to the side, and that the two grow together."""
+    assert set(landings) == set(LANDINGS_OF_PEOPLE)
+    for band, rows in landings.items():
+        assert len(rows) >= 600, f"sample too small: {len(rows)}"
+        for name, value in _past_the_end(rows).items():
+            people, error, ours = LANDINGS_OF_PEOPLE[band][name]
+            spread = LANDING_ERRORS * math.hypot(error, ours)
+            assert_in_band(value, people - spread, people + spread, label="%s past the end on %d-%d px" % ((name,) + band))
+
+
+def test_a_reach_passes_its_end_as_a_hand_s():
+    _MOTIONS.clear()
+    check_a_reach_passes_its_end_as_a_hand_s(_landings(_ours))
+
+
+def test_the_passing_check_rejects_a_side_stretched_past_the_end():
+    """Known-bad: the same landings with the side of the ones past the end stretched, as a hand that passes its end
+    would be if it also flew off to the side."""
+    _MOTIONS.clear()
+    stretched = {band: [(d, a, 3.0 * c if a >= 1.0 else c) for d, a, c in rows]
+                 for band, rows in _landings(_ours).items()}
+    with pytest.raises(AssertionError):
+        check_a_reach_passes_its_end_as_a_hand_s(stretched)
+
+
 def test_every_correction_leaves_less_than_there_was():
     """What makes the box of ``test_waypoints_stay_inside_a_provable_box`` provable, and the last correction the end of the movement."""
     rng = random.Random(21)
