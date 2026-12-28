@@ -47,6 +47,13 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
    (`scripts/ci_package_round.py`: without one the upload does not start and the command that starts a round is printed),
    and the ledger admits the version.
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
+
+The publication installs only `ci/py-lock/release.txt`, with `--require-hashes` (`scripts/release_lock.py`), and this tree
+with nothing fetched for it; the build of the files that get signed (`package-dist` of `ci.yml`) installs from the same
+lock. `gate` records the sha256 the signed verdict lists before it installs anything, and every job that takes the files
+compares them with those (`scripts/signed_dist.py`). After a change of the dependencies in `pyproject.toml`, run
+`python scripts/release_lock.py write` (it needs `uv`); until then
+`tests/test_the_publication_installs_only_a_hashed_lock.py` is red.
 3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. `follow` starts
    the core-follow workflow of the three packages that pin the core, with the version just published, and waits for them
    (`scripts/ci_follow.py`). Red there holds nothing back. Its token is the follow App's, read from the `pypi` environment

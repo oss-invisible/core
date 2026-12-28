@@ -92,6 +92,7 @@ jobs:
       attestations: read   # the signed verdict
     outputs:
       asked: ${{ steps.asked.outputs.asked }}
+      digests: ${{ steps.files.outputs.digests }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -100,8 +101,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip build hatchling
-      - run: python -m pip install -e . --quiet
+      # Nothing is installed in this job before the signed verdict is verified and the sha256 it lists are recorded.
       # Does this commit ask for a release? The number of the line, a version nobody has published, the wrapper commit of
       # ci/wrapper-proof.json pinning it, and no `#0` in the register.
       - id: asked
@@ -163,7 +163,8 @@ jobs:
               raise SystemExit("::error::the version is %s and the seal names %s" % (version, tag))
           print("tag=" + tag)
           PY
-      - if: steps.asked.outputs.asked == 'yes'
+      - id: verdict
+        if: steps.asked.outputs.asked == 'yes'
         uses: ./.github/actions/verify-verdict
         with:
           repo: ${{ github.repository }}
@@ -175,6 +176,13 @@ jobs:
           engine-tag: ${{ steps.engine.outputs.tag }}
           events: push,merge_group
           refs: refs/heads/engine/firefox-*,refs/heads/gh-readonly-queue/*
+      # The sha256 every later step and job compares the files with: recorded before anything is installed.
+      - id: files
+        name: the sha256 the signed verdict lists, and dist/ holds exactly those files
+        if: steps.asked.outputs.asked == 'yes'
+        env:
+          PREDICATE: ${{ steps.verdict.outputs.predicate }}
+        run: python scripts/signed_dist.py signed "$PREDICATE" dist
       - if: steps.asked.outputs.asked == 'yes'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -225,6 +233,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ci_package_round.py publish --sha "${{ needs.already-published.outputs.sha }}" --package package-main
+      # The tools of a publication and nothing else (ci/py-lock/release.txt, --require-hashes), as late as the job needs them.
+      - name: the tools of the publication, from the lock
+        if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        run: python scripts/release_lock.py install --core
       - name: version gate
         # Exit codes: 0 pass, 1 refused, 2 gate broken, 4 no usable ledger. --verify-index checks the ledger's claim against
         # what the index serves.
@@ -232,6 +244,11 @@ jobs:
         run: >
           python -m invisible_core.release check --verify-index
           ${{ (github.event_name == 'workflow_dispatch' && inputs.first_release) && '--first-release' || '' }}
+      - name: the files are still the signed ones
+        if: steps.asked.outputs.asked == 'yes'
+        env:
+          DIGESTS: ${{ steps.files.outputs.digests }}
+        run: python scripts/signed_dist.py check dist "$DIGESTS"
       - if: steps.asked.outputs.asked == 'yes'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
@@ -257,12 +274,16 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip build hatchling twine
-      - run: python -m pip install -e . --quiet   # the gate is a module of the package
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
         with:
           name: verified-dist
           path: dist
+      - name: the tools of the publication, from the lock
+        run: python scripts/release_lock.py install --core
+      - name: the files are still the signed ones
+        env:
+          DIGESTS: ${{ needs.gate.outputs.digests }}
+        run: python scripts/signed_dist.py check dist "$DIGESTS"
       - name: gate, upload, record
         # `publish` re-runs the gate in-process and returns its exit code without reaching twine on a refusal. `--dist` uploads
         # the signed files, refused unless their content is what this tree builds.
@@ -323,6 +344,10 @@ jobs:
         with:
           name: verified-dist
           path: dist
+      - name: the files are still the signed ones
+        env:
+          DIGESTS: ${{ needs.gate.outputs.digests }}
+        run: python3 scripts/signed_dist.py check dist "$DIGESTS"
       # pip and uv read the simple index, which lists a new version minutes after the JSON API does.
       - name: wait for the simple index to list this version
         env:
@@ -407,6 +432,10 @@ jobs:
         with:
           name: verified-dist
           path: dist
+      - name: the files are still the signed ones
+        env:
+          DIGESTS: ${{ needs.gate.outputs.digests }}
+        run: python3 scripts/signed_dist.py check dist "$DIGESTS"
       - name: create the release page for this version
         env:
           GH_TOKEN: ${{ github.token }}

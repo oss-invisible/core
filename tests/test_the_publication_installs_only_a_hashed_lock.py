@@ -1,0 +1,185 @@
+"""The publication installs its tools from the locked list, and takes the files the signed verdict lists.
+
+Here the workflows are read, and the two scripts they call are run.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+INSTALLER = re.compile(r"(?<![\w-])(?:pip[0-9.]*|pipx|uv)(?![\w-])")
+LOCKED = "scripts/release_lock.py install"
+CHECKED = 'scripts/signed_dist.py check dist "$DIGESTS"'
+
+
+def _script(name: str):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        return __import__(name)
+    finally:
+        sys.path.pop(0)
+
+
+def _jobs(workflow: str) -> dict:
+    return yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8"))["jobs"]
+
+
+def _installs(job: dict) -> list:
+    """The lines of a job that name an installer."""
+    return [line.strip() for step in job.get("steps", []) for line in str(step.get("run", "")).splitlines()
+            if not line.strip().startswith("#") and INSTALLER.search(line)]
+
+
+def _at(steps: list, text: str) -> int:
+    found = [i for i, step in enumerate(steps) if text in str(step.get("run", "")) or text in str(step.get("uses", ""))]
+    assert found, "no step with %r" % text
+    return found[0]
+
+
+# ── the workflows ────────────────────────────────────────────────────────────
+
+
+def test_the_publication_and_its_build_install_nothing_but_the_lock():
+    jobs = _jobs("publish.yml")
+    jobs["package-dist"] = _jobs("ci.yml")["package-dist"]
+    assert {name: _installs(job) for name, job in jobs.items() if _installs(job)} == {}
+    installing = sorted(name for name, job in jobs.items() if any(LOCKED in str(s.get("run", "")) for s in job.get("steps", [])))
+    assert installing == ["gate", "package-dist", "upload"]
+
+
+def test_the_digests_are_recorded_before_anything_is_installed_and_compared_after():
+    gate = _jobs("publish.yml")["gate"]
+    steps = gate["steps"]
+    verdict = _at(steps, "./.github/actions/verify-verdict")
+    signed = _at(steps, 'scripts/signed_dist.py signed "$PREDICATE" dist')
+    install = _at(steps, LOCKED)
+    version_gate = _at(steps, "invisible_core.release check")
+    check = _at(steps, CHECKED)
+    upload = [i for i, s in enumerate(steps) if "upload-artifact" in str(s.get("uses", ""))]
+    assert verdict < signed < install < version_gate < check < upload[0]
+    assert steps[verdict]["id"] == "verdict" and steps[signed]["id"] == "files"
+    assert steps[signed]["env"]["PREDICATE"] == "${{ steps.verdict.outputs.predicate }}"
+    assert gate["outputs"]["digests"] == "${{ steps.files.outputs.digests }}"
+    assert steps[check]["env"]["DIGESTS"] == "${{ steps.files.outputs.digests }}"
+
+
+def test_every_job_that_takes_the_files_compares_them_with_the_signed_digests():
+    jobs = _jobs("publish.yml")
+    takers = {name: job for name, job in jobs.items()
+              if any("download-artifact" in str(s.get("uses", "")) and s["with"]["name"] == "verified-dist" for s in job.get("steps", []))}
+    assert sorted(takers) == ["on-index", "release", "upload"]
+    for name, job in takers.items():
+        steps = job["steps"]
+        check = _at(steps, CHECKED)
+        assert "gate" in job["needs"], name
+        assert steps[check]["env"]["DIGESTS"] == "${{ needs.gate.outputs.digests }}", name
+        assert "if" not in steps[check], name
+        assert _at(steps, "download-artifact") < check, name
+    upload = takers["upload"]["steps"]
+    assert _at(upload, LOCKED) < _at(upload, CHECKED) < _at(upload, "invisible_core.release publish")
+
+
+# ── the lock ─────────────────────────────────────────────────────────────────
+
+
+def _entries(text: str) -> dict:
+    """{name: number of hashes} of a lock; a line that is neither `name==version` nor a hash of one is an error."""
+    entries, name = {}, None
+    for line in text.splitlines():
+        body = line.strip().rstrip("\\").strip()
+        if not body or body.startswith("#"):
+            continue
+        if body.startswith("--hash=sha256:"):
+            entries[name] += 1
+            continue
+        pinned = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==[A-Za-z0-9.!+_-]+(?: ; .+)?$", body)
+        assert pinned, "not `name==version`: %r" % body
+        name = pinned.group(1).lower().replace("_", "-").replace(".", "-")
+        entries.setdefault(name, 0)
+    return entries
+
+
+def test_the_release_lock_is_what_its_sources_say():
+    lock = _script("release_lock")
+    written = lock.IN_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert written == lock.make_in((ROOT / "pyproject.toml").read_text(encoding="utf-8")), "run `python scripts/release_lock.py write`"
+    compiled = lock.TXT_PATH.read_text(encoding="utf-8")
+    assert "# input: ci/py-lock/release.in sha256 %s" % lock.sha256_text(written) in compiled
+    entries = _entries(compiled)
+    assert [name for name, hashes in entries.items() if not hashes] == []
+    wanted = {lock.name_of(line) for line in written.splitlines() if not line.startswith("#")}
+    assert wanted <= set(entries)
+
+
+def test_a_new_dependency_is_red_until_the_lock_holds_it():
+    lock = _script("release_lock")
+    moved = (ROOT / "pyproject.toml").read_text(encoding="utf-8").replace('"platformdirs>=4",', '"platformdirs>=4",\n    "something-new>=1",')
+    assert "something-new>=1" in lock.make_in(moved).splitlines()
+    assert lock.make_in(moved) != lock.IN_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+def test_the_lock_is_installed_with_hashes_and_the_tree_with_nothing_fetched():
+    lock = _script("release_lock")
+    tools = lock.commands(core=False)
+    assert [c[2:] for c in tools] == [["pip", "install", "--require-hashes", "--only-binary=:all:", "-r", str(lock.TXT_PATH)]]
+    core = lock.commands(core=True)
+    assert core[0] == tools[0]
+    assert [c[2:] for c in core[1:]] == [["pip", "install", "--no-index", "--no-deps", "--no-build-isolation", "-e", str(lock.ROOT)], ["pip", "check"]]
+
+
+# ── the signed files ─────────────────────────────────────────────────────────
+
+
+def _signed_files(tmp_path: Path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    files = {"invisible_core-1.0.0-py3-none-any.whl": b"wheel", "invisible_core-1.0.0.tar.gz": b"sdist"}
+    for name, data in files.items():
+        (dist / name).write_bytes(data)
+    predicate = tmp_path / "predicate.json"
+    signed = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    predicate.write_text(json.dumps({"package": {"files": signed}}), encoding="utf-8")
+    return predicate, dist, signed
+
+
+def test_the_digests_are_those_the_signed_verdict_lists(tmp_path, capsys, monkeypatch):
+    dist_tool = _script("signed_dist")
+    predicate, dist, signed = _signed_files(tmp_path)
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert dist_tool.main(["signed", str(predicate), str(dist)]) == 0
+    recorded = output.read_text(encoding="utf-8").partition("digests=")[2].strip()
+    assert json.loads(recorded) == signed
+    assert dist_tool.main(["check", str(dist), recorded]) == 0
+
+
+@pytest.mark.parametrize("touch,said", [
+    (lambda dist: (dist / "invisible_core-1.0.0.tar.gz").write_bytes(b"other"), "sha256"),
+    (lambda dist: (dist / "invisible_core-1.0.0.tar.gz").unlink(), "missing"),
+    (lambda dist: (dist / "extra.whl").write_bytes(b"extra"), "not one of the signed files"),
+])
+def test_a_dist_that_is_not_what_was_signed_is_red(tmp_path, capsys, touch, said):
+    dist_tool = _script("signed_dist")
+    predicate, dist, signed = _signed_files(tmp_path)
+    touch(dist)
+    assert dist_tool.main(["signed", str(predicate), str(dist)]) == 1
+    assert said in capsys.readouterr().out
+    assert dist_tool.main(["check", str(dist), json.dumps(signed)]) == 1
+    assert said in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("verdict", [{}, {"package": None}, {"package": {"files": {}}}])
+def test_a_verdict_that_lists_no_file_of_a_package_is_red(tmp_path, capsys, verdict):
+    dist_tool = _script("signed_dist")
+    predicate, dist, _ = _signed_files(tmp_path)
+    predicate.write_text(json.dumps(verdict), encoding="utf-8")
+    assert dist_tool.main(["signed", str(predicate), str(dist)]) == 1
+    assert "lists no file" in capsys.readouterr().out
+    assert dist_tool.main(["check", str(dist), ""]) == 1
