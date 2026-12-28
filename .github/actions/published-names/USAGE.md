@@ -37,10 +37,12 @@ line the base already has in the same file, and a file the base already has, are
 | merge queue | the group | its base | asked to GitHub for each commit |
 | push to the default branch, `release/**`, `engine/**` | before to after | before (and the default branch) | asked to GitHub for each commit |
 | push to another branch | merge base with the default branch to head | the default branch | none |
-| run by hand | merge base with the default branch to head | the default branch | none |
+| run by hand, on a branch with commits of its own | merge base with the default branch to head | the default branch | none |
+| run by hand, head already on the default branch | the last merge, `HEAD^1..HEAD` | `HEAD^1` | asked to GitHub for each commit |
 
-Red, because a green would say nothing: any other event, a run by hand with no commit to read, a push to the default
-branch without the commit it had, a shallow checkout, a pull request text GitHub does not give.
+A run by hand on the default branch reads its last merge (or its last commit), not the history before it. Red, because
+a green would say nothing: any other event, a push to the default branch without the commit it had, a shallow checkout, a
+pull request text GitHub does not give.
 
 A pull request from a fork, or by Dependabot, gets no secret: the job says
 `not checked here: read again in the merge queue / on the push`, checks what needs no list, and the listed names, the

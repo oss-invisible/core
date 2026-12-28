@@ -317,10 +317,11 @@ def change_of_event(git: Git, env) -> Change | None:
         return from_default(head, ask=ask)
     if event == "workflow_dispatch":
         change = from_default(git.required("HEAD"))
-        if change.start == change.head:
-            raise Cannot("A run by hand has no commit to read here: this check says nothing about what is already on "
-                         "the default branch.")
-        return change
+        if change.start != change.head:
+            return change
+        # HEAD is on the default branch already: the run reads its last merge, so a green has always read something.
+        before = git.required("HEAD^1")
+        return Change(before, change.head, [before], ask=repository["full_name"])
     raise Cannot("This check does not know the event that started the run.")
 
 

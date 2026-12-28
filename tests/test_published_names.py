@@ -402,7 +402,7 @@ def test_a_push_to_a_long_lived_branch_reads_what_the_push_adds(repo, run):
     assert run(event="push", payload=push(repo, ref="refs/heads/release/1", before=old))[0] == 1
 
 
-def test_a_deleted_branch_and_a_run_by_hand(repo, run):
+def test_a_deleted_branch_and_a_run_by_hand_on_a_branch(repo, run):
     repo.commit("a change", {"a.txt": "vexillum\n"})
     assert run(event="push", payload=push(repo, after=ZERO))[0] == 0
     assert run(event="workflow_dispatch", payload={"repository": {"default_branch": "main"}})[0] == 1
@@ -503,10 +503,68 @@ def test_an_event_the_check_does_not_know_is_red(repo, run, event):
     assert code == 2 and "event" in printed, printed
 
 
-def test_a_run_by_hand_with_nothing_to_read_is_red(repo, run):
+def by_hand():
+    return {"repository": {"full_name": REPO, "default_branch": "main"}}
+
+
+def last_on_main(repo, how, files):
+    """Puts one change at the tip of main, as a merge commit of a branch or as a plain commit, and checks main out."""
     repo.git("checkout", "-q", "main")
-    code, printed = run(event="workflow_dispatch", payload={"repository": {"default_branch": "main"}})
-    assert code == 2 and "no commit" in printed, printed
+    if how == "plain commit":
+        sha = repo.commit("a change", files)
+    else:
+        repo.git("checkout", "-q", "-B", "topic")
+        sha = repo.commit("a change", files)
+        repo.git("checkout", "-q", "main")
+        repo.git("merge", "-q", "--no-ff", "-m", "Merge topic", "topic")
+    repo.git("update-ref", "refs/remotes/origin/main", "main")
+    return sha
+
+
+@pytest.mark.parametrize("how", ["merge commit", "plain commit"])
+def test_a_run_by_hand_on_main_reads_the_last_merge(repo, run, how):
+    last_on_main(repo, how, {"a.txt": "vexillum\n"})
+    code, printed = run(event="workflow_dispatch", payload=by_hand())
+    assert code == 1 and "added line" in printed, printed
+    silent(printed)
+
+
+@pytest.mark.parametrize("how, commits", [("merge commit", 2), ("plain commit", 1)])
+def test_a_run_by_hand_on_main_with_nothing_of_ours_is_green_and_has_read_something(repo, run, how, commits):
+    last_on_main(repo, how, {"a.txt": "text\n"})
+    code, printed = run(event="workflow_dispatch", payload=by_hand())
+    assert code == 0 and "clean (%d commit(s)" % commits in printed, printed
+
+
+def test_a_run_by_hand_on_main_does_not_read_the_history_before_the_last_merge(repo, run):
+    last_on_main(repo, "plain commit", {"vexillum.md": "vexillum\n"})
+    last_on_main(repo, "merge commit", {"b.txt": "text\n"})
+    code, printed = run(event="workflow_dispatch", payload=by_hand())
+    assert code == 0, printed
+
+
+def test_a_run_by_hand_on_main_reads_the_text_of_the_last_pull_request(repo, run, github):
+    sha = last_on_main(repo, "merge commit", {"a.txt": "text\n"})
+    github.pulls[sha] = [merged_pull(title="fix/vexillum-probe")]
+    code, printed = run(event="workflow_dispatch", payload=by_hand())
+    assert code == 1 and "pull request title" in printed, printed
+    silent(printed)
+
+
+def test_a_run_by_hand_on_a_branch_reads_every_commit_of_its_own(repo, run):
+    repo.commit("a change", {"a.txt": "vexillum\n"})
+    repo.commit("more", {"b.txt": "text\n"})
+    code, printed = run(event="workflow_dispatch", payload=by_hand())
+    assert code == 1, printed
+
+
+def test_a_run_by_hand_on_a_branch_with_no_commit_of_its_own_reads_its_last_commit(repo, run):
+    last_on_main(repo, "plain commit", {"a.txt": "vexillum\n"})
+    repo.git("checkout", "-q", "-B", "work")
+    last_on_main(repo, "plain commit", {"b.txt": "text\n"})
+    repo.git("checkout", "-q", "work")
+    code, printed = run(event="workflow_dispatch", payload=by_hand())
+    assert code == 1, printed
 
 
 def merged_pull(title="a change", body="what it does", branch="work"):
