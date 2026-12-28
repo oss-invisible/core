@@ -249,3 +249,70 @@ def test_the_step_warns_that_the_check_is_off_while_main_has_no_judge(tmp_path):
     done = subprocess.run([bash, "-eo", "pipefail", "-c", script], cwd=repo, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith("::warning::the check is off: main's judge has no script"), done.stdout
+
+
+def case(values, extra=""):
+    """A module with one test of the parameters `values`."""
+    return 'import pytest\n\n' + extra + '\n\n' '@pytest.mark.parametrize("n", ' + values + ')\ndef test_n(n):\n    assert n\n'
+
+
+def fixture(params):
+    """A module whose test takes its cases from a fixture."""
+    return 'import pytest\n\n\n' '@pytest.fixture(' + params + ')\ndef n(request):\n    return request.param\n\n\ndef test_n(n):\n    assert n\n'
+
+
+@pytest.mark.parametrize("before,after", [
+    (case("[1, 2, 3]"), case("[1, 2]")),
+    (case("[1, 2, 3]"), 'def test_n():\n    n = 1\n    assert n\n'),
+    (case("[1, 2, 3]"), case("[]")),
+    (case("VALUES", "VALUES = [1, 2, 3]"), case("VALUES", "VALUES = [1]")),
+    (case("VALUES", "VALUES = [1, 2, 3]"), case("VALUES[:1]", "VALUES = [1, 2, 3]")),
+    (case("VALUES", "VALUES = [1, 2, 3]"), case("VALUES", "VALUES = [1, 2, 3]\nVALUES.remove(3)")),
+    (case("VALUES", "VALUES = [1, 2, 3]"), case("VALUES", "VALUES = [v for v in [1, 2, 3] if v < 2]")),
+    (case("sorted(range(3))"), case("sorted(range(2))")),
+    (fixture("params=[1, 2, 3]"), fixture("params=[1]")),
+    (fixture("params=[1, 2, 3]"), fixture("")),
+], ids=["a-value-removed", "no-longer-parametrized", "an-empty-list", "the-constant", "a-slice", "removed-after", "filtered", "a-range",
+        "the-fixture", "the-fixture-without-parameters"])
+def test_a_test_that_stays_with_fewer_cases_is_red(tmp_path, capsys, monkeypatch, before, after):
+    monkeypatch.setitem(globals(), "OLD", before)
+    code, out = run(tmp_path, capsys, {"tests/test_old.py": after})
+    assert code == 1 and "test_old.py::test_n" in out and "case" in out, out
+
+
+@pytest.mark.parametrize("before,after", [
+    (case("[1, 2]"), case("[1, 2, 3]")),
+    (case("VALUES", "VALUES = [1, 2]"), case("VALUES", "VALUES = [1, 2, 3]")),
+    (case("[1, 2]"), case("[1, 2]").replace("assert n", "assert n\n    assert n > 0")),
+    (case("VALUES", "VALUES = sorted(open(__file__))"), case("VALUES", "VALUES = sorted(open(__file__))").replace("assert n", "assert n, n")),
+    (fixture("params=[1]"), fixture("params=[1, 2]")),
+], ids=["a-value-added", "the-constant-grows", "the-body-gains", "a-list-made-by-code-that-is-as-it-was", "the-fixture-grows"])
+def test_a_test_that_stays_with_its_cases_is_green(tmp_path, capsys, monkeypatch, before, after):
+    monkeypatch.setitem(globals(), "OLD", before)
+    code, out = run(tmp_path, capsys, {"tests/test_old.py": after})
+    assert code == 0, out
+
+
+def test_a_conftest_that_gives_fewer_cases_is_red(tmp_path, capsys):
+    before = fixture("params=[1, 2, 3]").split("\n\ndef test_n")[0]
+    repo = tmp_path / "repo"
+    (repo / "tests").mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "main")
+    for text in (before, before.replace("[1, 2, 3]", "[1]")):
+        (repo / "tests" / "conftest.py").write_text(text, encoding="utf-8", newline="\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "c")
+    found = _load().judge(str(repo), "HEAD^", "HEAD", [])
+    assert found == ["the fixture n of tests/conftest.py stays with 1 cases, it had 3"], found
+
+
+@pytest.mark.parametrize("path,text", [
+    ("tests/conftest.py", 'collect_ignore = ["test_old.py"]\n'),
+    ("tests/conftest.py", 'collect_ignore_glob = ["test_*.py"]\n'),
+    ("tests/conftest.py", 'def pytest_ignore_collect(collection_path, config):\n    return True\n'),
+    ("tests/test_old.py", OLD + "\n\n__test__ = False\n"),
+    ("tests/test_old.py", OLD + "\n\ntest_two.__test__ = False\n"),
+], ids=["collect-ignore", "collect-ignore-glob", "the-hook", "the-module-is-not-a-test", "the-function-is-not-a-test"])
+def test_a_test_taken_out_of_collection_is_red(tmp_path, capsys, path, text):
+    code, out = run(tmp_path, capsys, {path: text})
+    assert code == 1, out

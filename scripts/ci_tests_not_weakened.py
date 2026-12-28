@@ -14,6 +14,9 @@ against --head), and is red when:
     body, decorators and arguments (a docstring aside), the same definitions of its file where its parameters come from, the same definitions
     its body uses where both files hold them, no skip around it that was not around the one that is gone, and in a file and class pytest
     collects;
+  - a test that stays, or a fixture of a conftest.py, has fewer cases: the values of its `parametrize` and of the `params` of the fixtures it
+    uses, counted where the file itself lists them; a list the file no longer says in full is red too;
+  - a test is taken out of collection (`collect_ignore`, `pytest_ignore_collect`, `__test__ = False`), counted with the skips below;
   - a skip or an xfail appears in a test that stays, or outside the tests of a file that was there, or in a conftest.py, new ones included;
     a new test, test class or file may carry its own, unless a test that was there is gone (as above: it could be that test, changed);
   - an assertion is gone and the same one is there with only a number changed (a threshold widened, an expected value replaced).
@@ -37,6 +40,7 @@ import collections
 import copy
 import difflib
 import json
+import math
 import subprocess
 import sys
 import warnings
@@ -45,6 +49,7 @@ LABEL = "test-corrected-from-source"
 MARKS = {"skip", "skipif", "xfail", "flaky"}  # pytest.mark.<name>
 CALLS = {"pytest.skip", "pytest.xfail", "pytest.importorskip", "self.skipTest"}
 UNITTEST = {"unittest.skip", "unittest.skipIf", "unittest.skipUnless", "unittest.expectedFailure"}
+IGNORE = {"collect_ignore", "collect_ignore_glob"}
 TITLE = "assertions changed, for the judge"
 RULE = "a test is not weakened to make it pass (.claude/rules/test.md)"
 
@@ -111,9 +116,15 @@ def facts(node: ast.AST) -> tuple[collections.Counter, int]:
 
 
 def skips_in(node: ast.AST) -> int:
-    """How many skip or xfail markers and calls `node` holds."""
+    """How many skip or xfail markers and calls `node` holds, and how many lines that take a test out of collection."""
     skips = 0
     for n in ast.walk(node):
+        if isinstance(n, ast.Name):
+            skips += n.id in IGNORE
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            skips += n.name == "pytest_ignore_collect"
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and n.value.value is False:
+            skips += any(_dotted(target).rsplit(".", 1)[-1] == "__test__" for target in n.targets)
         if isinstance(n, ast.Call):
             skips += _dotted(n.func) in CALLS
         if isinstance(n, ast.ImportFrom) and n.module in ("pytest", "unittest"):
@@ -208,6 +219,77 @@ def reached(names: set[str], defined: dict) -> set[str]:
     return found
 
 
+def parametrized(node: ast.AST) -> list[ast.expr | None]:
+    """The values of every `parametrize` written in `node` (a decorator or a `pytestmark`)."""
+    return [n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "argvalues"), None)
+            for n in ast.walk(node) if isinstance(n, ast.Call) and _dotted(n.func).endswith("mark.parametrize")]
+
+
+def fixture_of(node: ast.AST) -> tuple[ast.expr | None, bool] | None:
+    """(its `params` or None, whether it is autouse) for a fixture, else None."""
+    for d in getattr(node, "decorator_list", []):
+        if _dotted(d.func if isinstance(d, ast.Call) else d).rsplit(".", 1)[-1] == "fixture":
+            said = {k.arg: k.value for k in getattr(d, "keywords", [])}
+            return said.get("params"), isinstance(said.get("autouse"), ast.Constant) and bool(said["autouse"].value)
+    return None
+
+
+def written_over(tree: ast.Module, name: str) -> bool:
+    """The value of `name` is changed where it stands, after it is written."""
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Attribute, ast.Subscript)) and isinstance(n.value, ast.Name) and n.value.id == name:
+            if isinstance(n, ast.Attribute) and n.attr not in ("items", "keys", "values", "get", "index", "count"):
+                return True
+            if isinstance(n, ast.Subscript) and not isinstance(n.ctx, ast.Load):
+                return True
+    return False
+
+
+def size(values: ast.expr | None, tree: ast.Module, defined: dict, seen: tuple = ()) -> int | None:
+    """How many values `values` gives, where the file itself says it; None where it does not."""
+    if isinstance(values, (ast.List, ast.Tuple, ast.Set)):
+        parts = [size(e.value, tree, defined, seen) if isinstance(e, ast.Starred) else 1 for e in values.elts]
+        return None if None in parts else sum(parts)
+    if isinstance(values, ast.Dict):
+        return None if None in values.keys else len(values.keys)
+    if isinstance(values, ast.BinOp) and isinstance(values.op, ast.Add):
+        parts = [size(side, tree, defined, seen) for side in (values.left, values.right)]
+        return None if None in parts else sum(parts)
+    if isinstance(values, ast.Name):
+        made = defined.get(values.id, [])
+        if values.id in seen or len(made) != 1 or not isinstance(made[0], (ast.Assign, ast.AnnAssign)) or written_over(tree, values.id):
+            return None
+        return size(made[0].value, tree, defined, (*seen, values.id))
+    if isinstance(values, ast.Call):
+        if _dotted(values.func) in ("list", "tuple", "sorted", "reversed", "enumerate") and values.args:
+            return size(values.args[0], tree, defined, seen)
+        if isinstance(values.func, ast.Attribute) and values.func.attr in ("items", "keys", "values"):
+            return size(values.func.value, tree, defined, seen)
+        if _dotted(values.func) == "range" and values.args and all(isinstance(a, ast.Constant) and isinstance(a.value, int) for a in values.args):
+            return len(range(*[a.value for a in values.args]))
+    return None
+
+
+def fewer_cases(what: str, had: int | None, has: int | None) -> list[str]:
+    """The line that says `what` lost cases, if it did; a count of None is one the file does not say."""
+    if had is None or (has is None and had <= 1):
+        return []
+    if has is None:
+        return ["%s had %d cases, and the file no longer says how many it has" % (what, had)]
+    return ["%s stays with %d cases, it had %d" % (what, has, had)] if has < had else []
+
+
+def fixtures_of(tree: ast.Module) -> dict[str, int | None]:
+    """The cases every fixture of a module gives, by name (one without `params` gives one)."""
+    found, defined = {}, definitions(tree.body)
+    for name, nodes in defined.items():
+        for node in nodes:
+            fixture = fixture_of(node)
+            if fixture:
+                found[name] = 1 if fixture[0] is None else size(fixture[0], tree, defined)
+    return found
+
+
 class Test:
     """One test as a test that must be the same as another: its code, what gives it its parameters, what it uses and what skips it."""
 
@@ -233,6 +315,15 @@ class Test:
         named |= {n.value for d in [*decorators, *hooks] for call in ast.walk(d) if isinstance(call, ast.Call) and _dotted(call.func).endswith("usefixtures")
                   for n in call.args if isinstance(n, ast.Constant) and isinstance(n.value, str)}
         parameters = reached(named, defined)
+        marks = [n for body in (tree.body, *(c.body for c in classes)) for n in definitions(body).get("pytestmark", [])]
+        values = [v for d in (*decorators, *marks) for v in parametrized(d)]
+        for name, nodes in defined.items():
+            for fixture in filter(None, map(fixture_of, nodes)):
+                if fixture[0] is not None and (name in parameters or fixture[1]):
+                    values.append(fixture[0])
+        counts = [size(v, tree, defined) for v in values]
+        generated = any(isinstance(n, FUNCTIONS) for n in hooks)
+        self.cases = None if generated or None in counts else math.prod(counts)
         used = parameters | reached({n.id for n in ast.walk(node) if isinstance(n, ast.Name)}, defined)
         dumps = {name: [as_written(n) for n in defined[name]] for name in used}
         self.parameters = ({name: dumps[name] for name in parameters}, tuple(as_written(n) for n in hooks))
@@ -321,6 +412,13 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
                 fewer.append("the test %s::%s stays with %d assertions, it had %d" % (new, name, sum(new_asserts.values()), sum(old_asserts.values())))
             if new_skips > old_skips:
                 skipped.append("a skip or an xfail appears in the test %s::%s" % (new, name))
+            before, after = Test(trees["old"], old, name, had[name]), Test(trees["new"], new, name, has[name])
+            fewer += fewer_cases("the test %s::%s" % (new, name), before.cases, after.cases)
+        if new.rsplit("/", 1)[-1] == "conftest.py":
+            now = fixtures_of(trees["new"])
+            for name, cases in sorted(fixtures_of(trees["old"]).items()):
+                if name in now:
+                    fewer += fewer_cases("the fixture %s of %s" % (name, new), cases, now[name])
         if outside["new"] > outside["old"]:
             skipped.append("a skip or an xfail appears outside the tests of %s" % new)
     found = fewer
