@@ -3,8 +3,8 @@ tests.yml), not a second time here. A full green round of the package on a core 
 that core>` with `round.json`: the tree of the package, the tree of the core, the engine with the sha256 of its archives, and the git
 objects of the list and of the judge it was read with. A core is published, and a pull request raises its number, only when such a
 round exists for that very tree of the core, ran on the published engine the seal of the core names, and ran on the tree the package
-has at this moment on its main or on `release/<N>.x`, N the engine of the core, judged with the list and the judge of that place. A
-round of a change of the package that was never merged proves nothing.
+has at this moment on its main or on `release/<N>.x`, N the engine of the core, judged with the list and the judge of that place,
+and GitHub says the run itself ran that tree. A round of a change of the package that was never merged proves nothing.
 
     python scripts/ci_package_round.py pull-request --package DIR              the checkout is the merge commit of the pull request
     python scripts/ci_package_round.py publish --sha SHA --package DIR
@@ -92,9 +92,12 @@ def run_faults(run, repo):
     return found
 
 
-def round_faults(recorded, tree, seal, places):
-    """Why what a round says it proved is not what this core needs, or []."""
+def round_faults(recorded, ran, tree, seal, places):
+    """Why what a round says it proved is not what this core needs, or []. The round writes its own record, so `ran`, the tree GitHub
+    says its run ran, has to be the one the record names: otherwise the record is the word of a workflow that could have been rewritten."""
     found = []
+    if ran != recorded.get("package_tree"):
+        found.append("GitHub says the run ran the tree %s, not the %s its round.json names" % (ran, recorded.get("package_tree")))
     if recorded.get("format") != 1:
         found.append("round.json has format %r, this reader knows 1" % (recorded.get("format"),))
     if recorded.get("core_tree") != tree:
@@ -130,7 +133,8 @@ def prove(tree, seal, places, repo=PACKAGE, api=gh_api, download=gh_download):
             why.append("run %s: it ran the code of another repository (a fork)" % run_id)
             continue
         run = api("repos/%s/actions/runs/%d" % (repo, run_id))
-        faults = run_faults(run, repo) or round_faults(download(repo, run_id, name), tree, seal, places)
+        ran = (run.get("head_commit") or {}).get("tree_id")
+        faults = run_faults(run, repo) or round_faults(download(repo, run_id, name), ran, tree, seal, places)
         if not faults:
             return run.get("html_url") or str(run_id), []
         why += ["run %s: %s" % (run_id, fault) for fault in faults]

@@ -131,7 +131,10 @@ def _ask(core, package, artifact=None, run=None, recorded=None):
         if "artifacts?name=" in path:
             assert path == "repos/%s/actions/artifacts?name=round-core-%s&per_page=100" % (REPO, tree)
             return {"artifacts": [] if artifact == "none" else [artifact or _artifact()]}
-        return run or _run()
+        said = run or _run()
+        if "head_commit" not in said:  # a faithful run: GitHub says it ran the very tree its round names
+            said = dict(said, head_commit={"tree_id": download(None, None, None).get("package_tree")})
+        return said
 
     def download(repo, run_id, name):
         return recorded if recorded is not None else _round(tree, package)
@@ -217,7 +220,8 @@ def test_a_package_main_without_the_reader_of_its_lists_stops_the_publication(co
 def test_the_promotion_passes_with_a_round_of_the_package_on_the_commit_that_goes_out(core, package, capsys):
     root, head = core
     tree = _git(root, "rev-parse", "%s^{tree}" % head)
-    assert judged.ask(head, root, package, api=lambda path: {"artifacts": [_artifact()]} if "artifacts?name=" in path else _run(),
+    ran = _run(head_commit={"tree_id": _at(package, "HEAD")[0]})
+    assert judged.ask(head, root, package, api=lambda path: {"artifacts": [_artifact()]} if "artifacts?name=" in path else ran,
                       download=lambda *a: _round(tree, package)) == 0
     assert "https://run/7" in capsys.readouterr().out
 
@@ -339,3 +343,28 @@ def test_a_workflow_that_does_not_ask_the_round_is_caught():
     ci, publish = _jobs("ci.yml"), _jobs("publish.yml")
     next(s for s in ci["package-round"]["steps"] if (s.get("with") or {}).get("path") == "package-main")["with"]["ref"] = "${{ github.head_ref }}"
     assert any("from the package's main" in p for p in wiring_problems(ci, publish))
+
+
+# ---------------------------------------------------------------- the ways past the question
+
+@pytest.mark.parametrize("ran", ["e" * 40, None])
+def test_a_round_that_names_a_tree_github_did_not_run_is_refused(core, package, capsys, ran):
+    """The round writes its own record: a run of a branch whose tests.yml was rewritten can name the tree of main in it. The tree GitHub
+    says the run ran is the one that counts."""
+    run = _run(event="pull_request", head_commit={"tree_id": ran} if ran else None)
+    code, _, _ = _ask(core, package, run=run)
+    assert code == 1
+    assert "GitHub says the run ran the tree %s, not the %s its round.json names" % (ran, _at(package, "HEAD")[0]) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("missing", [{"package_tree": None}, {"core_tree": None}, {"lists": None}, {"lists": {}}, {"engine": None}, {"format": None}])
+def test_a_round_with_a_part_left_empty_is_refused(core, package, capsys, missing):
+    code, _, _ = _ask(core, package, recorded=_round(_tree(core), package, **missing))
+    assert code == 1, capsys.readouterr().out
+
+
+def test_a_publication_asks_the_round_even_when_the_number_did_not_move(core, package, capsys):
+    """A pull request that keeps the number is asked nothing; the publication of the same commit is."""
+    root, head = core
+    assert judged.ask(head, root, package, api=lambda path: {"artifacts": []}, download=None) == 1
+    assert "no round of the package proved this core" in capsys.readouterr().out
