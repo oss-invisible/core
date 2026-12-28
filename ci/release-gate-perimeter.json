@@ -560,6 +560,16 @@
       ]
     },
     {
+      "id": "publish-gate-packages-followed",
+      "source": "publish.yml:gate",
+      "check": "the packages that pin the core followed the release before this one",
+      "kind": "positive",
+      "covers": "a release while a package that pins the core is left on a core older than the one before it (positive: all pin it)",
+      "proved_by": [
+        "test_the_release_goes_on_when_the_three_packages_pin_the_core_before_it"
+      ]
+    },
+    {
       "id": "publish-gate-package-round",
       "source": "publish.yml:gate",
       "check": "a round of the package proved this core",

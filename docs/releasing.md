@@ -48,13 +48,14 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
    number (`--release` of the series' `tools/open_defects.py`), the engine is published with the bytes of the seal, a green
    round of the package proved a core of this very tree on that engine, judged with the list of the package's main
    (`scripts/ci_package_round.py`: without one the upload does not start and the command that starts a round is printed),
-   and the ledger admits the version.
+   the three packages that pin the core followed the release before this one (`scripts/release_line.py followed`: red while
+   the newest version of one of them on the line of the engine pins an older core; the command that starts its core-follow
+   is printed, and a yanked core version does not count), and the ledger admits the version.
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
 
-3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. `follow` starts
-   the core-follow workflow of the three packages that pin the core, with the version just published, and waits for them
-   (`scripts/ci_follow.py`). Red there holds nothing back. Its token is the follow App's, read from the `pypi` environment
-   (`vars.FOLLOW_CLIENT_ID`, `secrets.FOLLOW_APP_KEY`); without it the job prints the commands to run by hand.
+3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. No job starts the packages
+   that pin the core: each of those repositories has its own `core-follow`, started by hand (`gh workflow run core-follow
+   -R oss-invisible/<repository> -f expect=<version>`), and the next release of the core is red in `gate` until they followed.
 4. `release`, last: the tag `v<version>` and the release page, with the files, published once (releases are immutable).
 5. `main-says-the-index`: the default branch carries the number and the ledger entry of what has just been published (the
    entry may wait in its own pull request). Red here holds nothing that has gone out: it says that a pull request is missing.
@@ -117,7 +118,7 @@ this repository it runs only with the repository variable `WORKFLOW_GUARD` set t
 | `guard.yml` | pull_request, merge_group | guard | - | - |
 | `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
 | `publish-dry-run.yml` | pull_request (branches: main, release/**; paths: .github/workflows/publish.yml, .github/workflows/publish-dry-run.yml, .github/workflows/user-install.yml, .github/actions/**, scripts/**, ci/py-lock/**, ci/wrapper-proof.json, src/invisible_core/_version.py, src/invisible_core/release.py, src/invisible_core/seal.json, pyproject.toml), workflow_dispatch | plan, dry-run (calls publish.yml) | - | - |
-| `publish.yml` | workflow_call, push (branches: release/**), workflow_dispatch | already-published, gate, rehearse, upload, on-index, user-install (calls user-install.yml), follow, release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
+| `publish.yml` | workflow_call, push (branches: release/**), workflow_dispatch | already-published, gate, rehearse, upload, on-index, user-install (calls user-install.yml), release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
 | `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |
 | `retail-window-geometry.yml` | push (branches: main; paths: captures/WINDOW_GEOMETRY_REQUEST.json), pull_request (paths: captures/WINDOW_GEOMETRY_REQUEST.json) | request, capture, judge | - | - |
 | `sheets.yml` | push (branches: main; paths: scripts/sheets/**, .github/workflows/sheets.yml), pull_request (paths: scripts/sheets/**, .github/workflows/sheets.yml) | tests, bite, verdict | verdict: tests, bite | - |

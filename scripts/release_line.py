@@ -1,5 +1,5 @@
-"""The two steps of a release of a line that nobody takes by hand (cut the tag, write the ledger), and the check of the
-ledger on the round of a line.
+"""The two steps of a release of a line that nobody takes by hand (cut the tag, write the ledger), the check of the
+ledger on the round of a line, and the check that the last release was followed.
 
 `decide` runs in the `gate` of publish.yml on a push to `release/N.x`. It answers whether that commit asks for a release;
 a commit that asks for none publishes nothing. A commit asks for one when its version
@@ -13,6 +13,11 @@ but PUBLISHED.json and the number of the next version in _version.py.
 
 `covered` runs in the job package-dist of ci.yml, on the round of a line: the ledger of the line records every version the
 index serves. publish.yml refuses the same gap, when the browser of the release is already public.
+
+`followed` runs in the `gate` of publish.yml before the upload. It is red while a package that pins the core
+(PINNING) is left, on the line of the engine being released, on a core older than the one released before this: whoever
+forgot to release the package after a release of the core finds out before the next one goes out. A core version that was
+yanked does not count.
 
 `decide` and `ledger` write `key=value` lines to $GITHUB_OUTPUT when it is set, and print them.
 """
@@ -35,9 +40,14 @@ REGISTRY = "ci/regressions.json"
 VERSION_FILE = "src/invisible_core/_version.py"
 CHANGELOG = "CHANGELOG.md"  # `record` realigns its date when the project has one
 PROOF_FILE = "ci/wrapper-proof.json"
+PROJECT = "invisible-core"
+#: The packages that pin the core, each with its repository.
+PINNING = {"invisible-playwright": "playwright", "invisible-selenium": "selenium", "invisible-puppeteer": "puppeteer"}
+_RELEASED = re.compile(r"^\d+\.\d+\.\d+$")
+_PIN = re.compile(r"^invisible[-_.]core\s*\(?\s*==\s*(\d+\.\d+\.\d+)\s*\)?\s*(?:;.*)?$", re.I)
 WRAPPER_REPO = "oss-invisible/playwright"
 _REVISION = re.compile(r"^CORE_REVISION = (\d+)$", re.M)
-#: How many times `covered` asks the index, and the seconds between two questions.
+#: How many times the index is asked, and the seconds between two questions.
 TRIES = 4
 PAUSE = 15
 
@@ -119,23 +129,68 @@ def wrapper_pin() -> str | None:
     return pin.group(1) if pin else None
 
 
-def index_versions(package: str) -> set:
-    """Every version the index serves for `package`. Only a list of releases is an answer: an index that was not read is
-    a refusal, never an empty index."""
+def index_answer(name: str, key: str):
+    """`key` of what the index says about `name` (a package, or `package/version`). Only an answer that has it is an
+    answer: an index that was not read is a refusal, never an empty index."""
     said = ""
     for attempt in range(TRIES):
         if attempt:
             time.sleep(PAUSE)
         try:
-            with urllib.request.urlopen(f"https://pypi.org/pypi/{package}/json", timeout=60) as reply:
-                releases = json.load(reply).get("releases")
+            with urllib.request.urlopen(f"https://pypi.org/pypi/{name}/json", timeout=60) as reply:
+                value = json.load(reply).get(key)
         except (OSError, ValueError, HTTPException) as exc:
             said = str(exc)
             continue
-        if releases:
-            return set(releases)
-        said = "no releases in the answer"
-    raise Refused(f"the releases of {package} were not read from the index after {TRIES} tries ({said})")
+        if value:
+            return value
+        said = f"no {key} in the answer"
+    raise Refused(f"the {key} of {name} were not read from the index after {TRIES} tries ({said})")
+
+
+def index_versions(package: str) -> set:
+    """Every version the index serves for `package`."""
+    return set(index_answer(package, "releases"))
+
+
+def number(version: str) -> tuple:
+    return tuple(int(part) for part in version.split("."))
+
+
+def live_versions(releases: dict, major: str) -> list:
+    """The versions of the line `major` that an install can still choose (at least one file that is not yanked), oldest
+    first."""
+    return sorted((v for v, files in releases.items()
+                   if _RELEASED.match(v) and v.split(".")[0] == major and any(not f.get("yanked") for f in files)),
+                  key=number)
+
+
+def cmd_followed(args) -> None:
+    major = args.version.split(".")[0]
+    before = [v for v in live_versions(index_answer(PROJECT, "releases"), major) if number(v) < number(args.version)]
+    if not before:
+        print(f"{args.version} is the first {PROJECT} of the line {major}.x: nothing had to follow")
+        return
+    previous = before[-1]
+    behind = []
+    for package, repo in PINNING.items():
+        line = live_versions(index_answer(package, "releases"), major)
+        if not line:
+            print(f"::warning::{package} has no version on the line {major}.x: nothing to hold it to")
+            continue
+        requires = index_answer(f"{package}/{line[-1]}", "info").get("requires_dist") or []
+        pins = [found.group(1) for found in (_PIN.match(one) for one in requires) if found]
+        by_hand = f"gh workflow run core-follow.yml -R oss-invisible/{repo} -f expect={previous}"
+        if len(pins) != 1:
+            behind.append(f"{package} {line[-1]} does not pin {PROJECT} with one `==` ({by_hand})")
+        elif number(pins[0]) < number(previous):
+            behind.append(f"{package} {line[-1]} pins {PROJECT} {pins[0]} ({by_hand})")
+        else:
+            print(f"{package} {line[-1]} pins {PROJECT} {pins[0]}")
+    if behind:
+        raise Refused(f"{PROJECT} {previous}, the release before {args.version}, was not followed: {'; '.join(behind)}. "
+                      f"Release the package with it first. If no package can take {previous}, yank it on the index: a yanked "
+                      "core version does not count.")
 
 
 def cmd_covered(args) -> None:
@@ -227,9 +282,11 @@ def main(argv=None) -> int:
     ledger = sub.add_parser("ledger")
     ledger.add_argument("--default", required=True)
     sub.add_parser("covered")
+    followed = sub.add_parser("followed")
+    followed.add_argument("--version", required=True)
     args = ap.parse_args(argv)
     try:
-        {"decide": cmd_decide, "ledger": cmd_ledger, "covered": cmd_covered}[args.cmd](args)
+        {"decide": cmd_decide, "ledger": cmd_ledger, "covered": cmd_covered, "followed": cmd_followed}[args.cmd](args)
     except Refused as why:
         print(f"::error::{why}")
         return 1
