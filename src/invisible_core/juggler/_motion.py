@@ -58,8 +58,10 @@ Design notes worth keeping
   land past the target and are pulled back: a generator whose axial progress is
   monotone in 100.000% of its paths is as recognisable as one that always drifts
   the same way. The corrections overlap, so the pointer does not stop between
-  two of them; where it does stop is the planner's choice
-  (``_behaviour.plan_approach``).
+  two of them, except in the movements where the hand rests: it stops, looks
+  and starts again, most often after a reach that passed its end. One
+  correction then waits for the strokes before it, and the reports come 100 ms
+  or more apart (``_rest_ms``).
 * **A hand that holds a button down is steadier.** On 3,800 drags of the same
   people the path is 0.59 times as wide as on their moves, and from 0.39 to 0.82
   between one person and another. How much is drawn from the seed.
@@ -151,12 +153,95 @@ MAX_FIXES = 5
 FIX_SPREAD_MEDIAN = 0.3
 FIX_SPREAD_SIGMA = 0.12
 
-#: A reach that lands past its target is this many times further to the side than one that falls short by as much:
-#: fitted to how often recorded human movements leave the box of the target. The same for every hand: from one
-#: person to another the ratio moves by no more than the error of each one's own (SapiMouse, 120 people: sd of
-#: its log 0.10, 95% 0..0.17, against an error of 0.29; the two sessions of one person correlate 0.06). It is a
-#: physics of the gesture.
-PAST_ACROSS = 3.43
+# ───────────────────────── where a reach lands ─────────────────────────
+# Fitted to the people of SapiMouse: on half of the participants, checked on the other half. Whether the reach passes its
+# end, how far along and how far to the side are one draw, because in a hand the two lengths go together, more so on a
+# short travel, and both shrink against the travel as it grows. ``at = ln(D / 300)``, D held to LANDING_D, and a pair is
+# (value at 300 px, change per unit of ``at``). The coefficients are not the raw ones of the people: what the curve, the
+# corrections, the tremor and the page's frames add to a path was taken off, so that the path read from a page lands as
+# theirs do.
+LANDING_D = (80.0, 1500.0)
+#: A movement of the client is always aimed: its way is under this many times the line between its ends (SapiMouse, where
+#: a longer way is a hand that wanders before it aims). A reach whose landing alone would make the way longer is not a
+#: reach, and is drawn again: what is left are people's aimed movements, on which the landing is checked.
+AIMED_WAY = 1.34
+#: The log-odds of passing the end.
+PAST_ODDS = (-1.083, -0.235)
+
+
+@dataclass(frozen=True)
+class _Miss:
+    """The reaches that pass their end, or those that stop short of it.
+
+    The spreads inside one hand and the tie of the two lengths differ between people by less than the error of each
+    one's own (SapiMouse, sd of the logs of the two spreads 0.00..0.07 beyond an error of 0.15..0.25, of the tie
+    0.05..0.08 beyond 0.11..0.16), so they are of every hand. The level of each length differs, and is the seed's."""
+
+    along: tuple[float, float]  # median of ln(|along| / D)
+    along_sd: tuple[float, float]  # between the movements of one hand
+    across: tuple[float, float]  # median of ln(across / D)
+    across_sd: tuple[float, float]
+    together: tuple[float, float]  # correlation of the two
+    hand_along: float  # sd of the median of ln |along| between hands
+    hand_across: float  # the same, across
+    hand_together: float  # correlation of those two between hands
+
+
+PAST_MISS = _Miss(along=(-1.740, -0.980), along_sd=(1.324, -0.295), across=(-2.042, -1.003),
+                  across_sd=(1.273, -0.332), together=(0.530, -0.231),
+                  hand_along=0.17, hand_across=0.16, hand_together=0.50)
+SHORT_MISS = _Miss(along=(-1.652, -0.330), along_sd=(1.201, 0.035), across=(-2.825, -0.235),
+                   across_sd=(1.295, -0.073), together=(0.335, 0.181),
+                   hand_along=0.27, hand_across=0.18, hand_together=0.58)
+#: The sd of the log-odds of passing the end between hands.
+PAST_HAND = 0.43
+
+# ───────────────────────── how wide one hand's shapes spread ─────────
+# Fitted to the aimed movements of SapiMouse at 50, 100, 200, 400 and 800 px: the mean distance between two movements
+# of one hand and of two hands, shapes turned on the line from start to end, and the typical distance off that line. Half
+# of the participants gave the four numbers below, the other half checked them. A share of the bow that rises with the
+# travel as D^2 / (D^2 + knee^2), as (share at a long travel, knee px): BOW_HAND of the part that is the same at every
+# movement of a hand, BOW_OWN of the part each movement draws. Under the shortest travel the landing was read at, the
+# miss shrinks in proportion to the travel. Neither is read under SHORTEST_FIT, the shortest travel fitted: below it the
+# two shares and the shrink stay what they are there.
+SHORTEST_FIT = 50.0
+BOW_HAND = (0.86, 165.0)
+BOW_OWN = (4.5, 100.0)
+
+
+def _by_travel(pair: tuple[float, float], dist: float) -> float:
+    share, knee = pair
+    dist = max(dist, SHORTEST_FIT)
+    return share * (dist * dist / (dist * dist + knee * knee))
+
+# ───────────────────────── where a hand rests ─────────────────────────
+# A hand stops, looks and starts again: a rest of 100 ms or more near the end, one of the movement's own strokes done and
+# the next not begun. Fitted to the same half of the people of SapiMouse (a movement's last rest, within 20 px or a fifth
+# of its length of its end).
+#: The log-odds of one hand resting: (value at 1 px, change per unit of ln D). The median hand rests in .09 of its
+#: movements around 20 px, .12 around 200, .15 around 500 and .19 around 1000.
+STOP_ODDS = (-2.981, 0.204)
+#: The sd of those log-odds between hands.
+STOP_HAND = 0.66
+#: Added to them by how the reach landed. People rest after .22 of the reaches that passed their end, .16 of those short
+#: of it and .07 of those on it, against .16 of all; these terms are set where the generator, read the same way, comes to
+#: .24, .19 and .01, against .15.
+STOP_PAST, STOP_SHORT, STOP_ON = 0.05, 0.02, -0.40
+#: The share of movements whose strokes already rest that long with no rest drawn, read on the strokes themselves.
+STOP_IN_STROKES = 0.045
+#: The share of the rests that come farther from the end than 20 px or a fifth of the length, after a reach that landed
+#: far from it, read on the strokes: the odds above are of the rests nearer than that, so this many more are drawn.
+STOP_FAR = 0.33
+#: The share of the rests that are at the end of the reach; the others are after one of the corrections.
+STOP_AT_REACH = 0.38
+#: How long: the shortest rest, then a log-normal over it. The median rest of a hand is log-normal between hands around
+#: the first value with the sd of its log the second; between the movements of one hand the sd of the log of the time
+#: over the shortest is the third. Nothing over STOP_LONGEST_MS is one movement.
+STOP_SHORTEST_MS, STOP_LONGEST_MS = 100.0, 1000.0
+STOP_MEDIAN_MS = 145.0
+STOP_HAND_MS, STOP_SPREAD_MS = 0.14, 1.08
+#: Sets the stream of the rest apart from the one of the movement it is forked from.
+_REST_STREAM = 0x5E57
 
 # Below this the movement is a sub-pixel nudge and gets a single waypoint.
 _EPS = 1e-9
@@ -292,21 +377,21 @@ class MotionStyle:
     noise_rank: float
     # Where this seed's hand stands among hands for how unlike its corrections are in length: ``fix_spread`` is born from it.
     fix_spread_rank: float
+    # Where this seed's hand stands among hands for how often it rests and for how long: see ``_rest_ms``.
+    stop_rank: float
+    stop_ms_rank: float
     # ── the reach and its corrections ───────────────────────────────────
-    # Where the reach lands. The miss is a share of the travel, ``miss_aniso`` of
-    # that to the side, and along the travel the reach falls short by
-    # ``reach_short`` of the way. No absolute term: people are within 1 px of the
-    # line on a 10 px nudge and 65 px off it on a sweep of 1000. ``miss_angle``
+    # Where the reach lands, see ``_landing``. The three ranks say where this
+    # seed's hand stands among hands, 0..1: for how often it passes its end, for
+    # how far along it lands and for how far to the side. ``miss_angle``
     # decides the side of the miss as ``pivot_angle`` does the side of the bow,
     # and it is a draw of its own: with one angle for the two they always add up,
     # and the path opens like a trumpet. The cap is a soft limit on the whole miss.
-    miss_frac: float
-    miss_aniso: float
+    past_rank: float
+    aside_rank: float
     miss_angle: float
     miss_cap_px: float
-    reach_short: float
-    # How long the reach lasts, whatever the distance, and the relative spread of
-    # that and of the length of a correction.
+    long_rank: float
     reach_ms: float
     reach_jitter: float
     # Before the reach the pointer is already creeping: the typical share of the
@@ -334,6 +419,13 @@ class MotionStyle:
         # its log. Log-normal over the seeds, ``fix_spread_rank`` being its quantile.
         object.__setattr__(self, "fix_spread",
                            FIX_SPREAD_MEDIAN * math.exp(FIX_SPREAD_SIGMA * _normal_quantile(self.fix_spread_rank)))
+        # The z of the two ranks of how it rests.
+        object.__setattr__(self, "stop_z", _normal_quantile(self.stop_rank))
+        object.__setattr__(self, "stop_ms_z", _normal_quantile(self.stop_ms_rank))
+        # The z of the three ranks of where its reaches land.
+        object.__setattr__(self, "past_z", _normal_quantile(self.past_rank))
+        object.__setattr__(self, "long_z", _normal_quantile(self.long_rank))
+        object.__setattr__(self, "aside_z", _normal_quantile(self.aside_rank))
 
 
 def style_for_seed(seed: int) -> MotionStyle:
@@ -395,9 +487,9 @@ def style_for_seed(seed: int) -> MotionStyle:
         tremor_burst_p=r.uniform(0.028, 0.112),
         tremor_burst_mult=r.uniform(1.5, 2.8),
         tremor_shape=r.uniform(0.60, 1.60),
-        miss_frac=r.uniform(0.15, 0.249),
+        past_rank=r.uniform(0.01, 0.99),
         miss_cap_px=r.uniform(127.0, 255.0),
-        reach_short=r.uniform(0.0714, 0.262),
+        long_rank=r.uniform(0.01, 0.99),
         reach_ms=r.uniform(290.0, 402.0),
         reach_jitter=r.uniform(0.372, 0.62),
         creep_time=creep_time,
@@ -407,7 +499,7 @@ def style_for_seed(seed: int) -> MotionStyle:
         fix_overlap=r.uniform(0.238, 0.806),
         tremor_tau_ms=r.uniform(20.0, 80.0),
         held_share=r.uniform(0.20, 0.70),
-        miss_aniso=r.uniform(0.726, 1.19),
+        aside_rank=r.uniform(0.01, 0.99),
         miss_angle=r.uniform(0.0, 2.0 * math.pi),
         read_lag_ms=r.uniform(0.4, 1.0),
         count_noise_px=r.uniform(0.2, 0.4),
@@ -416,6 +508,8 @@ def style_for_seed(seed: int) -> MotionStyle:
         # No seed is past the 1st or 99th in a hundred.
         noise_rank=r.uniform(0.01, 0.99),
         fix_spread_rank=r.uniform(0.01, 0.99),
+        stop_rank=r.uniform(0.01, 0.99),
+        stop_ms_rank=r.uniform(0.01, 0.99),
     )
 
 
@@ -556,6 +650,7 @@ class _Stroke:
     end_ms: float
     along: float
     across: float
+    waits: bool = False  # the hand rests before it, see ``_rest_ms``
 
     def done_at(self, prof: list[float], tm: float) -> float:
         """The share of this stroke that is behind the pointer at ``tm``."""
@@ -584,17 +679,38 @@ def _reach_gain(axis: _Axis, st: MotionStyle) -> float:
 
 def _landing(rng: random.Random, axis: _Axis, st: MotionStyle, share: float = 1.0) -> _Axis:
     """The straight line of the reach: from the start to where it lands, which is near the target and not on it.
+
     ``share`` is what is left of the miss: less than 1 with a button down."""
-    miss = st.miss_frac * share
-    across = miss * st.miss_aniso * axis.dist * (
-        st.pivot_strength * _swing(axis, st.miss_angle)
-        + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0))
-    # Log-normal along the way: no draw puts the landing behind the start.
-    along = axis.dist * (math.exp(rng.gauss(-st.reach_short, miss)) - 1.0)
-    # A limit and not a clamp: a clamp would pile the wide misses on one value.
-    if along > 0:
-        across *= PAST_ACROSS
-    size = math.hypot(1.0, math.hypot(along, across) / st.miss_cap_px)
+    at = math.log(_clamp(axis.dist, *LANDING_D) / 300.0)
+
+    def by_length(pair: tuple[float, float]) -> float:
+        return pair[0] + pair[1] * at
+
+    odds = math.exp(-(by_length(PAST_ODDS) + PAST_HAND * st.past_z))
+    while True:
+        past = rng.random() < 1.0 / (1.0 + odds)
+        miss = PAST_MISS if past else SHORT_MISS
+        # With D held to LANDING_D the spreads stay over 0.7 and the correlation in 0..0.85.
+        z1, z2 = rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)
+        rho, tie = by_length(miss.together), miss.hand_together
+        along = math.exp(by_length(miss.along) + by_length(miss.along_sd) * z1 + miss.hand_along * st.long_z)
+        across = math.exp(by_length(miss.across)
+                          + by_length(miss.across_sd) * (rho * z1 + math.sqrt(1.0 - rho * rho) * z2)
+                          + miss.hand_across * (tie * st.long_z + math.sqrt(1.0 - tie * tie) * st.aside_z))
+        side = (st.pivot_strength * _swing(axis, st.miss_angle)
+                + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0))
+        if not past:
+            # No draw puts the landing behind the start.
+            along = -along / math.sqrt(math.sqrt(1.0 + along * along * along * along))
+        # The way there and from there to the end, in shares of D.
+        if math.hypot(1.0 + along, across) + math.hypot(along, across) < AIMED_WAY:
+            break
+    scale = share * axis.dist * min(1.0, max(axis.dist, SHORTEST_FIT) / LANDING_D[0])
+    along *= scale
+    across = math.copysign(across, side) * scale
+    # A limit and not a clamp, of a high order: it leaves the tail people have and stops only what is far past it.
+    wide = math.hypot(along, across) / st.miss_cap_px
+    size = math.sqrt(math.sqrt(1.0 + wide * wide * wide * wide))
     return _Axis.between(axis.from_x, axis.from_y,
                          *axis.at(axis.dist + along / size, across / size))
 
@@ -611,8 +727,11 @@ def _control_polygon(rng: random.Random, axis: _Axis, st: MotionStyle,
     over movements. ``share`` is what is left of the bow, as in ``_landing``.
     """
     swing = _swing(axis, st.pivot_angle)
+    hand = st.pivot_strength * swing + (1.0 - st.pivot_strength) * st.bow_bias  # the same at every movement
     amp_scale = (st.bow_frac * share * axis.dist
                  + st.bow_abs_px * axis.dist / (axis.dist + st.bow_knee_px))
+
+    whole, own = _by_travel(BOW_HAND, axis.dist) * hand, _by_travel(BOW_OWN, axis.dist) * (1.0 - st.pivot_strength)
 
     n_knots = 1 if axis.dist < st.short_move_px else st.knots
     axial = sorted(
@@ -622,10 +741,7 @@ def _control_polygon(rng: random.Random, axis: _Axis, st: MotionStyle,
     ctrl = [(axis.from_x, axis.from_y)]
     for j, u in enumerate(axial):
         mag = st.bow_base[j]
-        amp = amp_scale * (
-            st.pivot_strength * swing * mag
-            + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0) * mag
-        )
+        amp = amp_scale * mag * (whole + own * rng.gauss(0.0, 1.0))
         amp /= math.hypot(1.0, amp / st.bow_cap_px)
         # Written as (ux * dist) * u, NOT ux * (dist * u), and not via
         # ``axis.at``. Floating-point multiplication is not associative, so the
@@ -676,13 +792,35 @@ def _small_share(rng: random.Random, typical: float) -> float:
     return x / (1.0 + 2.0 * x)
 
 
+def _rest_share(past: float, dist: float, st: MotionStyle) -> float:
+    """The share of this hand's movements of ``dist`` px that rest, when the reach lands ``past`` px past the end."""
+    side = STOP_PAST if past >= 1.0 else STOP_SHORT if past <= -1.0 else STOP_ON
+    odds = STOP_ODDS[0] + STOP_ODDS[1] * math.log(max(dist, 1.0)) + side + STOP_HAND * st.stop_z
+    return 1.0 / (1.0 + math.exp(-odds))
+
+
+def _rest_ms(rng: random.Random, reach: _Axis, axis: _Axis, st: MotionStyle) -> float:
+    """How long the hand rests during this movement, 0 for one without a rest."""
+    past = (reach.to_x - axis.to_x) * axis.ux + (reach.to_y - axis.to_y) * axis.uy
+    drawn = _rest_share(past, axis.dist, st)
+    if rng.random() >= (drawn - STOP_IN_STROKES) / (1.0 - STOP_IN_STROKES) / (1.0 - STOP_FAR):
+        return 0.0
+    median = STOP_MEDIAN_MS * math.exp(STOP_HAND_MS * st.stop_ms_z) - STOP_SHORTEST_MS
+    over = max(median, 1.0) * math.exp(rng.gauss(0.0, STOP_SPREAD_MS))
+    return min(STOP_SHORTEST_MS + over, STOP_LONGEST_MS)
+
+
 def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float,
-                  st: MotionStyle) -> tuple[list[_Stroke], list[_Stroke]]:
+                  st: MotionStyle, rest_rng: random.Random | None = None) -> tuple[list[_Stroke], list[_Stroke]]:
     """The strokes of the movement on its clock: the two along the reach, and the corrections.
 
     The reach has a length of its own, so what grows with the duration is the
     number of corrections. The strokes along the reach carry shares of its
     curve; a correction carries pixels.
+
+    With ``rest_rng``, one correction waits for everything before it to end, at
+    the end of the reach or after an earlier correction, and ``rest_rng`` draws
+    which. The movement then ends after ``duration`` if too little of it is left.
     """
     creep = duration * _small_share(rng, st.creep_time)
     room = duration - creep
@@ -702,8 +840,17 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
     total = exact_sum(parts)
     fixes = []
     start, stop = creep, creep + length
+    # The correction the rest comes before: the first one, or one of the later ones.
+    waits = 0
+    if rest_rng is not None:
+        waits = 1 if n == 1 or rest_rng.random() < STOP_AT_REACH else 2 + int(rest_rng.random() * (n - 1))
+    rest_at, late = 0.0, 0.0
     for i, part in enumerate(parts, 1):
-        start = stop - st.fix_overlap * rng.random() * (stop - start)
+        over = rng.random()  # drawn with or without a rest, so that the rest moves no other draw
+        if i == waits:
+            rest_at = start = stop
+        else:
+            start = stop - st.fix_overlap * over * (stop - start)
         if i < n:
             stop += room * part / total
             # It stops short more often than it crosses over, a little off the
@@ -712,11 +859,15 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
             size = math.hypot(1.0, math.hypot(k, q))
             left = (along * k - across * q) / size, (across * k + along * q) / size
         else:
-            stop, left = duration, (0.0, 0.0)
+            stop, left = duration + late, (0.0, 0.0)
+        if i == waits and stop - rest_at < 0.5 * st.fix_ms:
+            # A correction after a rest cannot start over the stroke before it: it takes its time after.
+            late += rest_at + 0.5 * st.fix_ms - stop
+            stop = rest_at + 0.5 * st.fix_ms
         # With little time left a correction starts earlier, over the stroke
         # before it, and does not become a jump: a hand slows down before it presses.
-        start = max(0.0, min(start, stop - 0.5 * st.fix_ms))
-        fixes.append(_Stroke(start, stop, along - left[0], across - left[1]))
+        start = max(rest_at, min(start, stop - 0.5 * st.fix_ms))
+        fixes.append(_Stroke(start, stop, along - left[0], across - left[1], i == waits))
         along, across = left
     return curve, fixes
 
@@ -822,25 +973,36 @@ def _apply_report_noise(rng: random.Random, path: list[tuple[float, float, float
         path[i] = (nx, ny, tm)
 
 
-def _collapse_duplicate_pixels(raw: list[tuple[float, float, float]]) -> list[Waypoint]:
-    """The reports that moved the pointer: a point on the pixel already reported is not sent.
+def _moved(raw: list[tuple[float, float, float]]) -> list[int]:
+    """Which reports moved the pointer: a point on the pixel already reported is not sent.
 
-    The final waypoint always carries the exact endpoint, replacing a point that had already reached its pixel.
+    The last one is always among them, replacing a point that had already reached its pixel.
     """
-    out: list[Waypoint] = []
+    kept: list[int] = []
     keys: list[tuple[int, int]] = []
-    prev_t = 0.0
-    for i, (px, py, tm) in enumerate(raw):
+    for i, (px, py, _tm) in enumerate(raw):
         key = (round(px), round(py))
         if keys and key == keys[-1]:
             if i != len(raw) - 1:
                 continue
             # The endpoint is not negotiable: drop the point it repeats.
-            out.pop()
+            kept.pop()
             keys.pop()
-            prev_t = out[-1].t_ms if out else 0.0
-        out.append(Waypoint(px, py, tm - prev_t, tm))
+        kept.append(i)
         keys.append(key)
+    return kept
+
+
+def _collapse_duplicate_pixels(raw: list[tuple[float, float, float]]) -> list[Waypoint]:
+    """The waypoints of the reports that moved the pointer, see ``_moved``.
+
+    The final waypoint always carries the exact endpoint.
+    """
+    out: list[Waypoint] = []
+    prev_t = 0.0
+    for i in _moved(raw):
+        px, py, tm = raw[i]
+        out.append(Waypoint(px, py, tm - prev_t, tm))
         prev_t = tm
     return out
 
@@ -860,7 +1022,9 @@ def _plan(
     """Build one path, as a pipeline of the stages above.
 
     ``rng`` supplies every per-movement draw, and the stage order is the draw
-    order - see the note above the stages before reordering anything.
+    order - see the note above the stages before reordering anything. The rest
+    draws from a stream of its own, so a movement without one is what it would be
+    if no hand ever rested.
 
     ``with_jitter=False`` returns the same path with the tremor switched off
     and nothing else changed: same control polygon, same schedule, same
@@ -877,11 +1041,18 @@ def _plan(
 
     reach = _landing(rng, axis, st, share)
     ctrl = _control_polygon(rng, reach, st, share)
-    times = _sample_times(_movement_duration(rng, axis, st, target_w))
+    fork = random.Random()
+    fork.setstate(rng.getstate())
+    rest_rng = random.Random(fork.getrandbits(64) ^ _REST_STREAM)
+    rest = _rest_ms(rest_rng, reach, axis, st)
+    times = _sample_times(min(_movement_duration(rng, axis, st, target_w), MAX_DURATION_MS - rest))
     duration = times[-1]
     ease_a = rng.uniform(st.ease_a_lo, st.ease_a_hi)
     prof = _profile_table(ease_a, ease_a * rng.uniform(st.ease_r_lo, st.ease_r_hi))
-    curve, fixes = _draw_strokes(rng, reach, axis, duration, st)
+    curve, fixes = _draw_strokes(rng, reach, axis, duration, st, rest_rng if rest > 0.0 else None)
+    if fixes[-1].end_ms > duration:
+        times = _sample_times(fixes[-1].end_ms)
+        duration = times[-1]
 
     raw = _sample_curve(ctrl, times, axis, prof, curve, fixes)
     # A hand gets to the pixel before it has finished moving, and a mouse says nothing about what is left: the movement's
@@ -892,9 +1063,34 @@ def _plan(
         raw = _sample_curve(ctrl, times, axis, prof, curve, fixes, pace)
     shaken = list(raw)
     _apply_tremor(rng, shaken, axis, st, duration)
-    path = shaken if with_jitter else list(raw)
+    path = list(shaken if with_jitter else raw)
     _apply_report_noise(rng, path, raw, st)
+    if rest > 0.0:
+        rest_at = next(f.start_ms for f in fixes if f.waits)
+        path = _hold_still(path, shaken, rest_at / min(pace, 1.0), rest)
     return _collapse_duplicate_pixels(path)
+
+
+def _hold_still(path: list[tuple[float, float, float]], hand: list[tuple[float, float, float]], at: float,
+                rest: float) -> list[tuple[float, float, float]]:
+    """The samples after ``at`` come later, so that the report after it is ``rest`` ms after the one before.
+
+    A mouse at rest says nothing: it reads the same point at every report until the hand moves again, and none of
+    those is sent. The reports around the end of a stroke are already apart, so what is added is the rest less their
+    gap. The gap is read on ``hand``, the samples with their tremor whether or not it is sent, so that the schedule is
+    the same either way. Never past the longest movement.
+    """
+    moved = _moved(hand)
+    gap = next((hand[i][2] - hand[j][2] for j, i in zip(moved, moved[1:]) if hand[i][2] > at), None)
+    if gap is None:
+        return path
+    still = round((rest - gap) / REPORT_PERIOD_MS)
+    still = max(0, min(still, int((MAX_DURATION_MS - path[-1][2]) / REPORT_PERIOD_MS)))
+    cut = sum(t <= at for _x, _y, t in path)
+    x, y, last = path[cut - 1]
+    return (path[:cut]
+            + [(x, y, last + REPORT_PERIOD_MS * k) for k in range(1, still + 1)]
+            + [(px, py, t + REPORT_PERIOD_MS * still) for px, py, t in path[cut:]])
 
 
 class CursorMotion:

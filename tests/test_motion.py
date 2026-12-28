@@ -102,10 +102,9 @@ bands it is outside of are set on people, with the functions of this file
     check_no_repeated_pixel           the legacy generator (8% of events, and a
                                       3+ run on EVERY movement); a mouse reports
                                       a change
-    check_shape_diverges              rejects PREVIOUS at 1.08 / 1.05 / 1.05 for
-                                      50 / 200 / 600 px, and rejects the
-                                      synthetic case of handing every seed the
-                                      same style
+    check_a_hand_spreads_its_shapes   a bow that is the same share of the travel
+                                      at every length
+    check_two_seeds_are_not_one_hand  every seed handed the same style
 
 Two checks do NOT discriminate against either generator, and naming them is the
 point of this list:
@@ -133,6 +132,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import dataclasses
+import functools
 import math
 import random
 from pathlib import Path
@@ -380,9 +380,14 @@ def check_peak_distribution(peaks: list[float], per_session: list[float]) -> Non
 
 
 # The way of a movement over the straight line between its ends, as a page reads it (the last point of each 60 Hz
-# frame), for the 120 people of SapiMouse (movements that end on a press). Median: the 10th and the 90th in a hundred
-# of the medians of the people, by length: 8-50 px (the 61 with 10 movements or more there), 50-400 and 400-1200.
-DETOUR_MEDIANS = {"short": (1.024, 6.143), "mid": (1.075, 1.700), "long": (1.046, 1.159)}
+# frame), for the people of SapiMouse (movements that end on a press), by length: 8-50, 50-400 and 400-1200 px.
+# DETOUR_MEDIANS: over every movement, the 90th in a hundred of the medians of the people.
+# DETOUR_AIMED_BANDS: over the aimed movements (WANDER), which is what every movement of the client is, the 5th and the
+# 95th in a hundred of the medians of the people with 10 movements or more in the length, on one half of them; the other
+# half gives 1.006-1.032, 1.021-1.136 and 1.031-1.112. Study: MouseMoveCoalescing 7eec8ce,
+# scripts/pointer_shape/hands_people.py.
+DETOUR_MEDIANS = {"short": 6.143, "mid": 1.700, "long": 1.159}
+DETOUR_AIMED_BANDS = {"short": (1.006, 1.045), "mid": (1.027, 1.131), "long": (1.031, 1.097)}
 # The longest way: the 99th in a hundred of their movements is 82.7, 12.74 and 3.0 times the line in the three
 # lengths, people wandering before they aim; the strictest of the three holds for every length.
 DETOUR_MAX = 3.0
@@ -399,7 +404,11 @@ def check_detour_is_a_hand_s(buckets: dict[str, list[float]]) -> None:
         assert vals, f"{name} bucket is empty - the check would pass vacuously"
         worst = max(vals)
         assert worst < DETOUR_MAX, f"{name}: detour {worst:.2f}x the straight line"
-        assert_in_band(_pct(vals, 0.5), *DETOUR_MEDIANS[name], label=f"{name} bucket median detour")
+        median = _pct(vals, 0.5)
+        assert median <= DETOUR_MEDIANS[name], f"{name} bucket median detour {median:.3f}"
+        aimed = [v for v in vals if v < WANDER]
+        assert aimed, f"{name} bucket has no aimed movement"
+        assert_in_band(_pct(aimed, 0.5), *DETOUR_AIMED_BANDS[name], label=f"{name} bucket median detour, aimed")
 
 
 # A movement wanders when its way is this many times its straight distance or more: it starts, turns and comes back
@@ -557,18 +566,36 @@ def check_no_repeated_pixel(fractions: list[float]) -> None:
     assert max(fractions) == 0.0, f"a path repeats a pixel on {max(fractions):.4f} of its events"
 
 
-# Floor on (distance between two sessions) / (distance between two movements of
-# one session), measured on the geometry alone. Before the arm-geometry model
-# this sat at 1.06 at 50 px and 1.05 at 200 and 600 px: to a detector looking at
-# shape, two installs were the same install. The floor is set well under what is
-# measured so the test is about the mechanism, not about freezing a number.
-DIVERGENCE_FLOOR = 1.35
+# How much one hand's shapes differ from one another, and two hands' from each other, in people: aimed movements
+# (WANDER) of one length (within 20%) towards one quarter of the circle (half at 100 and 800 px, any at 50), turned so
+# that the start to the end is the x axis and taken at fixed shares of the way. A draw takes 16 people and 3 movements
+# of each; "within" is the mean distance between two movements of one person, "ratio" the mean distance between two
+# people over it. Each band is the 5th to the 95th percentile of the draws of one half of the people of SapiMouse.
+# Study: MouseMoveCoalescing 7eec8ce, scripts/pointer_shape/shape_bands.py.
+SECTORS_BY_LENGTH = {50: 1, 100: 2, 200: 4, 400: 4, 600: 4, 800: 2}
+#: The other half: .053-.070, .075-.101, .090-.120, .085-.117, .076-.109, .072-.101.
+WITHIN_BANDS = {50: (0.043, 0.060), 100: (0.077, 0.095), 200: (0.090, 0.119), 400: (0.087, 0.122),
+                600: (0.080, 0.113), 800: (0.073, 0.105)}
+#: The other half: 0.926-1.227 and 0.955-1.184. At 50 px the two halves do not agree (1.044-1.251 against
+#: 0.940-1.042), so the ratio says nothing there.
+RATIO_BANDS = {200: (0.937, 1.145), 600: (0.954, 1.175)}
+#: Two installs are never more alike than two people: the low end of the 95% interval of the ratio over every person
+#: with all their movements, at 600 px (1.048, 1.031..1.068; the other half 1.052, 1.035..1.068). Hands of one style
+#: give 1.
+TWO_HANDS_FLOOR = 1.03
 
 
-def check_shape_diverges(ratio: float, dist: float) -> None:
-    assert ratio > DIVERGENCE_FLOOR, (
-        f"at {dist:.0f} px two seeds diverge only {ratio:.3f}x more than two "
-        f"movements of one seed"
+def check_a_hand_spreads_its_shapes(within: float, dist: float) -> None:
+    assert_in_band(within, *WITHIN_BANDS[dist], label=f"distance between two shapes of one hand at {dist:.0f} px")
+
+
+def check_two_hands_differ_as_people_do(ratio: float, dist: float) -> None:
+    assert_in_band(ratio, *RATIO_BANDS[dist], label=f"two hands over one hand at {dist:.0f} px")
+
+
+def check_two_seeds_are_not_one_hand(ratio: float, dist: float) -> None:
+    assert ratio >= TWO_HANDS_FLOOR, (
+        f"at {dist:.0f} px two seeds differ only {ratio:.3f}x what two movements of one seed differ"
     )
 
 
@@ -822,39 +849,79 @@ def _resample_by_arclength(path: list[Waypoint], fracs: list[float]):
     return out
 
 
-def divergence_ratio(style_for, dist: float, n_seeds: int = 16, n_moves: int = 10) -> float:
-    """How much more two SESSIONS differ than two movements of one session.
+def _aimed_movement(motion, rng: random.Random, count: int, lengths, angles):
+    """The next movement of ``motion`` that is aimed (WANDER), of such a length and direction, and the index after it."""
+    while True:
+        d, angle = rng.uniform(*lengths), rng.uniform(*angles)
+        x0, y0 = rng.uniform(200.0, 1700.0), rng.uniform(150.0, 900.0)
+        path = motion.path(x0, y0, x0 + d * math.cos(angle), y0 + d * math.sin(angle), index=count)
+        count += 1
+        straight = math.hypot(path[-1].x - path[0].x, path[-1].y - path[0].y)
+        if straight > 0 and _path_length(path) < WANDER * straight:
+            return path, count
 
-    ``style_for`` maps a seed to the style it should use, which is how the
-    known-bad is built: hand every seed the same style and the ratio collapses
-    to 1, because then nothing about the shape depends on the session.
+
+def _turned_shape(path: list[Waypoint]):
+    """The points turned on the x axis, the distance 1, at fixed shares of the way travelled."""
+    x0, y0 = path[0].x, path[0].y
+    d = math.hypot(path[-1].x - x0, path[-1].y - y0)
+    ux, uy = (path[-1].x - x0) / d, (path[-1].y - y0) / d
+    turned = [Waypoint(((w.x - x0) * ux + (w.y - y0) * uy) / d, ((w.y - y0) * ux - (w.x - x0) * uy) / d, 0.0, 0.0)
+              for w in path]
+    return _resample_by_arclength(turned, _DIVERGENCE_FRACS)
+
+
+def shape_spread(style_for, dist: int, n_seeds: int = 40, n_moves: int = 9) -> tuple[float, float]:
+    """``(within, ratio)`` of the shapes of aimed movements of about ``dist`` px, over ``n_seeds`` hands.
+
+    ``style_for`` maps a seed to the style it should use, which is how the known-bad is built: hand every seed the same
+    style and the ratio collapses to 1, because then nothing about the shape depends on the session.
     """
-    x0, y0 = 300.0, 300.0
-    x1, y1 = 300.0 + dist * 0.8, 300.0 + dist * 0.6
-    shapes = {}
-    for s in range(n_seeds):
-        m = CursorMotion(s, style=style_for(s))
-        shapes[s] = [
-            _resample_by_arclength(m.path(x0, y0, x1, y1, index=i), _DIVERGENCE_FRACS)
-            for i in range(n_moves)
-        ]
+    sectors = SECTORS_BY_LENGTH[dist]
+    turn = 2.0 * math.pi / sectors
+    hands = []
+    for seed in range(n_seeds):
+        motion, rng, count, hand = CursorMotion(seed, style=style_for(seed)), random.Random(seed), 0, []
+        for k in range(sectors):
+            mine = []
+            for _ in range(n_moves):
+                path, count = _aimed_movement(motion, rng, count, (0.8 * dist, 1.2 * dist), (k * turn, (k + 1) * turn))
+                mine.append(_turned_shape(path))
+            hand.append(mine)
+        hands.append(hand)
 
     def between(a, b):
-        return _mean(math.hypot(p[0] - q[0], p[1] - q[1]) for p, q in zip(a, b))
+        return sum(map(math.dist, a, b)) / len(a)
 
-    within_pairs = [
-        between(shapes[s][i], shapes[s][j])
-        for s in shapes
-        for i in range(n_moves)
-        for j in range(i + 1, n_moves)
-    ]
-    cross_pairs = [
-        between(shapes[a][i], shapes[b][i])
-        for a in range(n_seeds)
-        for b in range(a + 1, n_seeds)
-        for i in range(n_moves)
-    ]
-    return _mean(cross_pairs) / _mean(within_pairs)
+    within, cross = [], []
+    for k in range(sectors):
+        for a in range(n_seeds):
+            within += [between(hands[a][k][i], hands[a][k][j]) for i in range(n_moves) for j in range(i + 1, n_moves)]
+            for b in range(a + 1, n_seeds):
+                cross += [between(p, q) for p in hands[a][k] for q in hands[b][k]]
+    return _mean(within), _mean(cross) / _mean(within)
+
+
+@functools.lru_cache(maxsize=None)
+def _spread_of_the_seeds(dist: int) -> tuple[float, float]:
+    return shape_spread(lambda _s: None, dist)
+
+
+def bow_spread_between_hands(n_seeds: int = 30, n_moves: int = 10) -> float:
+    """The relative sd across hands of each hand's mean bow, on aimed movements of 600-1000 px.
+
+    The bow of a movement is its largest excursion off the straight line, over the distance.
+    """
+    means = []
+    for seed in range(n_seeds):
+        motion, rng, count, bows = CursorMotion(seed), random.Random(seed), 0, []
+        for _ in range(n_moves):
+            path, count = _aimed_movement(motion, rng, count, (600.0, 1000.0), (0.0, 2.0 * math.pi))
+            x0, y0 = path[0].x, path[0].y
+            dx, dy = path[-1].x - x0, path[-1].y - y0
+            bows.append(max(abs((w.x - x0) * dy - (w.y - y0) * dx) for w in path) / (dx * dx + dy * dy))
+        means.append(_mean(bows))
+    return _sd(means) / _mean(means)
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -988,22 +1055,20 @@ def test_shape_family_differs_between_seeds():
     feats: dict[str, list[float]] = {
         "duration": [],
         "events": [],
-        "bow": [],
         "peak": [],
         "wiggle": [],
     }
     for seed in range(30):
         m = CursorMotion(seed)
-        dur, ev, bow, peak, wig = [], [], [], [], []
+        dur, ev, peak, wig = [], [], [], []
         for i in range(30):
             x0, y0, x1, y1 = fixed[i % 2]
             p = m.path(x0, y0, x1, y1)
             dur.append(total_ms(p))
             ev.append(len(p))
-            bow.append(_max_bow_fraction(p))
             peak.append(_peak_speed_fraction(p))
             wig.append(_sd([r[1] for r in _tremor_residuals(seed, m.style, i, (x0, y0, x1, y1))]))
-        for k, v in zip(feats, (dur, ev, bow, peak, wig)):
+        for k, v in zip(feats, (dur, ev, peak, wig)):
             feats[k].append(_mean(v))
 
     def spread(v):
@@ -1014,7 +1079,10 @@ def test_shape_family_differs_between_seeds():
     # freezing today's exact numbers.
     assert spread(feats["duration"]) > 0.10
     assert spread(feats["events"]) > 0.15
-    assert spread(feats["bow"]) > 0.25
+    # The bow, measured as it was on people: 30 of them, 10 movements each, 5th to 95th percentile of the resampled
+    # people of one half of SapiMouse (the other half gives 0.229-0.348). Study: MouseMoveCoalescing 7eec8ce,
+    # scripts/pointer_shape/bow_band.py.
+    assert_in_band(bow_spread_between_hands(), 0.195, 0.300, label="relative sd of the bow across hands")
     assert spread(feats["peak"]) > 0.03
     assert spread(feats["wiggle"]) > 0.20
 
@@ -1504,10 +1572,12 @@ def test_the_bow_of_a_reach_does_not_tell_where_it_lands():
 
 
 def test_the_landing_check_rejects_one_angle_for_the_bow_and_the_miss():
-    """Known-bad, high end: with one angle the bow and the miss always add up."""
+    """Known-bad, high end: with one angle for both, a hand whose bow and miss are its joint's alone always adds the two
+    up (0.93 of the movements; 0.72 with its two angles). Nothing is drawn per movement here: with the movement's own
+    bow on top, one angle no longer leaves the band (0.74)."""
     def one_angle(session, rng, x0, y0, x1, y1):
         style = style_for_seed(session)
-        style = dataclasses.replace(style, miss_angle=style.pivot_angle)
+        style = dataclasses.replace(style, miss_angle=style.pivot_angle, pivot_strength=1.0)
         return CursorMotion(session, style=style).path(x0, y0, x1, y1, index=rng.randrange(1000))
 
     with pytest.raises(AssertionError):
@@ -1534,6 +1604,122 @@ def test_the_steadiness_check_rejects_one_width_for_moves_and_drags():
     """Known-bad, and what a drag was: the path of a move."""
     with pytest.raises(AssertionError):
         check_a_held_button_steadies_the_hand(_held_shares(False))
+
+
+# Where the first stroke of a reach ends, as a page reads it, for the 120 people of SapiMouse (movements that end on a
+# press, 80 px or more, aimed (WANDER), the two legs straight and the first within 30 degrees of the end), by length: the share that
+# end past the target; of those, the median of how far along and how far to the side, in travels; and how the two go
+# together, as a rank correlation. Each with its standard error over the participants (bootstrap) and, last, the one
+# the sample of this test adds to it (bootstrap over its seeds).
+LANDINGS_OF_PEOPLE = {
+    (80, 300): {"past": (0.087, 0.0075, 0.0070), "along": (0.042, 0.0028, 0.0052),
+                "across": (0.049, 0.0047, 0.0046), "rank": (0.12, 0.063, 0.076)},
+    (300, 800): {"past": (0.157, 0.0061, 0.011), "along": (0.050, 0.0020, 0.0027),
+                 "across": (0.042, 0.0014, 0.0054), "rank": (0.08, 0.029, 0.073)},
+    (800, 1500): {"past": (0.184, 0.010, 0.0089), "along": (0.043, 0.0022, 0.0020),
+                  "across": (0.033, 0.0020, 0.0019), "rank": (0.07, 0.040, 0.066)},
+}
+#: A difference under this many standard errors is one of sampling.
+LANDING_ERRORS = 3.0
+
+
+def _first_stroke_end(read: list[Waypoint]) -> tuple[float, float, float] | None:
+    """(travel, along, across) of where the first stroke of a movement ends, seen from its end: along past it is
+    positive. The stroke ends at the first low of the speed, under a fifth of its peak, after the peak; the speed is
+    taken every 16 ms, from reports no more than 48 ms apart, and smoothed over three. None for a movement that is
+    short, has fewer than 8 reports, wanders (WANDER), or is not two straight legs with the first heading at the end."""
+    start, end = read[0], read[-1]
+    travel = math.hypot(end.x - start.x, end.y - start.y)
+    if len(read) < 8 or travel < 80.0 or _path_length(read) >= WANDER * travel:
+        return None
+    xs, i, t = [], 0, start.t_ms
+    while t <= end.t_ms:
+        while i + 1 < len(read) and read[i + 1].t_ms <= t:
+            i += 1
+        a, b = read[i], read[min(i + 1, len(read) - 1)]
+        u = (t - a.t_ms) / (b.t_ms - a.t_ms) if 0.0 < b.t_ms - a.t_ms <= 48.0 else 0.0
+        xs.append((a.x + u * (b.x - a.x), a.y + u * (b.y - a.y)))
+        t += 16.0
+    xs.append((end.x, end.y))
+    v = [math.dist(a, b) for a, b in zip(xs, xs[1:])]
+    speed = [_mean(v[max(0, i - 1):i + 2]) for i in range(len(v))]
+    if len(speed) < 4:
+        return None
+    peak = max(range(len(speed)), key=speed.__getitem__)
+    low = next((j for j in range(peak + 1, len(speed) - 1)
+                if speed[j] < 0.2 * speed[peak] and speed[j] <= speed[j + 1]), len(xs) - 1)
+    x, y = xs[low]
+    ux, uy = (end.x - start.x) / travel, (end.y - start.y) / travel
+    first = sum(math.dist(a, b) for a, b in zip(xs[:low + 1], xs[1:low + 1]))
+    rest = sum(math.dist(a, b) for a, b in zip(xs[low:], xs[low + 1:]))
+    ahead = (x - start.x) * ux + (y - start.y) * uy
+    aside = abs((x - start.x) * -uy + (y - start.y) * ux)
+    left = math.hypot(x - end.x, y - end.y)
+    if (first >= WANDER * math.hypot(x - start.x, y - start.y) or rest >= WANDER * left + 8.0
+            or math.degrees(math.atan2(aside, ahead)) > 30.0):
+        return None
+    return travel, (x - end.x) * ux + (y - end.y) * uy, abs((x - end.x) * -uy + (y - end.y) * ux)
+
+
+def _landings(make_path, per_seed: int = 40, n_seeds: int = 40) -> dict[tuple[int, int], list[tuple[float, float, float]]]:
+    rng = random.Random(77)
+    out: dict[tuple[int, int], list[tuple[float, float, float]]] = {}
+    for band in LANDINGS_OF_PEOPLE:
+        for i in range(per_seed * n_seeds):
+            # as even on a short length as on a long one of the band
+            d = math.exp(rng.uniform(math.log(band[0]), math.log(band[1])))
+            path = make_path(i % n_seeds, rng, *_radial(rng, d))
+            r = _first_stroke_end(_as_a_page_reads(path)) if len(path) > 1 else None
+            if r:
+                out.setdefault(band, []).append(r)
+    return out
+
+
+def _rank_correlation(a: list[float], b: list[float]) -> float:
+    def ranks(x):
+        out = [0.0] * len(x)
+        for r, i in enumerate(sorted(range(len(x)), key=x.__getitem__)):
+            out[i] = float(r)
+        return out
+
+    return _corr(ranks(a), ranks(b))
+
+
+def _past_the_end(rows):
+    """The four numbers of ``LANDINGS_OF_PEOPLE`` for these landings."""
+    past = [(a / d, c / d) for d, a, c in rows if a >= 1.0]
+    return {
+        "past": len(past) / len(rows),
+        "along": _pct([a for a, _ in past], 0.5),
+        "across": _pct([c for _, c in past], 0.5),
+        "rank": _rank_correlation([a for a, _ in past], [c for _, c in past]),
+    }
+
+
+def check_a_reach_passes_its_end_as_a_hand_s(landings) -> None:
+    """How often the first stroke ends past the target, how far along and to the side, and that the two grow together."""
+    assert set(landings) == set(LANDINGS_OF_PEOPLE)
+    for band, rows in landings.items():
+        assert len(rows) >= 600, f"sample too small: {len(rows)}"
+        for name, value in _past_the_end(rows).items():
+            people, error, ours = LANDINGS_OF_PEOPLE[band][name]
+            spread = LANDING_ERRORS * math.hypot(error, ours)
+            assert_in_band(value, people - spread, people + spread, label="%s past the end on %d-%d px" % ((name,) + band))
+
+
+def test_a_reach_passes_its_end_as_a_hand_s():
+    _MOTIONS.clear()
+    check_a_reach_passes_its_end_as_a_hand_s(_landings(_ours))
+
+
+def test_the_passing_check_rejects_a_side_stretched_past_the_end():
+    """Known-bad: the same landings with the side of the ones past the end stretched, as a hand that passes its end
+    would be if it also flew off to the side."""
+    _MOTIONS.clear()
+    stretched = {band: [(d, a, 3.0 * c if a >= 1.0 else c) for d, a, c in rows]
+                 for band, rows in _landings(_ours).items()}
+    with pytest.raises(AssertionError):
+        check_a_reach_passes_its_end_as_a_hand_s(stretched)
 
 
 def test_every_correction_leaves_less_than_there_was():
@@ -1799,7 +1985,28 @@ def test_the_rate_bands_reject_a_generator_that_does_either_too_much():
 
 @pytest.mark.parametrize("dist", [50.0, 200.0, 600.0])
 def test_two_sessions_trace_visibly_different_curves(dist):
-    check_shape_diverges(divergence_ratio(lambda _s: None, dist), dist)
+    within, ratio = _spread_of_the_seeds(int(dist))
+    check_a_hand_spreads_its_shapes(within, int(dist))
+    if int(dist) in RATIO_BANDS:
+        check_two_hands_differ_as_people_do(ratio, int(dist))
+
+
+@pytest.mark.parametrize("dist", [100, 400, 800])
+def test_one_hand_spreads_its_shapes_as_people_do(dist):
+    check_a_hand_spreads_its_shapes(_spread_of_the_seeds(dist)[0], dist)
+
+
+@pytest.mark.parametrize("dist", [50, 200, 800])
+def test_the_spread_check_rejects_a_bow_that_only_scales_with_the_travel(dist, monkeypatch):
+    """Known-bad: the whole bow at every length, the part each movement draws no wider than the hand's."""
+    monkeypatch.setattr(_motion_module, "BOW_HAND", (1.0, 0.0))
+    monkeypatch.setattr(_motion_module, "BOW_OWN", (1.0, 0.0))
+    with pytest.raises(AssertionError):
+        check_a_hand_spreads_its_shapes(shape_spread(lambda _s: None, dist)[0], dist)
+
+
+def test_two_seeds_are_no_more_alike_than_two_people():
+    check_two_seeds_are_not_one_hand(_spread_of_the_seeds(600)[1], 600)
 
 
 @pytest.mark.parametrize("dist", [50.0, 200.0, 600.0])
@@ -1811,10 +2018,9 @@ def test_the_divergence_check_rejects_a_seed_independent_shape(dist):
     is the state the generator was in. The ratio must collapse to 1.
     """
     shared = style_for_seed(0)
-    ratio = divergence_ratio(lambda _s: shared, dist)
-    assert ratio < 1.15, f"shared style still diverges {ratio:.3f}x at {dist:.0f} px"
+    _within, ratio = shape_spread(lambda _s: shared, int(dist))
     with pytest.raises(AssertionError):
-        check_shape_diverges(ratio, dist)
+        check_two_seeds_are_not_one_hand(ratio, dist)
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -1849,8 +2055,7 @@ def test_the_path_stays_inside_a_corridor_around_the_travel():
     inside a corrective submovement. No waypoint may sit meaningfully before the
     start or beyond the target, which is the property strict monotonicity was
     really there to give. How far a reach can pass its target is what it can miss
-    by, and that is a share of the way: 95 people of 100 pass an end by less than
-    162 px.
+    by, a share of the way under the seed's cap.
     """
     rng = random.Random(2)
     for seed in range(6):
