@@ -610,14 +610,46 @@ def entries(path: str, text: str, mode: str) -> collections.Counter:
         raise CannotJudge(f"{path} cannot be read: {error}") from None
 
 
+def room(path: str, before: str, after: str, mode: str) -> list[tuple[str, str]]:
+    """The numbers of a judge that give it more room: `<key>+` goes up, `<key>-` goes down, `<key>~<n>` moves away from n,
+    or one of these that goes. A number that is new takes nothing from what was proved."""
+    bounds = {re.sub(r"[+-]$|~.*$", "", word): word for word in mode[7:].split(",")}
+    try:
+        old, new = dict(atoms(json.loads(before or "{}"))), dict(atoms(json.loads(after or "{}")))
+        found = []
+        for where, value in sorted(old.items()):
+            word = bounds.get(where.rsplit("/", 1)[-1])
+            if word is None or new.get(where) == value:
+                continue
+            if where in new:
+                was, now = float(value), float(new[where])
+                if "~" in word:
+                    centre = float(word.split("~")[1])
+                    wider = abs(now - centre) > abs(was - centre)
+                else:
+                    wider = now > was if word.endswith("+") else now < was
+                if not wider:
+                    continue
+            found.append((where, f"{value} -> {new.get(where, 'gone')}"))
+        return found
+    except (ValueError, TypeError) as error:
+        raise CannotJudge(f"{path} cannot be read: {error}") from None
+
+
+def gains(path: str, before: str, after: str, mode: str) -> list[tuple[str, str]]:
+    """(where, what) of everything a list excuses now and did not before."""
+    if mode.startswith("bounds:"):
+        return room(path, before, after, mode)
+    return sorted((entries(path, after, mode) - entries(path, before, mode)).elements())
+
+
 def list_losses(base: Tree, head: Tree, repo: str) -> list[Loss]:
     found = []
     for path, *rest in repo_rows(LISTS_FILE, repo):
         mode = rest[0] if rest else "new"
         if base.blobs.get(path) == head.blobs.get(path):
             continue
-        added = entries(path, head.text(path) or "", mode) - entries(path, base.text(path) or "", mode)
-        for where, value in sorted(added):
+        for where, value in sorted(set(gains(path, base.text(path) or "", head.text(path) or "", mode))):
             short = value if len(value) <= 160 else value[:157] + "..."
             found.append(Loss("excuse", f"{path}{where if where.startswith('/') else ' ' + where}",
                               f"{path} gains an entry that excuses: {short}", "", value))

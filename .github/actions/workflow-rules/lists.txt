@@ -1,5 +1,6 @@
 # The lists that excuse something: `<owner/repo> <path> [mode]`. A new entry is a loss (verdict.py, rule 4).
-# mode: `new` (default) every entry and value; `field:<name>` the rows that gain or change this field; `py:<NAMES>` the module constants.
+# mode: `new` (default) every entry and value; `field:<name>` the rows that gain or change this field; `py:<NAMES>` the module constants;
+# `bounds:<key>+|-|~<n>,...` the numbers of a judge that may only tighten.
 oss-invisible/core ci/allowed-skips.json
 oss-invisible/core ci/runs-in-no-job.json
 oss-invisible/core ci/unrun-tests.json
@@ -9,7 +10,7 @@ oss-invisible/core ci/real-sites-exceptions.json
 oss-invisible/core ci/mozilla-defects.json
 oss-invisible/playwright ci/retired-tests.json
 oss-invisible/playwright ci/mozilla-defects.json
-oss-invisible/playwright ci/two-looks.json
+oss-invisible/playwright ci/two-looks.json bounds:margin+,noise+,between_runs+,doubt+,red+,copies-,more-,rounds-,share~1,fixed~0
 oss-invisible/playwright_mcp ci/unrun-tests.json
 oss-invisible/engine tools/open-defects.json field:closed_by
 oss-invisible/engine tools/open_defects.py py:WITHDRAWN,ACCEPTED_FOR_79,ACCEPTED_FOR_80,LAST_RELEASE_WITH_ACCEPTED

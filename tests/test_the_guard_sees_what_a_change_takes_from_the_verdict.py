@@ -255,8 +255,28 @@ def test_a_workflow_that_cannot_be_read_is_not_judged_green(tmp_path, capsys):
     ("new", "[1, 2]", "[1]", 0),
 ])
 def test_what_a_list_gains(mode, before, after, gained):
-    added = verdict.entries("list", after, mode) - verdict.entries("list", before, mode)
-    assert sum(added.values()) == gained, added
+    added = verdict.gains("list", before, after, mode)
+    assert len(added) == gained, added
+
+
+BOUNDS = "bounds:margin+,share~1,rounds-"
+NUMBERS = '{"rounds": 30, "cases": {"a": {"margin": 0.05, "share": 0.8, "verified": [1]}}}'
+
+
+@pytest.mark.parametrize("before, after, gained", [
+    ('"rounds": 30', '"rounds": 30, "new": {"margin": 9}', 0),
+    ('"margin": 0.05', '"margin": 0.04', 0),
+    ('"share": 0.8', '"share": 0.9', 0),
+    ('[1]', '[1, 2]', 0),
+    ('"margin": 0.05', '"margin": 0.06', 1),
+    ('"share": 0.8', '"share": 0.7', 1),
+    ('"share": 0.8', '"share": 1.3', 1),
+    ('"rounds": 30', '"rounds": 20', 1),
+    ('"a": {"margin": 0.05, "share": 0.8, "verified": [1]}', '', 2),
+])
+def test_a_file_of_numbers_gains_only_room(before, after, gained):
+    found = verdict.gains("list", NUMBERS, NUMBERS.replace(before, after), BOUNDS)
+    assert len(found) == gained, found
 
 
 def test_the_shipped_lists_are_readable():
@@ -265,7 +285,7 @@ def test_the_shipped_lists_are_readable():
             if row.strip() and not row.startswith("#"):
                 words = row.split()
                 assert words[0] == "*" or words[0].startswith("oss-invisible/"), row
-                assert len(words) == 2 or path == verdict.LISTS_FILE and words[2].split(":")[0] in ("new", "field", "py"), row
+                assert len(words) == 2 or path == verdict.LISTS_FILE and words[2].split(":")[0] in ("new", "field", "py", "bounds"), row
     judged = [verdict.glob(row[0]) for row in verdict.repo_rows(verdict.JUDGES_FILE, REPO)]
     assert any(p.fullmatch(".github/actions/workflow-rules/verdict.py") for p in judged)
 
