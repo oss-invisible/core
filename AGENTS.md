@@ -26,6 +26,9 @@ git config core.hooksPath .githooks       # the pre-push hook: name scan, disclo
 
 1. A branch, the change and its test. A defect is closed by a test that fails on the old code and passes on the fix,
    with a row in `ci/regressions.json`.
+   The row is proved by GitHub on the parent of its fix: the test must fail there by assertion (a failed `assert`, an
+   AssertionError, or an expected exception that was not raised; an ImportError or an AttributeError is not a proof), and
+   the fix is a commit of this change, not yet on `main`, that changes more than the test, the registry and documents.
 2. Push the branch and open a pull request: the `gate` job of `.github/workflows/ci.yml` decides. Pull requests to
    `main` go through the merge queue. While writing, `python -m pytest <test file>` runs the file you changed.
    Every round starts with the short check (`.github/workflows/short.yml`, under five minutes: lint, the registry of
