@@ -207,7 +207,7 @@ def test_a_test_that_fails_by_assertion_on_the_parent_is_green(toy, capsys, body
 
 def test_one_case_that_fails_by_assertion_is_enough_among_the_parameters(toy, capsys):
     repo, c = toy
-    put(repo, "tests/test_cases.py", "import pytest\nimport toy\n\n\n@pytest.mark.parametrize('name', ['VALUE', 'double'])\n"
+    put(repo, "tests/test_cases.py", "import pytest\nimport toy\n\n\n" "@pytest.mark.parametrize('name', ['VALUE', 'double'])\n"
                                      "def test_cases(name):\n    assert getattr(toy, name) != 1\n")
     commit(repo, "a parametrized test: one case asserts, the other misses a name")
     code, out = run_prove(repo, capsys, [row("tests/test_cases.py::test_cases", c["fix"])])
