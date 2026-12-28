@@ -433,3 +433,12 @@ def test_no_file_of_the_action_enters_the_sdist():
     named = {n for n in project["tool"]["hatch"]["build"]["targets"]["sdist"]["include"] if "/" not in n}
     inside = [p.relative_to(ACTION) for p in ACTION.rglob("*") if "__pycache__" not in p.parts]
     assert "README.md" in named and not [str(p) for p in inside if named.intersection(p.parts)]
+
+
+def test_the_list_in_the_action_is_one_the_script_can_read():
+    """Written by the holder of the key, so only its shape is judged here; the key opens it in the job."""
+    listed = ACTION / "names.hmac"
+    if not listed.is_file():
+        pytest.fail("names.hmac is not there: the check would be red in every repository")
+    rows, control = pn.read_list(listed)
+    assert any(r.startswith("name ") for r in rows) and control
