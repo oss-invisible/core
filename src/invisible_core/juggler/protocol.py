@@ -2,7 +2,7 @@
 Do not edit by hand.
 
 Source: Protocol.js
-Commands: 94   Events: 35
+Commands: 95   Events: 35
 
 The browser enforces this schema in a CLOSED WORLD: an undeclared field is
 REJECTED at runtime, not ignored. It therefore serves to verify what WE
@@ -767,6 +767,10 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
  'Page.setCacheDisabled': {'params': {'fields': {'cacheDisabled': {'k': 'Boolean'}},
                                       'k': 'Object'},
                            'returns': None},
+ 'Page.setEarlySignals': {'params': {'fields': {'enabled': {'k': 'Boolean'},
+                                                'frameId': {'k': 'String'}},
+                                     'k': 'Object'},
+                          'returns': None},
  'Page.setEmulatedMedia': {'params': {'fields': {'colorScheme': {'k': 'Optional',
                                                                  'of': {'k': 'Enum',
                                                                         'values': ['dark',

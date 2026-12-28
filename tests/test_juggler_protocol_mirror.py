@@ -62,7 +62,8 @@ def test_the_generated_protocol_has_the_five_domains():
     # `Page.setListenedEvents` and `Page.takePastRequests`.
     # 94 since what the documents of a page logged before the agents listened is said on request (firefox-80):
     # `Page.takePastMessages`.
-    assert len(COMMANDS) == 94, "commands: %d" % len(COMMANDS)
+    # 95 since `Page.setEarlySignals` (firefox-80): a wait on the commit or on DOMContentLoaded is told at once.
+    assert len(COMMANDS) == 95, "commands: %d" % len(COMMANDS)
     assert len(EVENTS) == 35, "events: %d" % len(EVENTS)
 
 
@@ -109,7 +110,7 @@ def test_the_three_proxy_commands_declare_the_road_of_the_exit():
                                            "udp": {"k": "Enum", "values": ["whole", "none"]}}}}}
     for name in _PROXY_COMMANDS:
         assert COMMANDS[name]["params"]["fields"]["road"] == road, name
-    assert len(COMMANDS) == 94, "the field adds no command"
+    assert len(COMMANDS) == 95, "the field adds no command"
 
 
 def test_no_proxy_command_declares_udp_v4_or_v6_apart_from_the_road():

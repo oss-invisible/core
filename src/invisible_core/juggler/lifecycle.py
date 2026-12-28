@@ -68,6 +68,11 @@ IDLE_QUIET = 0.5
 STATES = ("commit", "domcontentloaded", "load", "networkidle", "networkidle2")
 _QUIETS = ("networkidle", "networkidle2")
 
+#: The states the engine may tell late unless `Page.setEarlySignals` asks for them (`Lifecycle._signal_early`), and the
+#: first Firefox whose engine has the command.
+_EARLY = ("commit", "domcontentloaded")
+EARLY_SIGNALS_FIREFOX = 162
+
 #: The events whose listening makes the engine report a page's requests.
 _NETWORK_EVENTS = frozenset(("request", "response", "requestFinished", "requestFailed", "networkIdle", "webSocket"))
 
@@ -282,6 +287,18 @@ class Frame:
             self.idle_over = set()
 
 
+def _early_replied(reply) -> None:
+    """The reply of `Page.setEarlySignals`, on the reader. A frame that left before the engine read the command is no
+    failure; any other refusal is kept (`Connection.handler_errors`)."""
+    try:
+        reply.outcome()
+    except ProtocolError as refused:
+        if "Failed to find frame" not in str(refused):
+            raise
+    except (TargetClosedError, Interrupted):
+        pass  # the page is gone, or a dialog ended the wait: the engine takes the command all the same
+
+
 class Wait:
     """One wait of a caller on a page (`Lifecycle.state_wait`, `new_navigation_wait`, `goto`), taken with `result()`.
 
@@ -305,7 +322,7 @@ class Wait:
 
     def __init__(self, lifecycle: "Lifecycle", frame_id: str, *, children: bool = False, timeout: Optional[float] = None,
                  deadline: Optional[Deadline] = None, decided: Optional[Callable[[], None]] = None,
-                 ready: Optional[Callable[[], bool]] = None, quiet: bool = False) -> None:
+                 ready: Optional[Callable[[], bool]] = None, quiet: bool = False, early: bool = False) -> None:
         self._lifecycle = lifecycle
         self.frame = frame_id
         self.children = children
@@ -325,6 +342,10 @@ class Wait:
         self._quiet = quiet
         if quiet:
             lifecycle.listen(self, ("networkIdle",))
+        #: A wait on a commit or on DOMContentLoaded has the engine say them at once for as long as it lasts (`drop`).
+        self._early = frame_id if early else None
+        if early:
+            lifecycle._signal_early(frame_id, True)
 
     def follow(self, steps) -> "Wait":
         """What this wait reads, set once: a second call keeps the first."""
@@ -422,8 +443,11 @@ class Wait:
             if self in self._lifecycle._watches:
                 self._lifecycle._watches.remove(self)
             quiet, self._quiet = self._quiet, False
+            early, self._early = self._early, None
         if quiet:
             self._lifecycle.listen(self, ())
+        if early is not None:
+            self._lifecycle._signal_early(early, False)
 
     def __enter__(self) -> "Wait":
         return self
@@ -435,9 +459,17 @@ class Wait:
 class Lifecycle:
     """Follows a single page. Hooks into a `Connection`'s events."""
 
-    def __init__(self, connection, session: str):
+    def __init__(self, connection, session: str, *, firefox: str = ""):
+        """`firefox` is the version of the browser: an engine older than `EARLY_SIGNALS_FIREFOX`, or one not named, is
+        never sent `Page.setEarlySignals`."""
         self.c = connection
         self.session = session
+        major = firefox.split(".")[0]
+        self._early_signals = major.isdigit() and int(major) >= EARLY_SIGNALS_FIREFOX
+        #: How many waits on each frame want its signals at once, and the lock that keeps that count and what the engine
+        #: was told in one order. Never taken under `_cv`.
+        self._early: dict = {}
+        self._early_lock = threading.Lock()
         self.frames: dict = {}
         # The frames that left (detached, or dropped at a commit above them): a late event of one makes no frame.
         self._left_frames: set = set()
@@ -657,6 +689,26 @@ class Lifecycle:
             try:
                 self.c.send_async("Page.setListenedEvents", {"events": sorted(wanted)}, session=self.session,
                                   on_done=functools.partial(self._listened, number) if now and not was else None)
+            except TargetClosedError:
+                pass  # the page or the browser is gone: whoever waits on it hears that
+
+    def _signal_early(self, frame_id: str, wanted: bool) -> None:
+        """A wait on a commit or on DOMContentLoaded of `frame_id` began (`wanted`) or ended. The engine is told when the
+        first one begins and when the last one ends, and its reply is not waited for."""
+        if not self._early_signals:
+            return
+        with self._early_lock:
+            held = self._early.get(frame_id, 0)
+            left = held + 1 if wanted else held - 1
+            if left:
+                self._early[frame_id] = left
+            else:
+                self._early.pop(frame_id, None)
+            if held and left:
+                return
+            try:
+                self.c.post("Page.setEarlySignals", {"frameId": frame_id, "enabled": wanted},
+                            session=self.session, on_done=_early_replied)
             except TargetClosedError:
                 pass  # the page or the browser is gone: whoever waits on it hears that
 
@@ -1418,7 +1470,7 @@ class Lifecycle:
         """`wait_for_new_navigation` as a `Wait`. With `decided`, it is made before the command that navigates, and its `arm` is that
         command's `on_done`."""
         wait = Wait(self, frame_id, children=children, timeout=timeout, decided=decided,
-                    quiet=state is not None and (children or state in _QUIETS))
+                    quiet=state is not None and (children or state in _QUIETS), early=state in _EARLY)
         return wait.follow(self._moved_steps(wait, frame_id, since, state,
                                              timeout, replaced, children,
                                              new_document))
@@ -1671,7 +1723,7 @@ class Lifecycle:
         of the command, so what ended the page's waits while the command ran is not counted against this one. `timeout` None with a
         `deadline` bounds the wait by that deadline, whenever its first read comes."""
         wait = Wait(self, frame_id, children=children, timeout=timeout, deadline=deadline, decided=decided,
-                    ready=ready, quiet=children or state in _QUIETS)
+                    ready=ready, quiet=children or state in _QUIETS, early=state in _EARLY)
         return wait.follow(self._state_steps(
             frame_id, state, navigation, timeout, after, url, began, replaced,
             children, asked, wait.deadline))
@@ -1978,7 +2030,7 @@ class Lifecycle:
             # A wait on this frame for an earlier navigation reads what has been asked since.
             self._change(fid)
         wait = Wait(self, fid, children=children, deadline=deadline, decided=decided,
-                    quiet=until is not None and (children or until in _QUIETS))
+                    quiet=until is not None and (children or until in _QUIETS), early=until in _EARLY)
 
         def steps(result, after):
             return self._goto_steps(

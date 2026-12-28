@@ -964,9 +964,9 @@ class Page:
         self.session = session
         self.target_id = target_id
         conn = context.conn
-        self.lifecycle = Lifecycle(conn, session)
-        self.injected = InjectedScript(conn, session)
         browser = context.browser
+        self.lifecycle = Lifecycle(conn, session, firefox=browser.version)
+        self.injected = InjectedScript(conn, session)
         # ⛔ engine_approach: this client has no cursor of its own, so the
         # engine side draws every pointer approach - without it every click
         # would arrive as one jump from wherever the pointer was.
