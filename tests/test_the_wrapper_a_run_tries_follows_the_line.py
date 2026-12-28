@@ -5,18 +5,24 @@ core than the line being built (0.64.1 pins 74.88.0, the line is 76.90.0), so a 
 line, and nobody had said which wrapper a branch of the line should be tried with.
 
 The rule (`choose_wrapper_ref` of scripts/wrapper_on_this_core.py), in this order: (1) the branch a pull request DECLARES with `wrapper-ref:`; (2) the TWIN,
-the wrapper's branch with the name of the branch of the core being tried, when it exists; (3) the wrapper LINE of the release, the branch of ci/wrapper-line,
+the wrapper's branch with the name of the branch of the core being tried, when it exists and has a commit main lacks; (3) the wrapper LINE of the release, the branch of ci/wrapper-line,
 which must exist (red, with the reason, when it does not); (4) the wrapper's main. A merge group has no branch of its own: (3), then (4). A push to main
 takes main. The run says which branch it took and why.
 
 The second defect. The line that a release ended still named its branch, deleted when it was merged into the wrapper's main. The round of the pull request
 that brought the file to main was green, because its body declared another branch; the queue has no body, took the line and was red (run 50992338883). A line
 that does not exist is now red in the round of the pull request too, whatever branch that round tries, and a line that ended has no file.
+
+The third defect. A branch of the wrapper that had been merged, and was never deleted, still carried the name a later branch of the core took: the round
+tried the core against that old commit, 46 behind the wrapper's main, and every leg of the wrapper was red (run 52266809967). A branch of the same name is
+the twin only when it has a commit the wrapper's main lacks; how many, both ways, is asked to the wrapper's repository, and an answer that cannot be read is
+a red, never main.
 """
 from __future__ import annotations
 
 import importlib.util
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -55,11 +61,13 @@ def _line(tmp_path, text="e77/candidate-2\n"):
 HEADS = [("main", MAIN), ("e77/persona-live", TWIN), ("e77/candidate-2", LINE_SHA), ("feat/declared", DECLARED)]
 
 
-def _resolve(tmp_path, event, head_ref="", body="", heads=HEADS, line_text="e77/candidate-2\n", with_line=True):
+def _resolve(tmp_path, event, head_ref="", body="", heads=HEADS, line_text="e77/candidate-2\n", with_line=True, counts=(0, 1)):
+    """``counts``: (behind, ahead) of the wrapper's main that a branch of the same name has; by default it has a commit of its own."""
     mod = _load_script()
     calls = []
     line = _line(tmp_path, line_text) if with_line else tmp_path / "missing-line"
-    got = mod.resolve_wrapper_shas(event, body, _ls(heads, calls), "branch", head_ref=head_ref, line_file=line)
+    got = mod.resolve_wrapper_shas(event, body, _ls(heads, calls), "branch", head_ref=head_ref, line_file=line,
+                                   compare=lambda main_sha, twin_sha: counts)
     return got, calls
 
 
@@ -102,6 +110,103 @@ def test_a_push_to_main_takes_main_and_reads_neither_twin_nor_line(tmp_path):
 def test_without_a_line_file_it_is_main_as_before(tmp_path):
     (branch, sha, _, why), _ = _resolve(tmp_path, "pull_request", "e77/no-twin", with_line=False)
     assert (branch, sha) == ("main", MAIN) and "main" in why
+
+
+# ----------------------------------------------------------------------------- a branch of the same name is the twin only with a commit of its own
+
+def test_a_branch_of_the_same_name_with_nothing_main_lacks_is_no_twin(tmp_path):
+    (branch, sha, main_sha, why), _ = _resolve(tmp_path, "pull_request", "e77/persona-live", with_line=False, counts=(46, 0))
+    assert (branch, sha, main_sha) == ("main", MAIN, MAIN)
+    assert "`e77/persona-live` is no twin" in why and "0 ahead, 46 behind" in why
+
+
+def test_a_branch_that_is_no_twin_leaves_the_round_to_the_line(tmp_path):
+    (branch, sha, _, why), _ = _resolve(tmp_path, "push", "e77/persona-live", counts=(46, 0))
+    assert (branch, sha) == ("e77/candidate-2", LINE_SHA)
+    assert "wrapper line" in why and "`e77/persona-live` is no twin" in why
+
+
+def test_a_twin_that_is_ahead_and_behind_stays_the_twin_and_says_both(tmp_path):
+    (branch, sha, _, why), _ = _resolve(tmp_path, "pull_request", "e77/persona-live", counts=(3, 2))
+    assert (branch, sha) == ("e77/persona-live", TWIN)
+    assert "twin" in why and "2 ahead" in why and "3 behind" in why
+
+
+def test_a_branch_the_wrapper_lacks_is_main_and_nothing_is_counted(tmp_path):
+    mod = _load_script()
+
+    def never(main_sha, twin_sha):
+        raise AssertionError("there is no branch to count")
+
+    branch, sha, _, _ = mod.resolve_wrapper_shas("pull_request", "", _ls(HEADS, []), "branch", head_ref="e77/no-twin",
+                                                 line_file=tmp_path / "missing-line", compare=never)
+    assert (branch, sha) == ("main", MAIN)
+
+
+def _git(repo, *args):
+    done = subprocess.run(["git", "-C", str(repo), "-c", "core.hooksPath=no-hooks", "-c", "commit.gpgsign=false", "-c", "user.name=t",
+                           "-c", "user.email=t", *args], capture_output=True, text=True, encoding="utf-8", check=True)
+    return done.stdout.strip()
+
+
+def test_the_two_commits_are_counted_in_a_real_repository(tmp_path, monkeypatch):
+    """The command of the script against a repository on disk: a merged branch, one with a commit of its own, one with both."""
+    mod = _load_script()
+    wrapper = tmp_path / "wrapper"
+    wrapper.mkdir()
+    _git(wrapper, "init", "--quiet", "-b", "main")
+    _git(wrapper, "commit", "--quiet", "--allow-empty", "-m", "one")
+    _git(wrapper, "branch", "e77/merged")
+    _git(wrapper, "branch", "e77/diverged")
+    _git(wrapper, "commit", "--quiet", "--allow-empty", "-m", "two")
+    _git(wrapper, "checkout", "--quiet", "e77/diverged")
+    _git(wrapper, "commit", "--quiet", "--allow-empty", "-m", "three")
+    _git(wrapper, "checkout", "--quiet", "-b", "e77/ahead", "main")
+    _git(wrapper, "commit", "--quiet", "--allow-empty", "-m", "four")
+    monkeypatch.setattr(mod, "WRAPPER_REPO_URL", str(wrapper))
+    main = _git(wrapper, "rev-parse", "main")
+    got = mod.resolve_wrapper_shas("pull_request", "", ref_type="branch", head_ref="e77/merged")
+    assert got[:2] == ("main", main) and "is no twin" in got[3], got
+    assert mod.resolve_wrapper_shas("pull_request", "", ref_type="branch", head_ref="e77/ahead")[0] == "e77/ahead"
+    counts = {name: mod._behind_ahead(main, _git(wrapper, "rev-parse", name)) for name in ("e77/merged", "e77/diverged", "e77/ahead")}
+    assert counts == {"e77/merged": (1, 0), "e77/diverged": (1, 1), "e77/ahead": (0, 1)}
+
+
+@pytest.mark.parametrize("fetch, count, problem", [
+    ("timeout", None, "blocked"),
+    ((128, ""), None, "blocked"),
+    ((0, ""), (128, ""), "cannot be read"),
+    ((0, ""), (0, ""), "cannot be read"),
+    ((0, ""), (0, "46\n"), "cannot be read"),
+    ((0, ""), (0, "<html>rate limit</html>\n"), "cannot be read"),
+], ids=["no fetch answers", "the fetch is refused", "the count fails", "no count", "one number", "not numbers"])
+def test_an_answer_that_cannot_be_read_is_red_and_never_main(tmp_path, monkeypatch, capsys, fetch, count, problem):
+    mod = _load_script()
+
+    def run(cmd, **kwargs):
+        assert kwargs.get("timeout") == mod.LS_REMOTE_TIMEOUT_SECONDS, cmd
+        answer = fetch if "fetch" in cmd else count if "rev-list" in cmd else (0, "")
+        if answer == "timeout":
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        return subprocess.CompletedProcess(cmd, answer[0], stdout=answer[1], stderr="fatal: no")
+
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    monkeypatch.setattr(mod, "_ls_remote_heads", _ls(HEADS, []))
+    out = tmp_path / "out.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    assert mod.main(["wrapper-sha", "--event", "pull_request", "--ref-type", "branch", "--head-ref", "e77/persona-live"]) == 1
+    err = capsys.readouterr().err
+    assert problem in err and "Traceback" not in err, err
+    assert not out.exists()
+
+
+def test_the_count_is_a_fourth_question_and_the_job_still_outlives_all_four():
+    """The twin, the wrapper line, main and the count of the twin, every attempt without an answer: the declared red still comes before
+    `wrapper-job-needed` hits its own limit, with a minute left for the steps before."""
+    mod = _load_script()
+    limit = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["wrapper-job-needed"]["timeout-minutes"] * 60
+    assert 4 * mod.LS_REMOTE_ATTEMPTS * mod.LS_REMOTE_TIMEOUT_SECONDS + 60 <= limit
 
 
 def test_a_line_that_the_wrapper_does_not_have_is_a_declared_red(tmp_path):

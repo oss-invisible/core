@@ -671,7 +671,44 @@ def test_every_job_ends_on_the_commit_the_first_job_named(tmp_path, head, sha, w
         assert git("rev-parse", "HEAD") == commits[sha]
 
 
+def _refs_a_checkout_may_not_take(jobs: dict) -> list[str]:
+    """Every checkout whose `ref` is computed while the run goes: from another job, a variable or the output of a step.
+    A literal and the default branch are what is left. The one exception is the wrapper commit of ci/wrapper-proof.json,
+    which lands in its own folder and is only read, never run."""
+    bad = []
+    for name, job in jobs.items():
+        for step in job.get("steps", []):
+            given = step.get("with") or {}
+            if not str(step.get("uses", "")).startswith("actions/checkout@"):
+                continue
+            ref = str(given.get("ref", ""))
+            if "${{" not in ref or re.sub(r"\s+", "", ref) == "${{github.event.repository.default_branch}}":
+                continue
+            if (given.get("repository"), given.get("path"), ref) == ("oss-invisible/playwright", "wrapper-proof", "${{ steps.proof.outputs.sha }}"):
+                continue
+            bad.append(f"{name}: {ref}")
+    return bad
+
+
+@pytest.mark.parametrize("given, refused", [
+    ({}, False),
+    ({"ref": "main"}, False),
+    ({"ref": "${{ github.event.repository.default_branch }}"}, False),
+    ({"ref": "${{ needs.already-published.outputs.sha }}"}, True),
+    ({"ref": "${{ env.SHA }}"}, True),
+    ({"ref": "${{ steps.commit.outputs.sha }}"}, True),
+    ({"ref": "${{ inputs.ref }}"}, True),
+    ({"repository": "oss-invisible/playwright", "path": "wrapper-proof", "ref": "${{ steps.proof.outputs.sha }}"}, False),
+    ({"repository": "oss-invisible/playwright", "path": "series", "ref": "${{ steps.proof.outputs.sha }}"}, True),
+    ({"path": "wrapper-proof", "ref": "${{ steps.proof.outputs.sha }}"}, True),
+])
+def test_a_ref_computed_while_the_run_goes_is_refused(given, refused):
+    jobs = {"gate": {"steps": [{"uses": "actions/checkout@0", "with": given}]}}
+    assert bool(_refs_a_checkout_may_not_take(jobs)) is refused
+
+
 def test_no_checkout_takes_its_ref_from_another_job():
+    assert _refs_a_checkout_may_not_take(_jobs()) == []
     moved = set()
     for name, job in _jobs().items():
         steps = job.get("steps", [])
@@ -679,7 +716,6 @@ def test_no_checkout_takes_its_ref_from_another_job():
             given = step.get("with") or {}
             if not str(step.get("uses", "")).startswith("actions/checkout@") or "repository" in given:
                 continue
-            assert "needs." not in str(given.get("ref", "")), f"job {name!r}: a ref another job printed is checked out and then run"
             if index == 0 and name not in ("already-published", "follow"):
                 assert given.get("fetch-depth") == 0, f"job {name!r}: a replay moves to a tag, and a ledger entry is stripped"
                 assert steps[1] == _step("gate", TREE), f"job {name!r}: it does not go to the commit the first job named"
