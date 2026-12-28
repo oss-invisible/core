@@ -3197,6 +3197,17 @@
   "added": "2026-12-26"
  },
  {
+  "test": "tests/test_ci_round_key.py::test_each_side_of_a_single_ampersand_is_a_command_of_its_own",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reader of the round's installs did not see an install written in capitals, run as -Impip or -mpipx, or made by get-pip.py, and read the two sides of a single ampersand as one command: a command of the round could install from the index without a set in the key, and a verdict was reused over a package that had changed",
+  "fix": "oss-invisible/core@9920f5fc56a58d16223008976efb3cd1a8c98a7c",
+  "pr": "oss-invisible/core#556",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_forced_run_on_the_head",
   "os": [
    "linux",
