@@ -2,9 +2,11 @@ name: names-of-pr
 run-name: names of ${{ inputs.repo }}#${{ inputs.pr }} at ${{ inputs.sha }}
 
 # A pull request of an author who is not us gets no secret in its own rounds, so the names we do not publish are not
-# read in it there. This reads them before it is merged: started by hand, from main only, so the code that holds the key
-# is main's. The pull request is read as data (of_pull_request.py): nothing of it is checked out or run, and the log
-# says `clean`, `found N` or `not read`. The title of the run says which commit of which pull request it read.
+# read in it there. This reads them before it is merged, started by hand. The pull request is read as data
+# (of_pull_request.py): nothing of it is checked out or run, and the log says `clean`, `found N` or `not read`. The
+# title of the run says which commit of which pull request it read.
+# "From `main` only" holds for the file on `main`: there the code that holds the key is main's. Who can write to this
+# repository can change the file on a branch, as any other workflow, and that run holds the key; a fork cannot.
 on:
   workflow_dispatch:
     inputs:
