@@ -72,8 +72,6 @@ jobs:
       INVISIBLE_CORE_PIN: allow
       INVISIBLE_CORE_AUTOFIX: "off"
       PYTHONUNBUFFERED: "1"
-      # A browser of this version starts only with a key: the laboratory one, signed with this secret, its diaries sent nowhere.
-      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     steps:
       # The core of this change. Full history: the comparison below reads the copy
       # of the script that main (or the commit before a push) has.
@@ -180,8 +178,12 @@ jobs:
           python -m pip install "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
           python -m pip install --force-reinstall --no-deps .
           python -c "import invisible_core; print('core under test:', invisible_core.__file__)"
+      # A browser of this version starts only with a key: the laboratory one, signed with this secret, its diaries sent nowhere. The secret is in the
+      # env of the steps that make a key (this one, and the ones whose tests sign their own), never of the job: what installs or downloads runs without it.
       # A pull request of a fork gets no secret: the step says so and fails here, not at a launch.
       - name: A tracking key for the browsers of this job
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The Linux packages (the run's linux-deps job, no mirror)
         if: runner.os == 'Linux'
@@ -285,6 +287,8 @@ jobs:
           echo "INVPW_RETAIL_LOCALIZED=$work/localized" >> "$GITHUB_ENV"
       - name: the wrapper's tests that stand on the core, part ${{ matrix.part }}
         timeout-minutes: 12
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: |
           RUN=(python -u scripts/wrapper_on_this_core.py run --wrapper wrapper --binary "$FF"
                --os "${{ matrix.os }}" --part "${{ matrix.part }}" --parts "${{ matrix.parts }}" --procs 4
@@ -339,6 +343,7 @@ jobs:
         timeout-minutes: 5
         env:
           INVPW_BINARY_PATH: ${{ env.FF }}
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_a_launch_registers_nothing_to_start_at_sign_in.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider | tee signin-report.txt
@@ -364,6 +369,7 @@ jobs:
         timeout-minutes: 8
         env:
           INVPW_BINARY_PATH: ${{ env.FF }}
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py tests/test_the_engine_answers_the_policy_of_a_frame.py tests/test_the_engine_reads_and_writes_the_local_storage_of_an_origin.py tests/test_a_context_init_script_runs_once_e2e.py tests/test_the_engine_says_whether_a_click_reached_an_element_e2e.py tests/test_the_engine_answers_an_exposed_function_e2e.py tests/test_the_engine_makes_a_world_when_it_is_asked_e2e.py tests/test_the_requests_are_observed_only_while_listened_e2e.py tests/test_a_dormant_frame_says_what_it_logged_when_it_is_asked_e2e.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
