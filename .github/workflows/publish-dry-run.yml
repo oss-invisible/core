@@ -1,0 +1,82 @@
+name: publish-dry-run
+
+# THE ROAD OF A PUBLICATION, WALKED BEFORE THE DAY OF ONE. publish.yml is called with `dry_run: true`: the same jobs and the same
+# checks, without the upload, the ledger entry, the tag, the release page and the start of the clients.
+#
+# It starts on a pull request that changes anything a publication is made of, and on the one that raises the number. A pull request to
+# a release line that asks for a release is judged as that release. Every other one walks the last release again (a replay): the tree
+# of the newest v* tag, with scripts/, .github/ and ci/py-lock/ of the change laid over it. By hand it does the same for a branch.
+
+on:
+  pull_request:
+    branches: [main, "release/**"]
+    paths:
+      - .github/workflows/publish.yml
+      - .github/workflows/publish-dry-run.yml
+      - .github/workflows/user-install.yml
+      - .github/actions/**
+      - scripts/**
+      - ci/py-lock/**
+      - ci/wrapper-proof.json
+      - src/invisible_core/_version.py
+      - src/invisible_core/release.py
+      - src/invisible_core/seal.json
+      - pyproject.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it supersedes: nothing here is published, so nothing is left half done.
+concurrency:
+  group: publish-dry-run-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # WHICH TREE IS WALKED. A pull request to a release line whose version has no tag and asks for a release is that release; anything
+  # else is the last release again.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      replay: ${{ steps.plan.outputs.replay }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - id: plan
+        name: a new version, or the last one again
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
+          VERSION="$(python -c "import importlib.util as u;s=u.spec_from_file_location('_v','src/invisible_core/_version.py');m=u.module_from_spec(s);s.loader.exec_module(m);print(m.__version__)")"
+          if [[ "$BASE" == release/* ]] && ! git rev-parse --quiet --verify "refs/tags/v$VERSION" > /dev/null; then
+            python scripts/release_line.py decide --branch "$BASE" --sha "$(git rev-parse HEAD)" | tee decide.txt
+            if grep -qE '^tag=v' decide.txt; then
+              echo "replay=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::this change asks for the release of $VERSION: the dry run walks its road"
+              exit 0
+            fi
+          fi
+          echo "replay=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::no release is asked for here: the last release is walked again, with the scripts and the lock of this change"
+
+  # GitHub checks the permissions of every job of the called file before the run starts, the skipped ones too, so the whole union is
+  # granted here. No job that runs in a dry run asks for more than reading, none names an environment, and no secret is passed: the
+  # environment `pypi`, the only way to the index, does not admit the ref of a pull request.
+  dry-run:
+    needs: plan
+    permissions:
+      contents: write
+      id-token: write
+      pull-requests: write
+      actions: read
+      attestations: read
+    uses: ./.github/workflows/publish.yml
+    with:
+      dry_run: true
+      replay: ${{ needs.plan.outputs.replay == 'true' }}
