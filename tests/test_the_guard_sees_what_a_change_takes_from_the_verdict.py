@@ -343,6 +343,9 @@ def test_a_workflow_that_cannot_be_read_is_not_judged_green(tmp_path, capsys):
      '[{"test": "b", "fix": "y", "defect": "e", "replaced": {"old": "a", "overturned": "the old rule let it pass"}}]', 1),
     ("rows:os+,why_os*", '[{"test": "b", "replaced": {"old": "a"}}]',
      '[{"test": "b", "replaced": {"old": "a", "overturned": "the old rule let it pass"}}]', 1),
+    # the form an overturned rule takes in the registry: an heir under another test, and the old row gone
+    ("rows:os+,why_os*", '[{"test": "a", "fix": "x", "defect": "d"}]',
+     '[{"test": "b", "fix": "y", "defect": "e", "replaced": {"old": "a", "overturned": "the old rule let it pass"}}]', 1),
     ("rows", '[{"test": "a"}, {"test": "b"}]', '[{"test": "b"}]', 1),
     ("rows", '[{"test": "a"}]', '[{"test": "a", "pending": true}]', 1),
     ("rows", '[{"id": "s", "min_tests": 4}]', '[{"id": "s", "min_tests": 3}]', 1),
