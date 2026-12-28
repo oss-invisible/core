@@ -215,6 +215,8 @@ TAKEN = {
     "a module beside a judge in place of a standard one": ({"scripts/subprocess.py": "x = 1\n"}, "which judges"),
     "a list of judges": ({".github/actions/workflow-rules/judges.txt": "\n"}, "which judges"),
     "a row of the registry is gone": ({"ci/regressions.json": "[]\n"}, "loses a row"),
+    "a row of the registry is overturned": ({"ci/regressions.json": FILES["ci/regressions.json"].replace(
+        '"os": ["linux", "windows"]', '"os": ["linux", "windows"], "replaced": {"old": "a", "overturned": "w"}')}, "loses a row"),
     "a row of the registry is narrowed": ({"ci/regressions.json": FILES["ci/regressions.json"].replace(', "windows"', "")}, "loses a row"),
 }
 
@@ -337,6 +339,10 @@ def test_a_workflow_that_cannot_be_read_is_not_judged_green(tmp_path, capsys):
     ("new", "[1, 2]", "[1]", 0),
     ("rows:os+,why_os*", '[{"test": "a", "os": ["linux"]}]', '[{"test": "a", "os": ["linux", "windows"], "why_os": "w"}, {"test": "b"}]', 0),
     ("rows:os+,why_os*", '[{"test": "a", "os": ["linux", "windows"]}]', '[{"test": "a", "os": ["linux"]}]', 1),
+    ("rows:os+,why_os*", '[{"test": "b", "fix": "x", "defect": "d", "replaced": {"old": "a"}}]',
+     '[{"test": "b", "fix": "y", "defect": "e", "replaced": {"old": "a", "overturned": "the old rule let it pass"}}]', 1),
+    ("rows:os+,why_os*", '[{"test": "b", "replaced": {"old": "a"}}]',
+     '[{"test": "b", "replaced": {"old": "a", "overturned": "the old rule let it pass"}}]', 1),
     ("rows", '[{"test": "a"}, {"test": "b"}]', '[{"test": "b"}]', 1),
     ("rows", '[{"test": "a"}]', '[{"test": "a", "pending": true}]', 1),
     ("rows", '[{"id": "s", "min_tests": 4}]', '[{"id": "s", "min_tests": 3}]', 1),
