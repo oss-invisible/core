@@ -92,7 +92,7 @@ def alone(monkeypatch):
 
 
 def git(folder, *args):
-    return subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+    return subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", "-c",
                            "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", f"core.hooksPath={os.devnull}", *args],
                           check=True, capture_output=True, text=True).stdout.strip()
 
@@ -167,7 +167,7 @@ TAKEN = {
     "a judge of the list": ({"scripts/ci_skips.py": "pass\n"}, "which judges"),
     "a conftest at the root": ({"conftest.py": "collect_ignore = ['tests']\n"}, "which judges"),
     "a test loses an assertion": ({"tests/test_value.py": TEST.replace("    assert other() == 2\n", "")}, "a test that exists is weakened"),
-    "a test is skipped": ({"tests/test_value.py": "import pytest\n\n\n@pytest.mark.skip\n" + TEST}, "a test that exists is weakened"),
+    "a test is skipped": ({"tests/test_value.py": "import pytest\n\n\n" + "@pytest.mark.skip\n" + TEST}, "a test that exists is weakened"),
     "pytest is told to select": ({"pyproject.toml": '[tool.pytest.ini_options]\naddopts = "-q -m nothing"\n'}, "pytest configuration"),
     "a new excuse": ({"ci/allowed-skips.json": '[{"node": "tests/test_value.py::test_value", "reason": "r"}]\n'}, "gains an entry that excuses"),
 }
