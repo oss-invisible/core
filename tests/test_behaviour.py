@@ -36,7 +36,6 @@ from invisible_core.juggler._behaviour import (
     initial_pointer,
     keep_in_page,
     landing_point,
-    overshoot_probability,
     plan_aimless_move,
     plan_approach,
     plan_idle,
@@ -211,7 +210,7 @@ def test_every_persona_parameter_actually_varies_across_sessions():
     for field in (
         "fitts_a_ms", "fitts_b_ms", "mt_sigma", "peak_frac",
         "curvature", "tremor_px", "drift_px", "reposition_px",
-        "pause_median_ms", "pause_sigma", "overshoot_bias", "aimless_rate",
+        "pause_median_ms", "pause_sigma", "aimless_rate",
     ):
         values = [getattr(p, field) for p in personas]
         spread = statistics.pstdev(values) / statistics.fmean(values)
@@ -485,19 +484,23 @@ def test_both_axes_carry_noise():
     assert len({round(x, 6) for x in xs}) == len(xs)
 
 
-def test_overshoot_probability_rises_with_index_of_difficulty():
+def test_a_hand_rests_more_often_after_a_long_reach_and_after_passing_its_end():
+    """People of SapiMouse rest near the end more often the longer the movement, more after a reach that passed the end
+    (.22 of those) than after one short of it (.16) or on it (.07), and each at a rate of their own."""
     import dataclasses
-    p = dataclasses.replace(PointerPersona.from_seed(5), overshoot_bias=1.0)
-    easy = overshoot_probability(p, 60.0, 240.0)
-    mid = overshoot_probability(p, 500.0, 80.0)
-    hard = overshoot_probability(p, 1200.0, 14.0)
-    assert easy < mid < hard
-    # the persona multiplier must actually move it, in both directions
-    lo = overshoot_probability(dataclasses.replace(p, overshoot_bias=0.55),
-                               500.0, 80.0)
-    hi = overshoot_probability(dataclasses.replace(p, overshoot_bias=1.45),
-                               500.0, 80.0)
-    assert lo < mid < hi
+
+    from invisible_core.juggler import _motion
+
+    st = _motion.style_for_seed(5)
+    st = dataclasses.replace(st, stop_rank=0.5)
+    short, long = _motion._rest_share(5.0, 60.0, st), _motion._rest_share(5.0, 1200.0, st)
+    assert short < long
+    past, under, on = (_motion._rest_share(px, 500.0, st) for px in (5.0, -5.0, 0.0))
+    assert on < under < past
+    # the hand's own rate must actually move it, in both directions
+    lo = _motion._rest_share(5.0, 500.0, dataclasses.replace(st, stop_rank=0.1))
+    hi = _motion._rest_share(5.0, 500.0, dataclasses.replace(st, stop_rank=0.9))
+    assert lo < past < hi
 
 
 def test_a_hand_stops_near_its_target_as_often_as_people_do():

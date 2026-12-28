@@ -43,7 +43,7 @@ def test_the_existing_hand_of_a_seed_does_not_move():
         'mt_sigma': 0.258474, 'peak_frac': 0.444423, 'curvature': 0.028779,
         'tremor_px': 1.394632, 'drift_px': 16.160688, 'reposition_px': 357.792079,
         'fidget_scale': 0.911775, 'pause_median_ms': 1643.74295, 'pause_sigma': 0.894945,
-        'overshoot_bias': 1.205418, 'aimless_rate': 0.328338,
+        'aimless_rate': 0.328338,
         'click_dwell_median_ms': 72.743081, 'click_dwell_sigma': 0.384486,
         'dblclick_gap_median_ms': 96.965709}
     assert [(round(a, 6), round(b, 6)) for a, b in plan_click(p, 2, nonce=5)] == [

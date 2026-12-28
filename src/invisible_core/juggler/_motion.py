@@ -58,8 +58,10 @@ Design notes worth keeping
   land past the target and are pulled back: a generator whose axial progress is
   monotone in 100.000% of its paths is as recognisable as one that always drifts
   the same way. The corrections overlap, so the pointer does not stop between
-  two of them; where it does stop is the planner's choice
-  (``_behaviour.plan_approach``).
+  two of them, except in the movements where the hand rests: it stops, looks
+  and starts again, most often after a reach that passed its end. One
+  correction then waits for the strokes before it, and the reports come 100 ms
+  or more apart (``_rest_ms``).
 * **A hand that holds a button down is steadier.** On 3,800 drags of the same
   people the path is 0.59 times as wide as on their moves, and from 0.39 to 0.82
   between one person and another. How much is drawn from the seed.
@@ -193,6 +195,33 @@ SHORT_MISS = _Miss(along=(-1.652, -0.330), along_sd=(1.201, 0.035), across=(-2.8
                    hand_along=0.27, hand_across=0.18, hand_together=0.58)
 #: The sd of the log-odds of passing the end between hands.
 PAST_HAND = 0.43
+
+# ───────────────────────── where a hand rests ─────────────────────────
+# A hand stops, looks and starts again: a rest of 100 ms or more near the end, one of the movement's own strokes done and
+# the next not begun. Fitted to the same half of the people of SapiMouse (a movement's last rest, within 20 px or a fifth
+# of its length of its end).
+#: The log-odds of one hand resting: (value at 1 px, change per unit of ln D). The median hand rests in .09 of its
+#: movements around 20 px, .12 around 200, .15 around 500 and .19 around 1000.
+STOP_ODDS = (-2.981, 0.204)
+#: The sd of those log-odds between hands.
+STOP_HAND = 0.66
+#: Added to them by how the reach landed. People rest after .22 of the reaches that passed their end, .16 of those short
+#: of it and .07 of those on it, against .16 of all; these terms are set where the generator, read the same way, comes to
+#: .24, .19 and .01, against .15.
+STOP_PAST, STOP_SHORT, STOP_ON = 0.05, 0.02, -0.40
+#: The share of movements whose strokes already rest that long with no rest drawn, read on the strokes themselves.
+STOP_IN_STROKES = 0.045
+#: The share of the rests that come farther from the end than 20 px or a fifth of the length, after a reach that landed
+#: far from it, read on the strokes: the odds above are of the rests nearer than that, so this many more are drawn.
+STOP_FAR = 0.33
+#: The share of the rests that are at the end of the reach; the others are after one of the corrections.
+STOP_AT_REACH = 0.38
+#: How long: the shortest rest, then a log-normal over it. The median rest of a hand is log-normal between hands around
+#: the first value with the sd of its log the second; between the movements of one hand the sd of the log of the time
+#: over the shortest is the third. Nothing over STOP_LONGEST_MS is one movement.
+STOP_SHORTEST_MS, STOP_LONGEST_MS = 100.0, 1000.0
+STOP_MEDIAN_MS = 145.0
+STOP_HAND_MS, STOP_SPREAD_MS = 0.14, 1.08
 
 # Below this the movement is a sub-pixel nudge and gets a single waypoint.
 _EPS = 1e-9
@@ -328,6 +357,9 @@ class MotionStyle:
     noise_rank: float
     # Where this seed's hand stands among hands for how unlike its corrections are in length: ``fix_spread`` is born from it.
     fix_spread_rank: float
+    # Where this seed's hand stands among hands for how often it rests and for how long: see ``_rest_ms``.
+    stop_rank: float
+    stop_ms_rank: float
     # ── the reach and its corrections ───────────────────────────────────
     # Where the reach lands, see ``_landing``. The three ranks say where this
     # seed's hand stands among hands, 0..1: for how often it passes its end, for
@@ -367,6 +399,9 @@ class MotionStyle:
         # its log. Log-normal over the seeds, ``fix_spread_rank`` being its quantile.
         object.__setattr__(self, "fix_spread",
                            FIX_SPREAD_MEDIAN * math.exp(FIX_SPREAD_SIGMA * _normal_quantile(self.fix_spread_rank)))
+        # The z of the two ranks of how it rests.
+        object.__setattr__(self, "stop_z", _normal_quantile(self.stop_rank))
+        object.__setattr__(self, "stop_ms_z", _normal_quantile(self.stop_ms_rank))
         # The z of the three ranks of where its reaches land.
         object.__setattr__(self, "past_z", _normal_quantile(self.past_rank))
         object.__setattr__(self, "long_z", _normal_quantile(self.long_rank))
@@ -453,6 +488,8 @@ def style_for_seed(seed: int) -> MotionStyle:
         # No seed is past the 1st or 99th in a hundred.
         noise_rank=r.uniform(0.01, 0.99),
         fix_spread_rank=r.uniform(0.01, 0.99),
+        stop_rank=r.uniform(0.01, 0.99),
+        stop_ms_rank=r.uniform(0.01, 0.99),
     )
 
 
@@ -733,13 +770,35 @@ def _small_share(rng: random.Random, typical: float) -> float:
     return x / (1.0 + 2.0 * x)
 
 
+def _rest_share(past: float, dist: float, st: MotionStyle) -> float:
+    """The share of this hand's movements of ``dist`` px that rest, when the reach lands ``past`` px past the end."""
+    side = STOP_PAST if past >= 1.0 else STOP_SHORT if past <= -1.0 else STOP_ON
+    odds = STOP_ODDS[0] + STOP_ODDS[1] * math.log(max(dist, 1.0)) + side + STOP_HAND * st.stop_z
+    return 1.0 / (1.0 + math.exp(-odds))
+
+
+def _rest_ms(rng: random.Random, reach: _Axis, axis: _Axis, st: MotionStyle) -> float:
+    """How long the hand rests during this movement, 0 for one without a rest."""
+    past = (reach.to_x - axis.to_x) * axis.ux + (reach.to_y - axis.to_y) * axis.uy
+    drawn = _rest_share(past, axis.dist, st)
+    if rng.random() >= (drawn - STOP_IN_STROKES) / (1.0 - STOP_IN_STROKES) / (1.0 - STOP_FAR):
+        return 0.0
+    median = STOP_MEDIAN_MS * math.exp(STOP_HAND_MS * st.stop_ms_z) - STOP_SHORTEST_MS
+    over = max(median, 1.0) * math.exp(rng.gauss(0.0, STOP_SPREAD_MS))
+    return min(STOP_SHORTEST_MS + over, STOP_LONGEST_MS)
+
+
 def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float,
-                  st: MotionStyle) -> tuple[list[_Stroke], list[_Stroke]]:
+                  st: MotionStyle, rests: bool = False) -> tuple[list[_Stroke], list[_Stroke], float, float]:
     """The strokes of the movement on its clock: the two along the reach, and the corrections.
 
     The reach has a length of its own, so what grows with the duration is the
     number of corrections. The strokes along the reach carry shares of its
     curve; a correction carries pixels.
+
+    With ``rests``, one correction waits for everything before it to end, at the
+    end of the reach or after an earlier correction: returns, after the two lists,
+    that instant (0 without a rest) and the time the last stroke ends.
     """
     creep = duration * _small_share(rng, st.creep_time)
     room = duration - creep
@@ -759,8 +818,16 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
     total = exact_sum(parts)
     fixes = []
     start, stop = creep, creep + length
+    # The correction the rest comes before: the first one, or one of the later ones.
+    waits = 0
+    if rests:
+        waits = 1 if n == 1 or rng.random() < STOP_AT_REACH else 2 + int(rng.random() * (n - 1))
+    rest_at, late = 0.0, 0.0
     for i, part in enumerate(parts, 1):
-        start = stop - st.fix_overlap * rng.random() * (stop - start)
+        if i == waits:
+            rest_at = start = stop
+        else:
+            start = stop - st.fix_overlap * rng.random() * (stop - start)
         if i < n:
             stop += room * part / total
             # It stops short more often than it crosses over, a little off the
@@ -769,13 +836,17 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
             size = math.hypot(1.0, math.hypot(k, q))
             left = (along * k - across * q) / size, (across * k + along * q) / size
         else:
-            stop, left = duration, (0.0, 0.0)
+            stop, left = duration + late, (0.0, 0.0)
+        if i == waits and stop - rest_at < 0.5 * st.fix_ms:
+            # A correction after a rest cannot start over the stroke before it: it takes its time after.
+            late += rest_at + 0.5 * st.fix_ms - stop
+            stop = rest_at + 0.5 * st.fix_ms
         # With little time left a correction starts earlier, over the stroke
         # before it, and does not become a jump: a hand slows down before it presses.
-        start = max(0.0, min(start, stop - 0.5 * st.fix_ms))
+        start = max(rest_at, min(start, stop - 0.5 * st.fix_ms))
         fixes.append(_Stroke(start, stop, along - left[0], across - left[1]))
         along, across = left
-    return curve, fixes
+    return curve, fixes, rest_at, stop
 
 
 def _sample_curve(ctrl: list[tuple[float, float]], times: list[float],
@@ -934,11 +1005,15 @@ def _plan(
 
     reach = _landing(rng, axis, st, share)
     ctrl = _control_polygon(rng, reach, st, share)
-    times = _sample_times(_movement_duration(rng, axis, st, target_w))
+    rest = _rest_ms(rng, reach, axis, st)
+    times = _sample_times(min(_movement_duration(rng, axis, st, target_w), MAX_DURATION_MS - rest))
     duration = times[-1]
     ease_a = rng.uniform(st.ease_a_lo, st.ease_a_hi)
     prof = _profile_table(ease_a, ease_a * rng.uniform(st.ease_r_lo, st.ease_r_hi))
-    curve, fixes = _draw_strokes(rng, reach, axis, duration, st)
+    curve, fixes, rest_at, end = _draw_strokes(rng, reach, axis, duration, st, rest > 0.0)
+    if end > duration:
+        times = _sample_times(end)
+        duration = times[-1]
 
     raw = _sample_curve(ctrl, times, axis, prof, curve, fixes)
     # A hand gets to the pixel before it has finished moving, and a mouse says nothing about what is left: the movement's
@@ -949,9 +1024,27 @@ def _plan(
         raw = _sample_curve(ctrl, times, axis, prof, curve, fixes, pace)
     shaken = list(raw)
     _apply_tremor(rng, shaken, axis, st, duration)
-    path = shaken if with_jitter else list(raw)
+    path = list(shaken if with_jitter else raw)
     _apply_report_noise(rng, path, raw, st)
+    if rest > 0.0:
+        path = _hold_still(path, shaken, rest_at / min(pace, 1.0), rest)
     return _collapse_duplicate_pixels(path)
+
+
+def _hold_still(path: list[tuple[float, float, float]], hand: list[tuple[float, float, float]], at: float,
+                rest: float) -> list[tuple[float, float, float]]:
+    """The samples after ``at`` come later, so that the report after it is ``rest`` ms after the one before.
+
+    A mouse at rest says nothing, so a rest is only time between two reports, and the reports around the end of a stroke
+    are already apart: what is added is the rest less their gap. The gap is read on ``hand``, the samples with their
+    tremor whether or not it is sent, so that the schedule is the same either way. Never past the longest movement.
+    """
+    gap = next((w.dt_ms for w in _collapse_duplicate_pixels(hand)[1:] if w.t_ms > at), None)
+    if gap is None:
+        return path
+    held = REPORT_PERIOD_MS * round((rest - gap) / REPORT_PERIOD_MS)
+    held = max(0.0, min(held, MAX_DURATION_MS - path[-1][2]))
+    return [(x, y, t + held if t > at else t) for x, y, t in path]
 
 
 class CursorMotion:

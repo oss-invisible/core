@@ -56,7 +56,7 @@ two measurably different families of movement inside one session.
 DESIGN: EVERY PARAMETER COMES FROM THE SESSION SEED
 ---------------------------------------------------
 Pause length, drift amplitude, pointing speed, where the speed peak sits,
-how readily the hand overshoots, how often it moves for no reason: all of
+how often the hand moves for no reason: all of
 it is drawn per session from the seed (:class:`PointerPersona`). A number
 compiled into the package is the same number in every install and every
 account, and a fixed shape is an invariant across every session of every
@@ -87,7 +87,7 @@ from dataclasses import dataclass, replace
 from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence,
                     Tuple)
 
-from .._floats import exact_sum, log2 as exact_log2
+from .._floats import exact_sum
 from .._fpforge.draw import check_seed
 from ..seedmix import sub_seed
 
@@ -275,6 +275,12 @@ def _log_normal(rng: random.Random, median: float, sigma: float) -> float:
     return median * math.exp(rng.gauss(0.0, sigma))
 
 
+def _after_a_draw(rng: random.Random) -> random.Random:
+    """``rng`` with one draw spent: the value it was for is gone, and the ones after it stay where they were."""
+    rng.random()
+    return rng
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Step
 # ──────────────────────────────────────────────────────────────────────
@@ -389,9 +395,6 @@ class PointerPersona:
     # seconds, with a real tail of long stillness. [judg] the exact median.
     pause_median_ms: float
     pause_sigma: float
-    # Multiplier on the distance/size-derived overshoot probability. [judg]
-    # People differ a lot in how ballistic their pointing is.
-    overshoot_bias: float
     # Probability that a movement in a session script goes nowhere in
     # particular instead of to a control. [judg] - the evidence here is
     # negative (100% of movements ending on a control is not a hand), not a
@@ -456,8 +459,7 @@ class PointerPersona:
             fidget_scale=r.uniform(0.7, 2.6),
             pause_median_ms=r.uniform(1400.0, 4800.0),
             pause_sigma=r.uniform(0.75, 1.25),
-            overshoot_bias=r.uniform(0.55, 1.45),
-            aimless_rate=r.uniform(0.22, 0.48),
+            aimless_rate=_after_a_draw(r).uniform(0.22, 0.48),
             # ⛔ APPENDED, never inserted: see the note on the fields.
             click_dwell_median_ms=r.uniform(58.0, 124.0),
             click_dwell_sigma=r.uniform(0.20, 0.40),
@@ -1423,7 +1425,7 @@ class ReachRhythm:
 
 
 # ──────────────────────────────────────────────────────────────────────
-# Approach: overshoot and correction
+# Approach: onto a control
 # ──────────────────────────────────────────────────────────────────────
 
 def _support_width(box: Box, ux: float, uy: float) -> float:
@@ -1455,36 +1457,6 @@ def landing_point(box: Box, rng: random.Random, *, spread: float = 0.20,
     return (x, y)
 
 
-def overshoot_probability(persona: PointerPersona, distance: float,
-                          width: float) -> float:
-    """Probability that the hand stops past the target and comes back with a second movement.
-
-    [lit] Meyer et al.'s optimised-submovement account: pointing is a fast
-    ballistic primary submovement plus one or more slower corrective ones, more
-    likely as the index of difficulty rises - far targets and small targets.
-    Most of them follow without a stop, and they are in the stroke itself
-    (``_motion``, "a reach and its corrections"). This is the other case: the
-    pointer stops, the eye looks, and the hand starts again.
-
-    Measured (SapiMouse, 120 participants, 2026-12). A stop of 100 ms or more near
-    the end of a movement, share of the movements of a participant, 10th to 90th
-    percentile (median): .035 to .273 (.098) under 100 px, .041 to .251 (.129) at
-    100 to 300, .071 to .340 (.153) at 300 to 800, .093 to .436 (.203) over 800 px.
-    A 42x20 box entered and left again: .064 of the movements of 300 to 800 px, and
-    the band is .048 to .080, a quarter either side. The two constants below bring
-    the median persona to .08, .11, .13 and .16 over the same distances and the
-    exit to .080, the noise of the reports included (`_motion.REPORT_NOISE_MEDIAN`):
-    more would bring the first and the last band closer to their medians and take
-    the exit past .080 (``tests/test_behaviour.py``). Most of its
-    stops are this draw: with no stop planned here the median persona stops in .03
-    of the movements at every distance. [judg] the persona multiplier. When every
-    correction was planned here it was one movement of two.
-    """
-    idx = exact_log2(max(distance, 1.0) / max(width, 4.0) + 1.0)
-    p = (0.047 + 0.023 * idx) * persona.overshoot_bias
-    return _clamp(p, 0.01, 0.88)
-
-
 def plan_approach(
     seed: int,
     persona: PointerPersona,
@@ -1503,19 +1475,14 @@ def plan_approach(
     click: the two must be the same point, or the pointer lands on one pixel
     and the click is dispatched at another.
 
-    Three outcomes, the last one the most frequent (``overshoot_probability``
-    says how often people stop):
+    Two outcomes, the second one the most frequent:
 
-      overshoot + correct   the primary submovement stops past the target,
-                            the eye catches it, a short corrective submovement
-                            comes back. [lit] Meyer et al. 1988.
       undershoot + settle   the primary stops short and the hand creeps in.
-      straight in           one stroke, its corrections inside it, lands, done.
+      straight in           one movement, lands, done.
 
-    The dwell between the primary and the correction is not padding: [lit]
-    visually-guided correction cannot start before roughly 100-150 ms of
-    feedback delay, so the gap exists in real pointing and its absence is
-    itself informative.
+    A movement passes its end, comes back and at times rests on the way as the
+    renderer's hand does (``_motion``, "a reach and its corrections"): no second
+    overshoot is planned on top of that one here.
     """
     r = _rng(seed, "approach", nonce)
     drawn = landing_point(target, r)
@@ -1528,40 +1495,7 @@ def plan_approach(
     width = max(_support_width(target, ux, uy), 4.0)
 
     steps: List[Step] = []
-    if r.random() < overshoot_probability(persona, dist, width):
-        # [lit] Primary-submovement endpoint scatter is roughly proportional
-        # to the distance travelled; ~4-5% of D is the usual order. [judg] the
-        # exact sigma and the lateral share.
-        over = abs(r.gauss(0.0, 0.083 * dist)) + r.uniform(1.5, 4.0)
-        over = _clamp(over, 2.0, max(8.0, 0.184 * dist))
-        lateral = r.gauss(0.0, 0.523 * over)
-        past = _in_viewport(
-            (landing[0] + ux * over - uy * lateral,
-             landing[1] + uy * over + ux * lateral),
-            viewport,
-        )
-        # The primary submovement is ballistic: it is not aiming at the
-        # control's width, so it is fast for its distance.
-        steps += _leg(persona, r, origin, past, kind="approach", render=render,
-                      target_w=max(width * 2.83, 150.0), bounds=viewport)
-        pos = (steps[-1].x, steps[-1].y) if steps else origin
-        # [lit] visual feedback latency before a correction can begin.
-        dwell = _clamp(r.gauss(125.0, 40.0), 45.0, 280.0)
-        corr = _leg(persona, r, pos, landing, kind="correct", render=render,
-                    target_w=width, bounds=viewport, lead_ms=dwell)
-        steps += corr
-        # [judg] a second, tiny correction on a minority of trials - the hand
-        # that nudges once more before clicking.
-        if corr and r.random() < 0.165:
-            micro = _in_viewport(
-                (landing[0] + r.gauss(0.0, 1.6), landing[1] + r.gauss(0.0, 1.6)),
-                viewport,
-            )
-            steps += _leg(persona, r, landing, micro, kind="correct",
-                          render=render, duration_ms=r.uniform(50.0, 130.0),
-                          bounds=viewport,
-                          lead_ms=_clamp(r.gauss(110.0, 40.0), 40.0, 260.0))
-    elif r.random() < 0.0376:  # [judg] undershoot then creep in
+    if r.random() < 0.0376:  # [judg] undershoot then creep in
         short = _clamp(abs(r.gauss(0.0, 0.035 * dist)) + 1.5, 1.5,
                        max(3.0, 0.10 * dist))
         stop = (landing[0] - ux * short, landing[1] - uy * short)
