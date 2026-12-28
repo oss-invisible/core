@@ -1221,6 +1221,17 @@
   "added": "2026-12-17"
  },
  {
+  "test": "tests/test_wide_judge_needed.py::test_a_commit_already_judged_is_not_judged_again_by_a_push_or_the_queue",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the merge queue ran the whole round again on the very tree the pull request's run had just judged: only a push to main reused a verdict, so every pull request up to date with main was tested twice before the merge",
+  "fix": "oss-invisible/core@ef12ab9e6fe65787b73d4abf9c90b19b7c0762ae",
+  "pr": "oss-invisible/core#556",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_an_http_proxy_declares_v4_none_and_the_engine_is_told_it_has_no_ipv4",
   "os": [
    "linux",
