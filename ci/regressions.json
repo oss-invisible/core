@@ -5080,5 +5080,16 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_quiet_a_crowd_rules_out_scans_no_frame.py::test_only_a_quiet_the_requests_in_flight_allow_reads_the_frames",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The lifecycle built the lists of the frames owed a quiet at every message of a page before looking at the requests in flight, and threw them away while the page loaded (F545)",
+  "fix": "oss-invisible/core@c0b42ce959d11ea47ba4845c5683b114f17bf5fb",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-28"
  }
 ]
