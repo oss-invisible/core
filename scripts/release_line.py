@@ -14,10 +14,11 @@ but PUBLISHED.json and the number of the next version in _version.py.
 `covered` runs in the job package-dist of ci.yml, on the round of a line: the ledger of the line records every version the
 index serves. publish.yml refuses the same gap, when the browser of the release is already public.
 
-`followed` runs in the `gate` of publish.yml before the upload. It is red while a package that pins the core
-(PINNING) is left, on the line of the engine being released, on a core older than the one released before this: whoever
-forgot to release the package after a release of the core finds out before the next one goes out. A core version that was
-yanked does not count.
+`followed` runs in the `gate` of publish.yml before the upload. It is red until every package that pins the core
+(PINNING) has, on the line of the engine being released, a newest version an install takes that pins with one plain `==`
+a core the index serves on that line, not older than the one released before this: whoever forgot to release a package
+after a release of the core finds out before the next one goes out. A core version that was yanked is not one that has to
+be followed. The first core of a line has nothing to follow.
 
 `decide` and `ledger` write `key=value` lines to $GITHUB_OUTPUT when it is set, and print them.
 """
@@ -43,8 +44,10 @@ PROOF_FILE = "ci/wrapper-proof.json"
 PROJECT = "invisible-core"
 #: The packages that pin the core, each with its repository.
 PINNING = {"invisible-playwright": "playwright", "invisible-selenium": "selenium", "invisible-puppeteer": "puppeteer"}
-_RELEASED = re.compile(r"^\d+\.\d+\.\d+$")
-_PIN = re.compile(r"^invisible[-_.]core\s*\(?\s*==\s*(\d+\.\d+\.\d+)\s*\)?\s*(?:;.*)?$", re.I)
+#: A version an install takes without asking for it: no pre-release, and a post release counts.
+_RELEASED = re.compile(r"^\d+\.\d+\.\d+(?:\.post\d+)?$")
+#: A pin that holds every install: one plain `==`, with no environment marker.
+_PIN = re.compile(r"^[A-Za-z0-9._-]+\s*\(?\s*==\s*(\d+\.\d+\.\d+(?:\.post\d+)?)\s*\)?\s*$")
 WRAPPER_REPO = "oss-invisible/playwright"
 _REVISION = re.compile(r"^CORE_REVISION = (\d+)$", re.M)
 #: How many times the index is asked, and the seconds between two questions.
@@ -154,7 +157,13 @@ def index_versions(package: str) -> set:
 
 
 def number(version: str) -> tuple:
-    return tuple(int(part) for part in version.split("."))
+    return tuple(int(part.removeprefix("post")) for part in version.split("."))
+
+
+def project_of(requirement: str) -> str:
+    """The project a requirement names, spelled as the index spells it."""
+    name = re.match(r"\s*([A-Za-z0-9._-]*)", requirement).group(1)
+    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def live_versions(releases: dict, major: str) -> list:
@@ -166,27 +175,34 @@ def live_versions(releases: dict, major: str) -> list:
 
 
 def cmd_followed(args) -> None:
+    if not _RELEASED.fullmatch(args.version):
+        raise Refused(f"{args.version!r} is not a version of {PROJECT}: who followed it cannot be asked")
     major = args.version.split(".")[0]
-    before = [v for v in live_versions(index_answer(PROJECT, "releases"), major) if number(v) < number(args.version)]
+    releases = index_answer(PROJECT, "releases")
+    before = [v for v in live_versions(releases, major) if number(v) < number(args.version)]
     if not before:
         print(f"{args.version} is the first {PROJECT} of the line {major}.x: nothing had to follow")
         return
     previous = before[-1]
+    # A pin holds a yanked version too, and a package still on one must not stop the core that replaces it.
+    enough = [v for v, files in releases.items()
+              if files and _RELEASED.match(v) and v.split(".")[0] == major and number(v) >= number(previous)]
     behind = []
     for package, repo in PINNING.items():
+        by_hand = f"gh workflow run core-follow.yml -R oss-invisible/{repo} -f expect={previous}"
         line = live_versions(index_answer(package, "releases"), major)
         if not line:
-            print(f"::warning::{package} has no version on the line {major}.x: nothing to hold it to")
+            behind.append(f"{package} has no version on the line {major}.x an install can take ({by_hand})")
             continue
         requires = index_answer(f"{package}/{line[-1]}", "info").get("requires_dist") or []
-        pins = [found.group(1) for found in (_PIN.match(one) for one in requires) if found]
-        by_hand = f"gh workflow run core-follow.yml -R oss-invisible/{repo} -f expect={previous}"
-        if len(pins) != 1:
-            behind.append(f"{package} {line[-1]} does not pin {PROJECT} with one `==` ({by_hand})")
-        elif number(pins[0]) < number(previous):
-            behind.append(f"{package} {line[-1]} pins {PROJECT} {pins[0]} ({by_hand})")
+        naming = [one for one in requires if project_of(one) == PROJECT]
+        pin = _PIN.match(naming[0]) if len(naming) == 1 else None
+        if not pin:
+            behind.append(f"{package} {line[-1]} does not pin {PROJECT} with one `==` and no marker ({by_hand})")
+        elif pin.group(1) not in enough:
+            behind.append(f"{package} {line[-1]} pins {PROJECT} {pin.group(1)} ({by_hand})")
         else:
-            print(f"{package} {line[-1]} pins {PROJECT} {pins[0]}")
+            print(f"{package} {line[-1]} pins {PROJECT} {pin.group(1)}")
     if behind:
         raise Refused(f"{PROJECT} {previous}, the release before {args.version}, was not followed: {'; '.join(behind)}. "
                       f"Release the package with it first. If no package can take {previous}, yank it on the index: a yanked "

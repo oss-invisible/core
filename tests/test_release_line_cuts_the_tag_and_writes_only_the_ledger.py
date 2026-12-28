@@ -272,10 +272,15 @@ def test_the_first_core_of_an_engine_has_no_core_before_it(monkeypatch, capsys):
     assert asked == ["invisible-core"]
 
 
-def test_a_package_with_no_version_on_the_line_is_said_and_does_not_stop_the_release(monkeypatch, capsys):
-    code, said, _ = _followed(monkeypatch, capsys, puppeteer=_pinning("80.1.0", "80.1.0"))
-    assert code == 0, said
-    assert "::warning::invisible-puppeteer has no version on the line 79.x" in said
+@pytest.mark.parametrize("versions", [
+    _pinning("80.1.0", "80.1.0"),                                                     # released on another engine only
+    {"79.5.0": (_files(True, True), ["invisible-core==79.2.0"])},                     # every version of the line yanked
+    {"79.5.0": ([], ["invisible-core==79.2.0"])},                                     # a version with no file left
+])
+def test_a_package_with_no_version_on_the_line_stops_the_next_release(monkeypatch, capsys, versions):
+    code, said, _ = _followed(monkeypatch, capsys, puppeteer=versions)
+    assert code == 1
+    assert "invisible-puppeteer has no version on the line 79.x" in said
 
 
 def test_an_index_that_was_not_read_stops_the_release(monkeypatch, capsys):
@@ -293,3 +298,79 @@ def test_the_gate_of_a_publication_asks_it_before_the_upload_and_no_job_starts_t
     assert "continue-on-error" not in asking[0]
     assert "follow" not in workflow["jobs"]
     assert not (ROOT / "scripts" / "ci_follow.py").exists()
+
+
+# ---------------------------------------------------------------- the ways past the question of who followed
+
+@pytest.mark.parametrize("requires", [
+    ['invisible-core==79.2.0; sys_platform == "nowhere"'],                   # a pin no install ever applies
+    ['invisible-core==79.2.0; extra == "dev"'],
+    ["invisible-core==79.2.0", "Invisible_Core==79.1.0; python_version < '3'"],  # a second requirement of the same project
+    ["invisible-core==79.2.0", "invisible.core>=1"],
+    ["invisible-core==79.2.*"],
+])
+def test_a_pin_that_holds_nobody_does_not_count(monkeypatch, capsys, requires):
+    code, said, _ = _followed(monkeypatch, capsys, puppeteer={"79.5.0": (_files(), requires)})
+    assert code == 1
+    assert "invisible-puppeteer 79.5.0 does not pin invisible-core" in said
+
+
+@pytest.mark.parametrize("pin", ["79.999.0", "79.2.5", "80.1.0"])   # never published, no file left, another line
+def test_a_pin_of_a_core_an_install_cannot_get_on_this_line_does_not_count(monkeypatch, capsys, pin):
+    """A number higher than the last release is not a proof by itself: the index has to serve that core, not yanked, on this line."""
+    code, said, _ = _followed(monkeypatch, capsys, core={**CORE, "79.2.5": []}, puppeteer=_pinning(pin))
+    assert code == 1
+    assert "invisible-puppeteer 79.5.0 pins invisible-core %s" % pin in said
+
+
+@pytest.mark.parametrize("newer", ["79.6.0rc1", "79.6.0.dev1"])
+def test_a_pre_release_that_followed_does_not_cover_the_version_an_install_takes(monkeypatch, capsys, newer):
+    versions = {**_pinning("79.1.0"), newer: (_files(), ["invisible-core==79.2.0"])}
+    code, said, _ = _followed(monkeypatch, capsys, puppeteer=versions)
+    assert code == 1
+    assert "invisible-puppeteer 79.5.0 pins invisible-core 79.1.0" in said
+
+
+def test_a_post_release_is_what_an_install_takes(monkeypatch, capsys):
+    versions = {**_pinning("79.2.0"), "79.5.0.post1": (_files(), ["invisible-core==79.1.0"])}
+    code, said, _ = _followed(monkeypatch, capsys, puppeteer=versions)
+    assert code == 1
+    assert "invisible-puppeteer 79.5.0.post1 pins invisible-core 79.1.0" in said
+
+
+@pytest.mark.parametrize("version", ["", "79", "v79.3.0", "79.3.0 "])
+def test_a_version_the_road_did_not_name_is_not_the_first_of_a_line(monkeypatch, capsys, version):
+    code, said, _ = _followed(monkeypatch, capsys, version=version, puppeteer=_pinning("79.1.0"))
+    assert code == 1
+    assert "is not a version of invisible-core" in said
+
+
+def test_the_three_packages_that_pin_the_core_are_all_asked():
+    assert rl.PINNING == {"invisible-playwright": "playwright", "invisible-selenium": "selenium", "invisible-puppeteer": "puppeteer"}
+
+
+def _past_the_question(jobs):
+    """What lets an upload go out although the question of who followed said no."""
+    out = []
+    gate, upload = jobs["gate"], jobs["upload"]
+    if gate.get("continue-on-error") or any(s.get("continue-on-error") for s in gate["steps"] if "followed" in str(s.get("run", ""))):
+        out.append("its red does not count")
+    if "gate" not in upload.get("needs", []):
+        out.append("the upload does not wait for the gate")
+    if any(word in str(upload.get("if", "")) for word in ("always(", "failure(", "cancelled(", "success(")):
+        out.append("the upload runs whatever the gate said")
+    return out
+
+
+def test_no_upload_goes_out_past_a_red_answer():
+    def jobs():
+        return yaml.safe_load((ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8"))["jobs"]
+
+    assert _past_the_question(jobs()) == []
+    for tamper, said in (
+            (lambda j: j["gate"].update({"continue-on-error": True}), "its red does not count"),
+            (lambda j: j["upload"].update({"needs": ["already-published"]}), "the upload does not wait for the gate"),
+            (lambda j: j["upload"].update({"if": "always() && !inputs.dry_run"}), "the upload runs whatever the gate said")):
+        broken = jobs()
+        tamper(broken)
+        assert said in _past_the_question(broken)

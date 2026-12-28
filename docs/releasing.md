@@ -48,9 +48,10 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
    number (`--release` of the series' `tools/open_defects.py`), the engine is published with the bytes of the seal, a green
    round of the package proved a core of this very tree on that engine, judged with the list of the package's main
    (`scripts/ci_package_round.py`: without one the upload does not start and the command that starts a round is printed),
-   the three packages that pin the core followed the release before this one (`scripts/release_line.py followed`: red while
-   the newest version of one of them on the line of the engine pins an older core; the command that starts its core-follow
-   is printed, and a yanked core version does not count), and the ledger admits the version.
+   the three packages that pin the core followed the release before this one (`scripts/release_line.py followed`: red until
+   the newest version an install takes of each of them, on the line of the engine, pins with one plain `==` a core the index
+   serves that is not older; the command that starts its core-follow is printed, and a yanked core version does not have to
+   be followed), and the ledger admits the version.
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
 
 3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. No job starts the packages
