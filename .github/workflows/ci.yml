@@ -622,6 +622,7 @@ jobs:
           python ../scripts/ci_git_network.py git fetch -q --depth 1 --filter=blob:none origin "${{ steps.seal.outputs.source }}"
           # a partial clone: the checkout fetches the files it brings in, and nothing else tries that fetch again
           for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
             git checkout -q FETCH_HEAD && break
             [ "$attempt" -lt 3 ] || exit 1
             sleep 15
