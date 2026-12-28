@@ -3631,6 +3631,17 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_registry_is_checked_by_this_cores_checker_before_the_suite",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core checked the wrapper's registry of regressions with its own checker only inside one test of the wrapper's suite, which has a limit of 240 s and ran under four workers: the check grew with the registry and the core's round was red on a change that broke nothing (job 161668713972)",
+  "fix": "oss-invisible/core@c4c3665ebfff2d94ea41c98ee3fae05032561b00",
+  "pr": "oss-invisible/core#556",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_path_that_ended_half_a_pixel_away_is_not_followed_by_a_step_aside",
   "os": [
    "linux",
