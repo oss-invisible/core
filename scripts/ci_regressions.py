@@ -115,7 +115,16 @@ one test in it; without a title every test of the file counts).
     ci_regressions.py prove --registry R --main-registry M --repo OWNER/REPO [--root DIR] [--python PY] [--junit OUT] [--os linux|windows]
         the proof that a new row is red on old, made by GitHub and not by a person. The rows of R whose test id is not in M (a row of a
         rename that carries `replaced.old` of M is the old row, not a new one) are the new rows. A pending row is not proved: one "PENDING"
-        line names it. A row that is pending in M and holds a run in R (a filled row) is proved as a new row is, wherever its `fix` is, and,
+        line names it.
+        WHAT IS IMPOSED AND WHAT IS JUDGEMENT. Imposed, red in this run: a new pytest or node: row fails by assertion on the parent of its
+        fix; its `fix` is a commit of this change (not on origin/main) that changes more than the row's own test, the registry and .md
+        files; a handler of every exception that fails the test is red. Judgement, because any list of forbidden forms can be walked
+        around: that the assertion is about the defect, and that the fix named is the correction. So every row this run judges, and does
+        not turn red, prints one "JUDGE <test>: ..." line with its fix, the first line of what failed on the parent and what the script
+        noticed (a handler of every exception or of a missing thing; a fix that changes only test files and documents): the judge of the
+        diff reads all of them. A renamed row (`replaced.old`) whose test says something else than main's (the syntax tree of a pytest
+        function, the file of a node: test, another kind of id) is run on the parent of its fix as a new row is, except that its fix is
+        the one main's row names; with the same test it is not run again, and its JUDGE line says so. A row that is pending in M and holds a run in R (a filled row) is proved as a new row is, wherever its `fix` is, and,
         because the runs that were due are made together on the Linux leg, on that leg alone (a row that does not run on Linux: on Windows).
         For each row whose `fix` is in OWNER/REPO
         (--root is a git clone of it): `git worktree add` a temporary tree at `<fix>^` (a sha the clone lacks is fetched; a sha that cannot be
@@ -139,8 +148,8 @@ one test in it; without a title every test of the file counts).
         `_BEFORE_THE_RULES` already hold, the same test and fix, are proved by the older rule (any failure of the test, any fix) in a run
         that is not on its way into main (a pull request into main, its merge queue and a push of main are). A new pytest row whose test
         catches every exception (a bare except, Exception, BaseException) and fails there is red; one that catches them all and does not
-        fail there, or catches what an old code that lacks something raises (AttributeError, ImportError, NameError), is printed as
-        "JUDGE <test>: ..." for the judge of the diff.
+        fail there, or catches what an old code that lacks something raises (AttributeError, ImportError, NameError), says so in its JUDGE
+        line.
         A test that passes on the parent is red ("this test
         does not prove the defect"), and so is one that cannot run at all (an id the file does not hold, a timeout). A row whose fix is in
         another repository is listed as proved by that repository's pull request and is not red. A `tree:` id cannot be proved here and is
@@ -1365,6 +1374,16 @@ def _not_by_assertion(junit: Path) -> str | None:
     return (said[0] or "no message")[:160] if said else "no failed case"
 
 
+def _first_failure(junit: Path) -> str:
+    """The first line of the first assertion that a failed case of the junit file raised, else of whatever the first one raised."""
+    try:
+        cases = list(ET.parse(junit).getroot().iter("testcase"))
+    except (OSError, ET.ParseError):
+        return ""
+    lines = [_said(f) for case in cases for f in case.findall("failure")]
+    return next((line for line in lines if _BY_ASSERTION.match(line)), lines[0] if lines else "")
+
+
 _BROAD = ("Exception", "BaseException")
 _MISSING = ("AttributeError", "ImportError", "ModuleNotFoundError", "NameError")  # what an old code that lacks something raises
 
@@ -1471,8 +1490,9 @@ def _holds_on_head(test: str, root: Path, python: str, plugin: list[str]) -> tup
     return run.returncode == 0 and ran, tail
 
 
-def _prove_pytest(row: dict, root: Path, python: str, any_failure: bool = False) -> tuple[bool, str]:
-    """(proved, what happened) for one pytest row whose fix is in this repository: its test runs on the parent of the fix."""
+def _prove_pytest(row: dict, root: Path, python: str, any_failure: bool = False, said: list | None = None) -> tuple[bool, str]:
+    """(proved, what happened) for one pytest row whose fix is in this repository: its test runs on the parent of the fix. `said` receives
+    the first line of what failed there."""
     test = row["test"]
     sha = row["fix"].partition("@")[2]
     parent, why = _resolve_parent(root, sha)
@@ -1526,6 +1546,8 @@ def _prove_pytest(row: dict, root: Path, python: str, any_failure: bool = False)
         if run.returncode in (1, 2):
             failed, errored = _junit_phases(junit)
             if failed:
+                if said is not None:
+                    said.append(_first_failure(junit))
                 other = None if any_failure else _not_by_assertion(junit)
                 if other is not None:
                     return False, ("not a proof: on the parent %s the test fails, but not by assertion (%s); an error says that something is "
@@ -1694,7 +1716,7 @@ def _first_lines(text: str, n: int = 2) -> str:
     return " | ".join([ln.strip() for ln in text.splitlines() if ln.strip()][:n])
 
 
-def _prove_node(row: dict, root: Path) -> tuple[bool, str]:
+def _prove_node(row: dict, root: Path, said: list | None = None) -> tuple[bool, str]:
     """(proved, what happened) for one node: row whose fix is in this repository: its test file runs with `node --test` on the parent of the fix
     and at least one testcase must FAIL BY ASSERTION. A row in the form "tree" runs in the parent worktree; a row in the form "series" (see
     `resolve_node_file`) runs from the root of `_node_union`, the tree the series runs its node tests in."""
@@ -1726,7 +1748,7 @@ def _prove_node(row: dict, root: Path) -> tuple[bool, str]:
             why = _node_union(root, tree, union, node_path(test), fixed)
             if why is not None:
                 return False, why
-            return _run_node(node, test, union, node_path(test), parent, sha, base)
+            return _run_node(node, test, union, node_path(test), parent, sha, base, said)
         kept: set[str] = set()
         copy = _node_files_to_copy(root, test_file, fixed - {test_file}, kept)
         missing = sorted(rel for rel in kept if not (tree / rel).is_file())
@@ -1737,7 +1759,7 @@ def _prove_node(row: dict, root: Path) -> tuple[bool, str]:
             dest = tree / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / rel, dest)
-        return _run_node(node, test, tree, test_file, parent, sha, base)
+        return _run_node(node, test, tree, test_file, parent, sha, base, said)
     finally:
         if added:
             _git_out(root, "worktree", "remove", "--force", str(tree))
@@ -1745,7 +1767,8 @@ def _prove_node(row: dict, root: Path) -> tuple[bool, str]:
         shutil.rmtree(base, ignore_errors=True)
 
 
-def _run_node(node: str, test: str, cwd: Path, test_file: str, parent: str, sha: str, base: Path) -> tuple[bool, str]:
+def _run_node(node: str, test: str, cwd: Path, test_file: str, parent: str, sha: str, base: Path,
+              said: list | None = None) -> tuple[bool, str]:
     """(proved, what happened): `node --test` on `test_file` (a path under `cwd`, which is the working directory) and the judgment of its junit."""
     junit = base / "parent.xml"
     # the tap reporter to stdout is only for the words of a file that fails to load: the junit holds "test failed" for it
@@ -1771,6 +1794,8 @@ def _run_node(node: str, test: str, cwd: Path, test_file: str, parent: str, sha:
             failures.append((el.get("message") or "") + chr(10) + (el.text or ""))
     for text in failures:
         if "ERR_ASSERTION" in text or "AssertionError" in text:
+            if said is not None:
+                said.append(_first_lines(text, 1))
             return True, "it fails by assertion on the parent %s (as required): %s" % (parent[:12], _first_lines(text, 1))
     if failures:
         loading = [ln[2:].strip() for ln in run.stdout.splitlines() if ln.startswith("# ") and re.search(r"Error|Cannot", ln)]
@@ -2087,14 +2112,14 @@ def _junit_hint(what: str) -> str:
 
 
 def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | None = None,
-               any_failure: bool = False) -> tuple[bool, str]:
+               any_failure: bool = False, said: list | None = None) -> tuple[bool, str]:
     """(proved, what happened) for one row whose fix is in this repository. `any_failure`: a row written before a proof had to fail by
-    assertion."""
+    assertion. `said` receives the first line of what failed on the old code, for the kinds whose test runs here."""
     kind = kind_of(row["test"])
     if kind == "pytest":
-        return _prove_pytest(row, root, python, any_failure)
+        return _prove_pytest(row, root, python, any_failure, said)
     if kind == "node":
-        return _prove_node(row, root)
+        return _prove_node(row, root, said)
     if is_compile_gtest(row):
         why = _error_names_the_test(row, root, run)
         return (False, why) if why else _prove_compile(row, root, run, os_name)
@@ -2254,14 +2279,93 @@ def new_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], l
     if old_rows is None:
         return [], problems
     known = {r.get("test") for r in old_rows}
+    renamed = {heir.get("test") for _, heir in _renames(rows, old_rows)}
+    return [r for r in rows if r.get("test") not in known and r.get("test") not in renamed], []
+
+
+def _renames(rows: list[dict], old_rows: list[dict]) -> list[tuple[dict, dict]]:
+    """(row of main, its heir) for every row of main that left and that one row replaces, as `check` accepts it."""
     here = {r.get("test") for r in rows}
-    renamed = set()
+    out = []
     for old in old_rows:
         if old.get("test") not in here:
             heir, refused = heir_of(old, rows)
             if heir is not None and (refused is None or _only_filled(old, heir)):
-                renamed.add(heir.get("test"))
-    return [r for r in rows if r.get("test") not in known and r.get("test") not in renamed], []
+                out.append((old, heir))
+    return out
+
+
+def renamed_rows(rows: list[dict], main_registry: str | None) -> list[tuple[dict, dict]]:
+    """`_renames` against main's registry; none when it is not on main yet or cannot be read (`new_rows` reports that)."""
+    if main_registry is None or not Path(main_registry).exists():
+        return []
+    old_rows, _ = load_registry(main_registry, "main registry")
+    return _renames(rows, old_rows or [])
+
+
+def _function_of(source: str, names: list[str]) -> str | None:
+    """The syntax tree, as text, of the function that `names` (classes, then the function) leads to in `source`, without its own name, so
+    that comments, layout and a new name change nothing; the whole module for no name. None: it does not parse or holds no such function."""
+    try:
+        node = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    for name in names:
+        node = next((n for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name == name), None)
+        if node is None:
+            return None
+    if names:
+        node.name = ""
+    return ast.dump(node)
+
+
+def _same_test(root: Path, old: str, new: str) -> bool | None:
+    """Whether the test of a renamed row says what main's says. None: this kind of id cannot be compared here (it runs in another tree or
+    build). An old test that cannot be read on origin/main, another case or title of the file, or another kind of id is not the same test."""
+    kind = kind_of(new)
+    if kind_of(old) != kind:
+        return False
+    if kind not in ("pytest", "node"):
+        return None
+    if kind == "pytest":
+        old_path, new_path = old.split("::")[0], new.split("::")[0]
+        old_names, new_names = (test.split("[", 1)[0].split("::")[1:] for test in (old, new))
+    else:
+        old_path, new_path = node_path(old), resolve_node_file(root, node_path(new))[0]
+        listed = _git_out(root, "ls-tree", "-r", "--name-only", _MAIN).stdout.splitlines()
+        held = [name for name in listed if name == old_path or name.endswith("/src/" + old_path)]
+        if new_path is None or len(held) != 1:
+            return False
+        old_path = held[0]
+    was = _git_out(root, "show", "%s:%s" % (_MAIN, old_path))
+    try:
+        now = (root / new_path).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    if was.returncode != 0:
+        return False
+    if kind == "node":
+        return was.stdout.replace("\r\n", "\n").rstrip("\n") == now.replace("\r\n", "\n").rstrip("\n")
+    if old.partition("[")[2] != new.partition("[")[2]:
+        return False
+    before, after = _function_of(was.stdout, old_names), _function_of(now, new_names)
+    return before is not None and before == after
+
+
+def _test_or_document(name: str) -> bool:
+    """A file of a test suite (under tests/, or named as a test) or a document, whatever it holds: a change to it alone corrects nothing
+    by itself."""
+    *folders, last = name.split("/")
+    return (name == "ci/regressions.json" or last.endswith((".md", ".rst", ".txt")) or name.startswith("docs/")
+            or "tests" in folders or "test" in folders or last == "conftest.py" or last.startswith("test_")
+            or last.endswith(("_test.py", ".test.mjs", ".test.js")))
+
+
+def _only_tests_and_documents(root: Path, sha: str) -> list[str]:
+    """The files of the commit `sha` when every one of them is a test file or a document; else [] (also when they cannot be read)."""
+    parent, _ = _resolve_parent(root, sha)
+    changed = None if parent is None else _fix_files(root, parent, sha)[0]
+    return sorted(changed) if changed and all(map(_test_or_document, changed)) else []
 
 
 def filled_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], list[str]]:
@@ -2275,6 +2379,12 @@ def filled_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict]
     waiting = {r.get("test") for r in old_rows if is_pending(r)}
     return [r for r in rows if not is_pending(r) and (r.get("test") in waiting
             or (isinstance(r.get("replaced"), dict) and r["replaced"].get("old") in waiting))], []
+
+
+def _short(fix: str) -> str:
+    """`<owner>/<repo>@<sha>` with the sha cut to 12."""
+    repo, _, sha = fix.partition("@")
+    return "%s@%s" % (repo, sha[:12])
 
 
 def prove(registry: str, main_registry: str | None, repo: str, root: Path, python: str, junit: str | None,
@@ -2292,8 +2402,25 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
     lines: list[str] = []
     problems: list[str] = []
     cases: list[tuple[str, str | None]] = []  # (test id, the failure text or None)
-    before = _rows_before_the_rules(root) if (fresh or filled) and not _into_main() else set()
-    for row, late in [(r, False) for r in fresh] + [(r, True) for r in filled]:
+    rewritten: list[dict] = []
+    for old_row, heir in renamed_rows(rows, main_registry):
+        test, fix = heir.get("test"), heir.get("fix")
+        if heir in filled or not (isinstance(test, str) and isinstance(fix, str) and _FIX.match(fix)):
+            continue
+        if os_name is not None and os_name not in _oses(heir):
+            continue
+        same = _same_test(root, old_row.get("test"), test)
+        if same is False:
+            rewritten.append(heir)
+            continue
+        if is_pending(heir):
+            continue  # main's row is pending too: there is no proof yet to keep or lose, and the run that fills it is judged
+        why = ("and its body is the same, so it is not run again" if same
+               else "and a row of this kind cannot be compared or run again here")
+        lines.append("JUDGE %s: replaces %s %s; fix %s" % (test, old_row.get("test"), why, _short(fix)))
+    before = _rows_before_the_rules(root) if (fresh or filled or rewritten) and not _into_main() else set()
+    judged = [(r, False, False) for r in fresh] + [(r, True, False) for r in filled] + [(r, False, True) for r in rewritten]
+    for row, late, renamed in judged:
         test = row.get("test")
         fix = row.get("fix")
         if not (isinstance(test, str) and isinstance(fix, str) and _FIX.match(fix)):
@@ -2302,11 +2429,13 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
             continue
         if is_pending(row):
             lines.append("PENDING %s: not proved yet, its red run on the old code is due before the publication" % test)
+            lines.append("JUDGE %s: fix %s; not run yet, so there is no assertion to show" % (test, _short(fix)))
             continue
         fix_repo, _, sha = fix.partition("@")
         # a filled proof is judged here wherever its fix is: no other pull request ever saw the run
         if not late and fix_repo.lower() != repo.lower():
             lines.append("%s: proved by %s's pull request (its fix %s is not in %s)" % (test, fix_repo, sha[:12], repo))
+            lines.append("JUDGE %s: fix %s; no assertion here: that pull request proves it" % (test, _short(fix)))
             continue
         system = os_name
         if late or is_compile_gtest(row):
@@ -2317,17 +2446,24 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
                 lines.append("%s: its %s proof is judged on the %s leg" % (test, "filled" if late else "compile", system))
                 continue
         old = (test, fix) in before
-        why = "" if late or old or kind_of(test) not in ("pytest", "node") else _not_of_the_change(root, test, sha)
+        # the fix of a renamed row is not chosen: it is the one main's row names
+        why = "" if late or old or renamed or kind_of(test) not in ("pytest", "node") else _not_of_the_change(root, test, sha)
         failing, quiet = _broad_handlers(root, test) if not why and not old and kind_of(test) == "pytest" else ([], [])
+        notes, said = [], []
         if failing:
             why = ("the test catches every exception and fails there (line %s): any error of the old code becomes a failed assertion, so "
                    "the failure shows nothing about the defect; catch the one error that the defect raises" % ", ".join(map(str, failing)))
         elif quiet:
-            lines.append("JUDGE %s: the test catches every exception or one that says something is missing (line %s): a judge reads it, "
-                         "to see that the assertion is about the defect" % (test, ", ".join(map(str, quiet))))
-        ok, what = (False, why) if why else _prove_one(row, root, python, run, system, any_failure=old)
+            notes.append("the test catches every exception or one that says something is missing (line %s): a judge reads it, "
+                         "to see that the assertion is about the defect" % ", ".join(map(str, quiet)))
+        ok, what = (False, why) if why else _prove_one(row, root, python, run, system, any_failure=old, said=said)
         if ok:
             lines.append("OK %s: %s" % (test, what))
+            only = _only_tests_and_documents(root, sha) if kind_of(test) in ("pytest", "node") else []
+            if only:
+                notes.append("the fix changes only test files and documents (%s): it proves nothing by itself" % ", ".join(only[:5]))
+            shown = ("on the parent of the fix: %s" % said[0][:200]) if said else "no assertion is read for this row, see its OK line"
+            lines.append("JUDGE %s: %sfix %s; %s" % (test, "".join(note + "; " for note in notes), _short(fix), shown))
             cases.append((test, None))
         else:
             if kind_of(test) in ("pytest", "node"):
@@ -2340,7 +2476,7 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
                           if kind_of(test) == "compile" or is_compile_gtest(row) else _junit_hint(what)))
             problems.append(_line("%s row (%s)" % (registry, test), what, how))
             cases.append((test, what))
-    if not fresh and not filled:
+    if not fresh and not filled and not rewritten:
         lines.append("OK ci_regressions prove: no new row")
     elif not cases and not problems:
         lines.append("OK ci_regressions prove: no new row to prove here")

@@ -298,7 +298,7 @@ def test_a_handler_of_the_error_of_the_defect_is_neither_red_nor_for_the_judge(t
     body = ("    try:\n        got = toy.double(2)\n    except (AttributeError, KeyError) as e:\n        got = e\n    assert got == 4\n")
     c, (code, out) = _prove_a_body(toy, capsys, body.replace("AttributeError, KeyError", "KeyError, OSError")
                                    .replace("got = toy.double(2)", "got = getattr(toy, 'double', None) or {}['double']"))
-    assert code == 0 and "JUDGE " not in out, out
+    assert code == 0 and "catches every exception" not in out, out
 
 
 # -------------------------------------------------------------------- the fix of a new row is a commit of the change that corrects
@@ -371,7 +371,34 @@ def test_a_row_of_a_line_is_a_new_row_on_its_way_into_main(toy, capsys, monkeypa
 
 
 def test_the_rows_from_before_the_rules_are_read_from_commits_and_from_nothing_that_moves():
-    assert reg._BEFORE_THE_RULES and all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in reg._BEFORE_THE_RULES)
+    assert reg._BEFORE_THE_RULES == ("12ec5b24cfee0eb0d7c8c09e31d25eef731db812", "3f751358aca6106e97500541397dfbf6f342d38a",
+                                     "2a7e6dc69c59c337a31b1c991ad05729a4070125")
+
+
+def test_every_new_row_is_shown_to_the_judge_with_its_fix_and_what_failed_on_the_parent(toy, capsys):
+    repo, c = toy
+    code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_two", c["fix"]),
+                                         row("tests/test_toy.py::test_elsewhere", "a" * 40, repo="oss-invisible/engine")])
+    assert code == 0, out
+    assert "JUDGE tests/test_toy.py::test_the_value_is_two: fix %s@%s; on the parent of the fix: assert 1 == 2" % (REPO, c["fix"][:12]) in out, out
+    assert "JUDGE tests/test_toy.py::test_elsewhere: fix oss-invisible/engine@%s; " % ("a" * 12) in out, out
+
+
+@pytest.mark.parametrize("changed", ["tests/expected.txt", "tests/data/expected.json", "docs/expected.rst"],
+                         ids=["a-file-of-the-tests", "data-of-the-tests", "a-document"])
+def test_a_fix_that_changes_only_test_files_and_documents_is_named_for_the_judge(toy, capsys, changed):
+    """Such a fix can be made up for the test: the parent is red whatever the product does."""
+    repo, c = toy
+    put(repo, changed, "old\n")
+    git(repo, "update-ref", "refs/remotes/origin/main", commit(repo, "what the test reads"))
+    put(repo, changed, "new\n")
+    fix = commit(repo, "changes what the test reads and nothing else")
+    put(repo, "tests/test_body.py", "from pathlib import Path\n\n\ndef test_body():\n"
+                                    "    assert (Path(__file__).parents[1] / %r).read_text() == 'new\\n'\n" % changed)
+    commit(repo, "the test")
+    code, out = run_prove(repo, capsys, [row("tests/test_body.py::test_body", fix)])
+    line = [ln for ln in out.splitlines() if ln.startswith("JUDGE tests/test_body.py::test_body: ")]
+    assert len(line) == 1 and "the fix changes only test files and documents (%s)" % changed in line[0], out
 
 
 def test_without_main_in_the_checkout_the_age_of_a_fix_is_not_guessed(toy, capsys):
@@ -448,12 +475,56 @@ def test_a_row_that_only_says_it_replaces_an_old_one_is_proved(toy, capsys, case
     assert code == 1 and "test_the_value_is_a_number" in lines_of(out)[0], out
 
 
-def test_a_renamed_row_is_not_new(toy, capsys):
+def _renamed(toy, capsys, new_body, *, new_id="tests/test_new.py::test_new_name", old_body="assert isinstance(toy.VALUE, int)"):
+    """Main holds the fix and the old test, with its row; the change under judgement gives the test another name, in another file."""
     repo, c = toy
-    old = row("tests/test_toy.py::test_old_name", c["fix"])
-    new = row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], replaced={"old": old["test"], "why": "renamed", "pr": REPO + "#2"})
-    code, out = run_prove(repo, capsys, [new], main=[old])
+    put(repo, "tests/test_old.py", "import toy\n\n\ndef test_old_name():\n    %s\n" % old_body)
+    git(repo, "update-ref", "refs/remotes/origin/main", commit(repo, "the old test"))
+    (Path(repo) / "tests" / "test_old.py").unlink()
+    put(repo, "tests/test_new.py", "import toy\n\n\ndef test_new_name():\n    %s\n" % new_body)
+    commit(repo, "the test under another name")
+    old = row("tests/test_old.py::test_old_name", c["fix"])
+    new = row(new_id, c["fix"], replaced={"old": old["test"], "why": "renamed", "pr": REPO + "#2"})
+    return c, run_prove(repo, capsys, [new], main=[old])
+
+
+def test_a_renamed_row_is_not_new(toy, capsys):
+    c, (code, out) = _renamed(toy, capsys, "assert isinstance(toy.VALUE, int)")  # green on the parent: it would be red if it were run
     assert code == 0 and "no new row" in out, out
+    assert ("JUDGE tests/test_new.py::test_new_name: replaces tests/test_old.py::test_old_name and its body is the same, so it is not run again; "
+            "fix %s@%s" % (REPO, c["fix"][:12])) in out, out
+
+
+def test_a_renamed_row_whose_test_says_something_else_is_proved(toy, capsys):
+    _, (code, out) = _renamed(toy, capsys, "assert toy.VALUE")  # it passes on the parent too
+    assert code == 1 and "test_new_name): this test does not prove the defect" in lines_of(out)[0], out
+
+
+def test_a_renamed_row_with_another_body_that_fails_on_the_parent_by_assertion_is_green(toy, capsys):
+    """Its fix is the one main's row names, so it is not asked to be a commit of this change."""
+    c, (code, out) = _renamed(toy, capsys, "assert toy.VALUE == 2")
+    assert code == 0, out
+    assert "JUDGE tests/test_new.py::test_new_name: fix %s@%s; on the parent of the fix: assert 1 == 2" % (REPO, c["fix"][:12]) in out, out
+
+
+def test_a_renamed_row_that_changes_kind_is_proved_as_what_it_is(toy, capsys):
+    _, (code, out) = _renamed(toy, capsys, "assert toy.VALUE == 2", new_id="gtest:Toy.NewName")
+    assert code == 1 and "gtest:Toy.NewName" in lines_of(out)[0], out  # a gtest with no red run is not proved
+
+
+@pytest.mark.parametrize("old_id, new_id, said", [
+    ("gtest:Toy.OldName", "gtest:Toy.NewName", "a row of this kind cannot be compared or run again here"),
+    ("node:tests/old.test.mjs#the value", "node:tests/new.test.mjs#the value", "its body is the same, so it is not run again"),
+], ids=["a-gtest", "a-node-file-that-only-moved"])
+def test_a_renamed_row_that_is_not_run_again_is_named_for_the_judge(toy, capsys, old_id, new_id, said):
+    repo, c = toy
+    put(repo, "tests/old.test.mjs", "// the value\n")
+    git(repo, "update-ref", "refs/remotes/origin/main", commit(repo, "the old test"))
+    (Path(repo) / "tests" / "old.test.mjs").rename(Path(repo) / "tests" / "new.test.mjs")
+    commit(repo, "the test under another name")
+    old = row(old_id, c["fix"])
+    code, out = run_prove(repo, capsys, [row(new_id, c["fix"], replaced={"old": old_id, "why": "renamed", "pr": REPO + "#2"})], main=[old])
+    assert code == 0 and "JUDGE %s: replaces %s" % (new_id, old_id) in out and said in out, out
 
 
 def test_with_no_new_row_the_job_says_so_and_is_green(toy, capsys):
@@ -1548,7 +1619,8 @@ def test_prove_names_a_pending_row_and_asks_nobody(toy, tmp_path):
     fake = FakeGh([], {})
     lines, problems = prove_against(repo, fake, [row(GT, c["fix"], **WAITING)], [], tmp_path)
     assert problems == [] and fake.calls == [], (lines, problems, fake.calls)
-    assert lines == ["PENDING %s: not proved yet, its red run on the old code is due before the publication" % GT, NONE_HERE]
+    assert lines == ["PENDING %s: not proved yet, its red run on the old code is due before the publication" % GT,
+                     "JUDGE %s: fix %s@%s; not run yet, so there is no assertion to show" % (GT, REPO, c["fix"][:12]), NONE_HERE]
 
 
 @pytest.mark.parametrize("outcome, red", [("failed", False), ("passed", True)])
