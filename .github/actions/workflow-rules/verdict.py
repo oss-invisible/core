@@ -1,36 +1,39 @@
-"""The organization's guard: what a change may not take away from the verdict (.github/workflows/guard.yml).
+"""The organization's guard: what a change may do without a confirmation (.github/workflows/guard.yml).
 
     python verdict.py --root change --base <commit> --head HEAD --repo <owner/name> --scripts core/scripts
 
 The base and the change are read from git objects, and nothing of the change is run. Green, or red with each thing lost in one line.
-The rule goes by the place of a change, not by what the change does there: nothing is read to guess what a line means.
+The list is of what is FREE, and it is short. Every other change takes something, so a path nobody has thought of is red.
 
-1. A file that judges does not change, appear or go. They are named from the base:
-   - everything under `.github`, so every step of every job, `gate` and what it needs included;
-   - the scripts a job behind `gate` or its local actions name, what those import, and the local actions themselves. A file of `src`
-     that a job only names is the product, not a judge;
-   - every `conftest.py`, the configuration files of pytest and its part of `pyproject.toml`, the modules Python or pytest load on
-     their own (`sitecustomize.py`, `pytest.py`, a new module beside a judge with the name of one it may import), the Python files of
-     the root, `.gitattributes`, `.gitmodules`, links, `src/invisible_core/testing`, `tests/pinned`, and the files of judges.txt.
-   One change of a workflow takes nothing: the body of a `gate` gains statements that can only print or fail, and nothing else differs.
-2. A registry keeps every row it has (lists.txt, mode `rows`): a row may be added.
-3. A list that excuses something gains no entry (lists.txt).
-4. No test that exists is gone, skipped or left with fewer assertions or cases (scripts/ci_tests_not_weakened.py of `main` of this
-   repository), which also names, in a `JUDGE` line each, the existing tests the change touches for who reads the diff.
+Free:
+1. `docs/**` except `.py`, and a `.md` outside `tests/`, `ci/`, `scripts/` and `.github/`;
+2. the product: `src/<package>/**` of a package the base already has, except what is under `testing`, a `conftest.py`, a file that
+   names pytest and a module `pyproject.toml` declares as a plugin of pytest.
+Free, and said in a `JUDGE` line for who reads the diff:
+3. a new test file of `tests/` (`test_*.py`, `*_test.py`);
+4. a change of a test file that no other file of `tests/` imports, with no test gone, skipped or left with fewer assertions or cases
+   (scripts/ci_tests_not_weakened.py of `main` of this repository).
+A test file of 3 or 4 is not free if it gains a way to end or change the whole run: `os._exit`, `os.abort` or `pytest.exit` anywhere
+in it; in what runs when it is imported also another exit, `sys.modules`, `pytest_plugins`, pytest's own modules or MonkeyPatch, the
+working folder or the environment, and a write into a module it imports. No link is free.
 
-What this does not do: the code a change puts under judgment runs in the same process as the tests, so these rules do not stop code
-written to deceive them. A reader of the diff does.
+A registry that loses a row and a list that excuses something and gains an entry are also said as such (lists.txt).
+
+What this does not do: the code a change puts under judgment runs in the same process as the tests, and the text of a product module
+or of a test can hide what it does from a reading of it. A reader of the diff stops that.
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import collections
+import io
 import json
 import posixpath
 import re
 import subprocess
 import sys
+import tokenize
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,33 +41,17 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-JUDGES_FILE = HERE / "judges.txt"
 LISTS_FILE = HERE / "lists.txt"
 
-#: Folders whose every file judges.
-JUDGING_TREES = (".github/", "src/invisible_core/testing/", "tests/pinned/")
-#: File names that judge wherever they are: what pytest reads for itself, and what Python or git do on their own.
-JUDGING_NAMES = frozenset(("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg",
-                           "sitecustomize.py", "usercustomize.py", "pytest.py", "_pytest.py", "pluggy.py", ".gitattributes",
-                           ".gitmodules"))
-TEST_RUNNER = frozenset(("pytest", "_pytest", "pluggy"))
-#: A file or a module a job names.
-FILE_NAME = re.compile(r"[\w./-]+\.(?:py|sh|mjs|js|ps1|cmd|bat)\b")
-MODULE_NAME = re.compile(r"(?:\s-m\s+|\b(?=(?:scripts|tools)\.))([A-Za-z_]\w*(?:\.\w+)*)")
-TEST_FILE = re.compile(r"(?:^|.*/)tests/(?:.*/)?(?:test_[^/]*|[^/]*_test)\.py")
+TEST_FILE = re.compile(r"tests/(?:.*/)?(?:test_[^/]*|[^/]*_test)\.py")
 #: Characters that end a line for one YAML reader and not for another.
 ODD = re.compile("[\x85\u2028\u2029\ufeff\r]")
-#: The statements the body of `gate` may gain: each one can only print or fail. `V` stands for a value the change cannot write.
-EXPRESSION = re.compile(r"\$\{\{.*?\}\}", re.S)
-RESULT_OF = re.compile(r"\$\{\{\s*needs\.[\w-]+\.result\s*\}\}")
-TEXT = r'"[^"`$\\]*"'
-COMPARE = rf"(?:\[ {TEXT} !?= {TEXT} \]|test {TEXT} !?= {TEXT})"
-SIMPLE = re.compile(rf"echo {TEXT}(?:; exit [1-9])?|exit [1-9]|{COMPARE}")
-OPENING = re.compile(rf"if {COMPARE}(?: (?:&&|\|\|) {COMPARE})*; then")
-#: A list or a negation: errors do not stop the script there, so its status is the answer of a step it ends.
-NOT_THE_LAST_WORD = re.compile(r"&&|\|\||(?:^|;|\bthen|\belse|\bdo)\s*! ")
-#: The test of an `if`, whose lists do not answer for the step.
-CONDITION = re.compile(r"^(?:el)?if\b(?:.*?;\s*then\b|.*)")
+#: In all the text of a test file: each one leaves the process, or pytest, whoever calls it.
+ENDS_WHEREVER = frozenset(("os._exit", "os.abort", "pytest.exit"))
+#: In what runs when a test file is imported, which is before the tests of the other files.
+ENDS_AT_IMPORT = frozenset(("os.kill", "sys.exit", "exit", "quit", "SystemExit", "sys.modules", "pytest.MonkeyPatch"))
+CHANGES_AT_IMPORT = frozenset(("os.chdir", "os.putenv", "os.unsetenv", "os.environ.setdefault", "os.environ.update",
+                               "os.environ.pop", "os.environ.clear"))
 
 
 @dataclass(frozen=True)
@@ -83,7 +70,7 @@ class CannotJudge(Exception):
 
 
 def git(root, *args: str, binary: bool = False):
-    done = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", *args], capture_output=True)
+    done = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", *args], capture_output=True, check=False)
     if done.returncode:
         raise CannotJudge(f"git {' '.join(args[:3])}: {done.stderr.decode('utf-8', 'replace').strip()}")
     return done.stdout if binary else done.stdout.decode("utf-8", "replace")
@@ -101,18 +88,22 @@ class Tree:
                 meta, path = row.split("\t", 1)
                 self.modes[path], _, self.blobs[path] = meta.split()
         self._yaml: dict[str, object] = {}
-        self._text: dict[str, str] = {}
+        self._raw: dict[str, bytes] = {}
 
     def entry(self, path: str) -> tuple[str | None, str | None]:
         return self.modes.get(path), self.blobs.get(path)
 
-    def text(self, path: str) -> str | None:
+    def raw(self, path: str) -> bytes | None:
         oid = self.blobs.get(path)
         if oid is None or self.modes[path] == "160000":
             return None
-        if oid not in self._text:
-            self._text[oid] = git(self.root, "cat-file", "-p", oid, binary=True).decode("utf-8", "replace").replace("\r\n", "\n")
-        return self._text[oid]
+        if oid not in self._raw:
+            self._raw[oid] = git(self.root, "cat-file", "-p", oid, binary=True)
+        return self._raw[oid]
+
+    def text(self, path: str) -> str | None:
+        raw = self.raw(path)
+        return None if raw is None else raw.decode("utf-8", "replace").replace("\r\n", "\n")
 
     def yaml(self, path: str) -> dict:
         if path not in self._yaml:
@@ -171,259 +162,175 @@ def behind_gate(workflows: dict[str, dict]) -> set[tuple[str, str]]:
     return found
 
 
-def action_file(tree: Tree, uses: str) -> str | None:
-    folder = posixpath.normpath(uses[2:])
-    return next((path for path in (f"{folder}/action.yml", f"{folder}/action.yaml") if path in tree.blobs), None)
-
-
-def local_actions(tree: Tree, steps: list[dict]) -> set[str]:
-    """The folders of the local actions these steps run, and of the ones those run."""
-    found: set[str] = set()
-    todo = list(steps)
-    while todo:
-        uses = str(todo.pop().get("uses") or "")
-        if uses.startswith("./") and posixpath.normpath(uses[2:]) not in found:
-            path = action_file(tree, uses)
-            if path:
-                found.add(posixpath.normpath(uses[2:]))
-                todo += [step for step in (tree.yaml(path).get("runs") or {}).get("steps") or [] if isinstance(step, dict)]
-    return found
-
-
 def canonical(value) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
-
-
-def strings(value):
-    """Every string of a piece of YAML, keys and values."""
-    if isinstance(value, dict):
-        for key, inner in value.items():
-            yield from strings(key)
-            yield from strings(inner)
-    elif isinstance(value, list):
-        for inner in value:
-            yield from strings(inner)
-    elif isinstance(value, str):
-        yield value
 
 
 def code_lines(text) -> list[str]:
     return [line.strip() for line in str(text or "").splitlines() if line.strip() and not line.strip().startswith("#")]
 
 
-# -- which files judge ------------------------------------------------------------------------------------------------------------
+# -- what is free -----------------------------------------------------------------------------------------------------------------
 
-def named_in(text: str) -> set[str]:
-    """The files a piece of text names, as paths."""
-    found = set(FILE_NAME.findall(text))
-    found |= {name.replace(".", "/") + ".py" for name in MODULE_NAME.findall(text)}
-    clean = set()
-    for name in found:
-        name = posixpath.normpath(name)
-        while name.startswith(("../", "/")):
-            name = name.split("/", 1)[1]
-        clean.add(name)
-    return clean
-
-
-def of_the_product(path: str) -> bool:
-    """A file a job may name without it being a judge: the product, and a test (the checker of the tests judges those)."""
-    return path.startswith("src/") or TEST_FILE.fullmatch(path) is not None
-
-
-def imports_of(tree: Tree, path: str) -> tuple[set[str], set[str]]:
-    """(the files of the repository a script imports or names, the first names of what it imports)."""
-    text = tree.text(path) or ""
-    folder = posixpath.dirname(path)
-    files: set[str] = set()
-    names: set[str] = set()
-    if not path.endswith(".py"):
-        return {other for name in named_in(text) for other in (name, posixpath.join(folder, name)) if other in tree.blobs}, names
+def pyproject(tree: Tree, path: str) -> dict:
+    text = tree.text(path)
     try:
-        module = ast.parse(text)
-    except (SyntaxError, ValueError):
-        return files, names
-    wanted: list[tuple[str, int]] = []
-    for node in ast.walk(module):
-        if isinstance(node, ast.Import):
-            wanted += [(alias.name, 0) for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            prefix = f"{node.module}." if node.module else ""
-            wanted += [(node.module or "", node.level), *((prefix + alias.name, node.level) for alias in node.names)]
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith(".py"):
-            files |= {other for other in (posixpath.join(folder, node.value), node.value) if other in tree.blobs}
-    for name, level in wanted:
-        if not name:
-            continue
-        if not level:
-            names.add(name.split(".")[0])
-        up = folder
-        for _ in range(max(level - 1, 0)):
-            up = posixpath.dirname(up)
-        for start in (up,) if level else (folder, "scripts", ""):
-            stem = posixpath.join(start, *name.split("."))
-            files |= {other for other in (f"{stem}.py", f"{stem}/__init__.py") if other in tree.blobs}
-    return files, names
-
-
-def judging_scripts(base: Tree) -> tuple[set[str], set[str], set[str]]:
-    """(the scripts the jobs behind `gate` name and what those import, the folders of their local actions, the names they import)."""
-    workflows = base.workflows()
-    texts: list[str] = []
-    steps: list[dict] = []
-    for file, name in behind_gate(workflows):
-        job = jobs_of(workflows[file])[name]
-        texts += [*strings(job), *strings(workflows[file].get("env"))]
-        steps += steps_of(job)
-    folders = local_actions(base, steps)
-    for folder in folders:
-        texts += strings(base.yaml(action_file(base, f"./{folder}")).get("runs"))
-    names_named = {name for text in texts for name in named_in(text)}
-    todo = [path for path in base.blobs for name in names_named
-            if path == name or path.endswith(f"/{name}") or name.endswith(f"/{path}")]
-    scripts: set[str] = set()
-    imported: set[str] = set()
-    while todo:
-        path = todo.pop()
-        if path in scripts or of_the_product(path):
-            continue
-        scripts.add(path)
-        files, names = imports_of(base, path)
-        imported |= names
-        todo += files
-    return scripts, folders, imported
-
-
-def new_shadows(base: Tree, head: Tree, scripts: set[str], imported: set[str], path: str) -> bool:
-    """A module a change puts beside a judge, or in `src`, that Python would load in place of one of its own."""
-    own = {part for other in base.blobs for part in other[:-3].split("/") if other.endswith(".py")}
-    for folder in {"", "src", *(posixpath.dirname(script) for script in scripts)}:
-        prefix = f"{folder}/" if folder else ""
-        if not path.startswith(prefix):
-            continue
-        top, _, rest = path[len(prefix):].partition("/")
-        if rest and f"{prefix}{top}/__init__.py" not in head.blobs:
-            continue
-        name = top if rest else top.rsplit(".", 1)[0] if top.endswith((".py", ".pyc", ".pyd", ".so")) else ""
-        if name in sys.stdlib_module_names or name in TEST_RUNNER:
-            return True
-        if folder != "src" and name in imported - own:
-            return True
-    return False
-
-
-def glob(pattern: str) -> re.Pattern:
-    """`*` stays inside one folder, `**` does not."""
-    parts = re.split(r"(\*\*|\*)", pattern)
-    return re.compile("".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part) for part in parts))
-
-
-def repo_rows(path: Path, repo: str) -> list[list[str]]:
-    """The rows of judges.txt or lists.txt for this repository (`*` is every one)."""
-    rows = [line.split() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
-    return [row[1:] for row in rows if row[0] in ("*", repo)]
-
-
-def in_a_judging_place(path: str) -> bool:
-    low = path.casefold()
-    *folders, name = low.split("/")
-    return (low.startswith(JUDGING_TREES) or name in JUDGING_NAMES or bool(TEST_RUNNER & set(folders))
-            or (not folders and name.endswith(".py")))
+        return tomllib.loads(text or "")
+    except tomllib.TOMLDecodeError as error:
+        raise CannotJudge(f"{path} cannot be read: {error}") from None
 
 
 def pytest_section(tree: Tree, path: str) -> str:
     """What of a pyproject.toml pytest reads."""
-    text = tree.text(path)
-    if text is None:
-        return ""
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError as error:
-        raise CannotJudge(f"{path} cannot be read: {error}") from None
+    data = pyproject(tree, path)
     found = [data.get("tool", {}).get("pytest"), data.get("project", {}).get("entry-points", {}).get("pytest11")]
     return "" if found == [None, None] else canonical(found)
 
 
-# -- what of the body of `gate` may grow ------------------------------------------------------------------------------------------
-
-def statements(lines) -> list[tuple[str, ...]] | None:
-    """The lines of a script as its top statements, a block being one; None where its blocks do not close."""
-    found: list[tuple[str, ...]] = []
-    block: list[str] = []
-    depth = 0
-    for line in lines:
-        block.append(line)
-        if re.match(r"(?:if|for|while|until|case)\b", line) and not re.search(r";\s*(?:fi|done|esac)$", line):
-            depth += 1
-        elif re.match(r"(?:fi|done|esac)\b", line):
-            depth -= 1
-        if depth < 0:
-            return None
-        if not depth:
-            found.append(tuple(block))
-            block = []
-    return None if block else found
+def is_document(path: str) -> bool:
+    low = path.casefold()
+    if low.startswith("docs/"):
+        return not low.endswith(".py")
+    return low.endswith(".md") and not low.startswith(("tests/", "ci/", "scripts/", ".github/"))
 
 
-def only_fails(statement: tuple[str, ...], known: set[str]) -> bool:
-    """Whether a statement can print or fail and nothing else. `known` are the expressions the body already reads."""
-    def value(match) -> str:
-        return "V" if RESULT_OF.fullmatch(match[0]) or match[0] in known else "$"
-    first = EXPRESSION.sub(value, statement[0])
-    if len(statement) == 1:
-        return SIMPLE.fullmatch(first) is not None
-    inner = statements(statement[1:-1])
-    return (OPENING.fullmatch(first) is not None and statement[-1] == "fi" and inner is not None
-            and all(only_fails(each, known) for each in inner))
+def plugin_files(tree: Tree) -> set[str]:
+    """The files of `src` pyproject.toml declares as plugins of pytest, by entry point or by `-p`."""
+    data = pyproject(tree, "pyproject.toml")
+    named = [str(value).split(":")[0] for value in data.get("project", {}).get("entry-points", {}).get("pytest11", {}).values()]
+    addopts = data.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("addopts", "")
+    named += re.findall(r"-p\s*([\w.]+)", addopts if isinstance(addopts, str) else " ".join(addopts))
+    return {f"src/{name.replace('.', '/')}{end}" for name in named for end in (".py", "/__init__.py")}
 
 
-def only_adds_what_fails(old, new) -> bool:
-    """Whether the body of `gate` is its own statements, all of them and in order, with others that can only print or fail."""
-    lines = code_lines(old)
-    theirs, mine = statements(lines), statements(code_lines(new))
-    # a body read line by line: no string, here document or command that goes on to the next line, and errors stop it
-    if theirs is None or mine is None or any(
-            line.count('"') % 2 or line.count("'") % 2 or "<<" in line or line.startswith("set +")
-            or line.endswith(("\\", "|", "&&", "{", "(")) for line in lines):
+def is_product(base: Tree, head: Tree, plugins: set[str], path: str) -> bool:
+    top, *rest = path.split("/")
+    if top != "src" or len(rest) < 2 or f"src/{rest[0]}/__init__.py" not in base.blobs:
         return False
-    known = set(EXPRESSION.findall(str(old)))
-    # GitHub puts the value of an expression in the script before the shell reads it, in a comment too
-    if any(not (RESULT_OF.fullmatch(found) or found in known) for found in EXPRESSION.findall(str(new))):
-        return False
-    # a last statement whose status is the answer of the step: what comes after it would answer instead
-    answers = bool(theirs) and any(NOT_THE_LAST_WORD.search(CONDITION.sub("", line)) for line in theirs[-1])
-    kept = 0
-    for statement in mine:
-        if kept < len(theirs) and statement == theirs[kept]:
-            kept += 1
-        elif not only_fails(statement, known) or (answers and kept == len(theirs)):
-            return False
-    return kept == len(theirs)
+    return not ("testing" in rest or rest[-1] in ("testing.py", "conftest.py") or path in plugins
+                or any("pytest" in (tree.text(path) or "").lower() for tree in (base, head)))
 
 
-def only_gains_in_gate(base: Tree, head: Tree, path: str) -> bool:
-    """Whether a workflow keeps every line it has, and what it gains is all inside the body of a `gate`, printing or failing."""
-    if path not in base.blobs or path not in head.blobs or base.modes[path] != head.modes[path]:
-        return False
-    before, after = base.text(path), head.text(path)
-    if ODD.search(before) or ODD.search(after):
-        return False
-    rest = iter(after.split("\n"))
-    if not all(line in rest for line in before.split("\n")):
-        return False
+def is_imported(base: Tree, path: str) -> bool:
+    """A test file other files of tests/ import: their helper as much as a test."""
+    stem = posixpath.basename(path)[:-3]
+    done = subprocess.run(["git", "-C", str(base.root), "grep", "-lzwF", stem, base.rev, "--", "tests/"], capture_output=True, check=False)
+    if done.returncode > 1:
+        raise CannotJudge(f"git grep: {done.stderr.decode('utf-8', 'replace').strip()}")
+    names = [row.split(":", 1)[1] for row in done.stdout.decode("utf-8", "replace").split("\0") if row]
+    line = re.compile(rf"^\s*(?:from|import)\s[^#\n]*\b{re.escape(stem)}\b", re.MULTILINE)
+    return any(other != path and line.search(base.text(other) or "") for other in names)
+
+
+# -- a test file that can end or change the whole run -----------------------------------------------------------------------------
+
+def bound_by_imports(module: ast.Module) -> dict[str, str]:
+    """What each name an import binds stands for."""
+    found = {}
+    for node in ast.walk(module):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                found[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                found[alias.asname or alias.name] = f"{'.' * node.level}{node.module or ''}.{alias.name}"
+    return found
+
+
+def origin(node, names: dict[str, str]) -> str:
+    """`os._exit` however a file writes it with names, dots and `getattr`; empty for anything else."""
+    if isinstance(node, ast.Name):
+        return names.get(node.id, node.id)
+    if isinstance(node, ast.Attribute):
+        inner, attr = node.value, node.attr
+    elif (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "getattr" and len(node.args) > 1
+          and isinstance(node.args[1], ast.Constant)):
+        inner, attr = node.args[0], node.args[1].value
+    else:
+        return ""
+    before = origin(inner, names)
+    return f"{before}.{attr}" if before else ""
+
+
+def written_into(node, names: dict[str, str]) -> str:
+    """The imported name a write goes into, or nothing."""
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    return names.get(node.id, "") if isinstance(node, ast.Name) else ""
+
+
+def at_import(module: ast.Module):
+    """(top statement, node) of what runs when a file is imported: not the body of a function, unless the importing code names it,
+    and not what only running the file by hand runs."""
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+    local = {node.name: node for node in module.body if isinstance(node, (*functions, ast.ClassDef))}
+    todo = [(top, top) for top in module.body]
+    followed = set()
+    while todo:
+        top, node = todo.pop()
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
+            todo += [(top, inner) for inner in node.orelse]
+            continue
+        yield top, node
+        if isinstance(node, functions):
+            children = [*node.decorator_list, node.args, *([node.returns] if node.returns else [])]
+        else:
+            children = ast.iter_child_nodes(node)
+        todo += [(top, child) for child in children]
+        if isinstance(node, ast.Name) and node.id in local and node.id not in followed:
+            followed.add(node.id)
+            named = local[node.id]
+            runs = [named] if isinstance(named, functions) else [each for each in named.body if isinstance(each, functions)]
+            todo += [(named, inner) for function in runs for inner in function.body]
+
+
+def run_changes(raw: bytes) -> collections.Counter:
+    """What in a test file can end or change the whole run, each with the top statement it is in."""
+    module = ast.parse(raw)
+    names = bound_by_imports(module)
+    found: collections.Counter = collections.Counter()
+
+    def add(what: str, top) -> None:
+        found[what, ast.dump(top)] += 1
+
+    def read(node) -> str:
+        loads = isinstance(getattr(node, "ctx", ast.Load()), ast.Load)
+        return origin(node, names) if isinstance(node, (ast.Name, ast.Attribute, ast.Call)) and loads else ""
+
+    for top in module.body:
+        for node in ast.walk(top):
+            if read(node) in ENDS_WHEREVER:
+                add(read(node), top)
+    for top, node in at_import(module):
+        if read(node) in ENDS_AT_IMPORT or read(node).startswith("_pytest."):
+            add(read(node), top)
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            imported = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+            if any(name.split(".")[0] == "_pytest" for name in imported):
+                add("_pytest", top)
+        elif isinstance(node, ast.Name) and node.id == "pytest_plugins" and isinstance(node.ctx, ast.Store):
+            add("pytest_plugins", top)
+        elif (isinstance(node, (ast.Attribute, ast.Subscript)) and not isinstance(node.ctx, ast.Load)
+              and written_into(node, names)):
+            add(f"a write into {written_into(node, names)}", top)
+        elif isinstance(node, ast.Call):
+            if origin(node.func, names) in CHANGES_AT_IMPORT:
+                add(origin(node.func, names), top)
+            elif getattr(node.func, "id", "") in ("setattr", "delattr") and node.args and written_into(node.args[0], names):
+                add(f"a write into {written_into(node.args[0], names)}", top)
+    return found
+
+
+def run_trouble(base: Tree, head: Tree, path: str) -> list[str]:
+    """What a change adds to a test file that can end or change the whole run."""
     try:
-        old, new = (yaml.load(text, Loader=yaml.BaseLoader) for text in (before, after))
-    except yaml.YAMLError:
-        return False
-    gained = 0
-    for name, job in jobs_of(old).items():
-        if is_gate(name, job):
-            for was, now in zip(steps_of(job), steps_of(jobs_of(new).get(name, {}))):
-                if "run" in was and "run" in now and only_adds_what_fails(was["run"], now["run"]):
-                    gained += now["run"].count("\n") - was["run"].count("\n")
-                    now["run"] = was["run"]
-    # every line the file gains is a line of such a body: nothing else was written in it, a comment neither
-    return old == new and after.count("\n") - before.count("\n") == gained
+        encoding = tokenize.detect_encoding(io.BytesIO(head.raw(path)).readline)[0]
+        if encoding not in ("utf-8", "utf-8-sig"):
+            return [f"its text is declared as {encoding}"]
+        had = run_changes(base.raw(path)) if path in base.blobs else collections.Counter()
+        return sorted({what for what, _ in run_changes(head.raw(path)) - had})
+    except (SyntaxError, ValueError):
+        return ["Python cannot read it"]
 
 
 # -- what a change of a workflow or of an action takes, in words -------------------------------------------------------------------
@@ -572,25 +479,36 @@ def explain(base: Tree, head: Tree, path: str) -> list[Loss]:
     return found
 
 
-def judge_losses(base: Tree, head: Tree, repo: str) -> list[Loss]:
+def judge_losses(base: Tree, head: Tree) -> list[Loss]:
+    """What the changes of the files that are not free take. The `JUDGE` lines of the test files are printed."""
     changed = sorted(path for path in {*base.blobs, *head.blobs} if base.entry(path) != head.entry(path))
-    patterns = [glob(row[0]) for row in repo_rows(JUDGES_FILE, repo)]
-    scripts, folders, imported = judging_scripts(base)
+    plugins = plugin_files(base) | plugin_files(head)
     found = []
     for path in changed:
-        link = {base.modes.get(path), head.modes.get(path)} & {"120000", "160000"}
-        if (link or in_a_judging_place(path) or path in scripts or any(path.startswith(f"{folder}/") for folder in folders)
-                or any(pattern.fullmatch(path) for pattern in patterns)
-                or new_shadows(base, head, scripts, imported, path)):
-            if is_workflow(path) and only_gains_in_gate(base, head, path):
+        if not {base.modes.get(path), head.modes.get(path)} & {"120000", "160000"}:
+            if is_document(path) or is_product(base, head, plugins, path):
                 continue
-            found += explain(base, head, path) or [Loss(f"{path}, which judges, changes")]
-        elif posixpath.basename(path) == "pyproject.toml" and pytest_section(base, path) != pytest_section(head, path):
+            if TEST_FILE.fullmatch(path) and not (path in base.blobs and is_imported(base, path)):
+                trouble = run_trouble(base, head, path) if path in head.blobs else []
+                if trouble:
+                    found.append(Loss(f"{path} can end or change the whole run: {', '.join(trouble)}"))
+                else:
+                    print(f"JUDGE {path} {'changes, a test file' if path in base.blobs else 'is a new test file'}")
+                continue
+        if posixpath.basename(path) == "pyproject.toml" and pytest_section(base, path) != pytest_section(head, path):
             found.append(Loss(f"{path}: the pytest configuration changes", pytest_section(base, path), pytest_section(head, path)))
+        else:
+            found += explain(base, head, path) or [Loss(f"{path}, which judges, changes")]
     return found
 
 
 # -- the lists --------------------------------------------------------------------------------------------------------------------
+
+def repo_rows(path: Path, repo: str) -> list[list[str]]:
+    """The rows of lists.txt for this repository (`*` is every one)."""
+    rows = [line.split() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
+    return [row[1:] for row in rows if row[0] in ("*", repo)]
+
 
 def atoms(value, path: str = ""):
     """(where, value) of every entry of a list and of every value of a table."""
@@ -776,7 +694,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         base, head = Tree(args.root, args.base), Tree(args.root, args.head)
-        found = judge_losses(base, head, args.repo)
+        found = judge_losses(base, head)
         found += test_losses(args.root, args.base, args.head, Path(args.scripts) if args.scripts else None)
         found += list_losses(base, head, args.repo)
     except CannotJudge as error:

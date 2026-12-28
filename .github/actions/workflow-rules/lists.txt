@@ -1,4 +1,4 @@
-# The lists that excuse something and the registries: `<owner/repo or *> <path> [mode]` (verdict.py, rules 2 and 3).
+# The lists that excuse something and the registries: `<owner/repo or *> <path> [mode]` (verdict.py).
 # mode: `new` (default) every entry and value; `field:<name>` the rows that gain or change this field; `py:<NAMES>` the module constants;
 # `bounds:<key>+|-|~<n>,...` the numbers of a judge that may only tighten; `new@<key>` only what is under that key.
 # `rows[@<key>][:<field>+|*,...]` a registry: every row stays; a field marked `+` may gain entries or go up, `*` may change.
