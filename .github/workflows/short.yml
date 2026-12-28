@@ -119,9 +119,41 @@ jobs:
             oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 = ubuntu-24.04
       - name: the documents say what the workflows do
         uses: ./.github/actions/workflow-map
-      # The tests that only read files. They also run in `tests` with the whole suite, on both systems: here they fail in a minute instead of
-      # after the legs (ci/pytest-os.json says why one system is enough here).
+      # The tests that only read files, and THE CENSUSES: the tests that scan every test file, workflow or script, so a change is judged by them
+      # without naming one (tests/test_the_short_check_runs_the_censuses.py holds the list). They also run in `tests` with the whole suite, on both
+      # systems: here they fail in about a minute instead of after the legs (ci/pytest-os.json says why one system is enough here).
       - name: the checks of the tree that the suite would find late
         run: >-
-          python -m pytest -q -rs tests/test_every_test_file_is_in_a_suite_of_a_round.py tests/test_the_zone_name_is_the_one_windows_shows.py
+          python -m pytest -q -rs -n 4 --dist loadfile --max-worker-restart 0
+          tests/test_a_real_site_is_attempted_in_a_file_of_its_own.py
+          tests/test_a_stand_in_engine_is_one_process.py
+          tests/test_every_juggler_entry_is_exercised_by_an_e2e.py
+          tests/test_every_module_the_tests_import_is_declared.py
+          tests/test_every_test_file_is_in_a_suite_of_a_round.py
+          tests/test_every_test_file_the_series_gate_gives_the_binary_reads_it.py
+          tests/test_marker_vocabulary.py
+          tests/test_no_file_arms_a_gil_free_thread_dump.py
+          tests/test_no_test_replaces_a_function_of_the_time_module.py
+          tests/test_regressions_registry.py
+          tests/test_the_release_gate_declares_its_perimeter.py
+          tests/test_tests_use_no_seconds_only_outcomes.py
+          tests/test_the_core_keeps_no_memory_cache.py
+          tests/test_a_toy_repository_ignores_the_hooks_repository.py
+          tests/test_no_machine_paths_in_the_repo.py
+          tests/test_a_tar_in_a_workflow_is_given_no_path.py
+          tests/test_ci_downloads_are_authenticated.py
+          tests/test_ci_linux_jobs_read_no_mirror.py
+          tests/test_ci_runs_once_per_commit.py
+          tests/test_ci_windows_temp_is_on_d.py
+          tests/test_every_action_is_pinned_by_commit_sha.py
+          tests/test_every_job_that_runs_pytest_has_a_ceiling.py
+          tests/test_every_pytest_selection_runs_on_linux_and_windows.py
+          tests/test_every_windows_runner_is_at_least_build_26100.py
+          tests/test_every_xvfb_run_keeps_its_server_when_the_last_client_leaves.py
+          tests/test_the_legacy_surface_is_gone.py
+          tests/test_way_in.py
+          tests/test_ci_scripts_read_a_command_in_utf8.py
+          tests/test_a_step_asks_the_network_more_than_once.py
+          tests/test_the_zone_name_is_the_one_windows_shows.py
           tests/test_seal_version.py
+          tests/test_the_short_check_runs_the_censuses.py

@@ -29,7 +29,9 @@ git config core.hooksPath .githooks       # the pre-push hook: name scan, disclo
 2. Push the branch and open a pull request: the `gate` job of `.github/workflows/ci.yml` decides. Pull requests to
    `main` go through the merge queue. While writing, `python -m pytest <test file>` runs the file you changed.
    Every round starts with the short check (`.github/workflows/short.yml`, one to two minutes: lint, the registry of
-   regressions, the language of the repository, the rules of the workflows, the documents against the workflows) and
+   regressions, the language of the repository, the rules of the workflows, the documents against the workflows,
+   and the censuses, the tests that scan every test file, workflow or script, listed in
+   `tests/test_the_short_check_runs_the_censuses.py`) and
    nothing else starts until it is green. A push of a branch without a pull request runs the short check only, and a push
    to `main` of a commit the merge queue has tested on the same machine images does not run the long jobs again. One of those is the install of the
    change's own wheel as a user does it (`.github/workflows/user-install.yml` with `source: git`). Nothing runs on a date.
