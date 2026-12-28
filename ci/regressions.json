@@ -1869,6 +1869,50 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_no_job_that_checks_out_lets_a_fetch_crawl_until_its_time_limit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a git fetch the server answered slowly never fell under the 1000 B/s limit, so it held its job until the time limit and nothing tried it again",
+  "fix": "oss-invisible/core@3979a481ce84aa64a9d393ac93311434d49fc40f",
+  "pr": "oss-invisible/core#565",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_a_step_that_fetches_blobs_by_itself_is_tried_three_times",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the checkout of the engine's partial clone, which fetches the files it brings in by itself, was tried once",
+  "fix": "oss-invisible/core@3979a481ce84aa64a9d393ac93311434d49fc40f",
+  "pr": "oss-invisible/core#565",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_the_third_try_waits_for_a_slow_transfer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "three tries of a fetch of blobs were cut alike on a runner slower than 50 kB/s",
+  "fix": "oss-invisible/core@d828e5cf85764484cc74f9d88ade3d85b06d65c2",
+  "pr": "oss-invisible/core#565",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_published_names.py::test_an_address_under_a_reserved_top_level_name_is_green",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "published-names reported an address under a top-level name reserved by RFC 2606 and 6761, such as a test's proxy, as a person's e-mail address",
+  "fix": "oss-invisible/core@d406e5512fe05dccae506d5a7859ad5af0b55214",
+  "pr": "oss-invisible/core#565",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_headless_display_job_runs_the_real_xvfb_cases_behind_the_gate.py::test_a_job_of_ci_runs_the_real_xvfb_cases_of_test_headless_behind_the_gate",
   "os": [
    "linux",
