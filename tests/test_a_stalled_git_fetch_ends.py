@@ -24,9 +24,7 @@ def test_every_workflow_that_checks_out_ends_a_stalled_fetch():
     docs = {path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for path in WORKFLOWS.glob("*.yml")}
     checking_out = sorted(name for name, doc in docs.items() if "actions/checkout@" in str(doc))
     assert "publish.yml" in checking_out, checking_out
-    # guard.yml is rewritten by core#559, which adds the two variables there: that change removes its name from this list, and the list is empty from
-    # then on. No other workflow may be named.
-    assert unbounded(docs) == ["guard.yml"]
+    assert unbounded(docs) == []
 
 
 def test_a_workflow_without_the_limits_is_named():
