@@ -10,6 +10,7 @@ import ast
 import hashlib
 import hmac
 import importlib.util
+import io
 import json
 import subprocess
 import sys
@@ -28,6 +29,7 @@ _spec.loader.exec_module(pn)
 
 KEY = "0123456789abcdef" * 4
 NAMES = ["zorblat quux", "vexillum"]
+PARTS = ["grubnix"]
 ROOT_DIR = "qqbench"
 REPO = "example-org/example-repo"
 BS = chr(92)
@@ -42,10 +44,12 @@ def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def write_list(path, names=NAMES, roots=(("c", ROOT_DIR),), allowed=(), key=KEY, edit=None):
+def write_list(path, names=NAMES, roots=(("c", ROOT_DIR),), allowed=(), key=KEY, edit=None, parts=PARTS, more=()):
     rows = ["name " + mac(key, sha(n)) for n in names]
+    rows += ["part " + mac(key, sha(n)) for n in parts]
     rows += ["path " + mac(key, sha("path\0%s\0%s" % r)) for r in roots]
     rows += ["allow " + mac(key, "allow\0%s\0%s\0%s" % (repo, rel, sha(name))) for repo, rel, name in allowed]
+    rows += list(more)
     control = "control " + mac(key, "control\0" + "\n".join(rows))
     if edit:
         rows = edit(rows)
@@ -90,8 +94,29 @@ def repo(tmp_path):
     return Repo(tmp_path / "repo")
 
 
+class GitHub:
+    """What the public API answers to "the pull requests of this commit"; every request is kept."""
+
+    def __init__(self):
+        self.pulls, self.asked, self.down = {}, [], False
+
+    def __call__(self, request, timeout=None):
+        self.asked.append(request)
+        if self.down:
+            raise OSError("vexillum: no answer")
+        commit = request.full_url.split("/commits/")[1].split("/")[0]
+        return io.BytesIO(json.dumps(self.pulls.get(commit, [])).encode())
+
+
 @pytest.fixture
-def run(tmp_path, repo, capsys):
+def github(monkeypatch):
+    fake = GitHub()
+    monkeypatch.setattr(pn, "urlopen", fake, raising=False)
+    return fake
+
+
+@pytest.fixture
+def run(tmp_path, repo, capsys, github):
     """One run of the check as the job makes it: returns (exit code, everything it printed)."""
     default = write_list(tmp_path / "names.hmac")
 
@@ -134,7 +159,7 @@ def merge_group(repo):
 
 def silent(printed, *secrets):
     low = printed.lower()
-    for s in ("zorblat", "quux", "vexillum", ROOT_DIR, *secrets):
+    for s in ("zorblat", "quux", "vexillum", "grubnix", ROOT_DIR, *secrets):
         assert s.lower() not in low, "the public log repeats %r:\n%s" % (s, printed)
 
 
@@ -180,12 +205,37 @@ def test_a_longer_word_that_contains_a_name_is_not_the_name(repo, run):
     assert run()[0] == 0
 
 
+@pytest.mark.parametrize("written", ["xxgrubnixyy", "grubnix2", "GrubNix", "my_grubnix_box", "agrub-niXz", "Grub Nix"])
+def test_a_part_of_ours_is_found_inside_a_word(repo, run, written):
+    repo.commit("a change", {"a.txt": "at " + written + " now\n"})
+    code, printed = run()
+    assert code == 1 and "1 x listed name in an added line" in printed, printed
+    silent(printed, written)
+
+
+def test_three_words_apart_are_not_the_part(repo, run):
+    repo.commit("a change", {"a.txt": "a grub or a nix\n"})
+    code, printed = run()
+    assert code == 0, printed
+
+
+def test_an_exception_holds_for_a_part_too(tmp_path, repo, run):
+    listed = write_list(tmp_path / "allowed.hmac", allowed=[(REPO, "docs/about.md", "grubnix")])
+    repo.commit("a change", {"docs/about.md": "the grubnixes explained\n"})
+    code, printed = run(listed=listed)
+    assert code == 0, printed
+    repo.commit("another", {"other.md": "the grubnixes explained\n"})
+    assert run(listed=listed)[0] == 1
+
+
 def test_what_the_base_already_has_is_green(tmp_path, repo, run):
     repo.git("checkout", "-q", "main")
     repo.base = repo.commit("old", {"old.txt": "vexillum\n", "vexillum.md": "x\n"})
     repo.git("update-ref", "refs/remotes/origin/main", "main")
     repo.git("checkout", "-q", "-B", "work")
-    repo.commit("a change", {"old.txt": "vexillum\nmore\n", "vexillum.md": "x\ny\n"})
+    # the same line added a second time, and a file of the base removed and put back: both are "added" to git
+    repo.commit("a change", {"old.txt": "vexillum\nmore\nvexillum\n", "vexillum.md": None})
+    repo.commit("put it back", {"vexillum.md": "x\n"})
     code, printed = run()
     assert code == 0, printed
     repo.commit("another", {"new.txt": "vexillum\n"})
@@ -281,6 +331,15 @@ def test_a_list_that_cannot_be_trusted_is_red(tmp_path, repo, run, listed, why):
     assert code == 2 and why in printed, printed
 
 
+@pytest.mark.parametrize("row", ["name zorblat", "word " + "a" * 64, "name " + "a" * 63])
+def test_a_row_that_is_not_a_kind_and_a_hash_is_red(tmp_path, repo, run, row):
+    listed = write_list(tmp_path / "shape.hmac", more=[row])
+    repo.commit("a change", {"a.txt": "text\n"})
+    code, printed = run(listed=listed)
+    assert code == 2 and "a row is not" in printed, printed
+    silent(printed)
+
+
 def test_a_wrong_key_is_red(repo, run):
     repo.commit("a change", {"a.txt": "text\n"})
     code, printed = run(key="f" * 64)
@@ -355,19 +414,169 @@ def test_an_attribute_file_of_the_change_does_not_hide_a_line(repo, run):
     assert code == 1, printed
 
 
+def test_git_sees_neither_a_secret_nor_the_repository_of_a_hook(repo, monkeypatch):
+    names = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX", "GIT_NAMESPACE", "INVISIBLE_NAMES_KEY", "GITHUB_TOKEN")
+    for name in names:
+        monkeypatch.setenv(name, "x")
+    env = pn.Git(repo.root).env
+    assert not sorted(set(names) & {k.upper() for k in env})
+
+
+@pytest.mark.parametrize("setting", ["textconv", "command"])
+def test_a_diff_program_of_the_checkout_does_not_hide_a_line(repo, run, setting):
+    repo.commit("a change", {"a.txt": "vexillum\n"})
+    attributes = repo.root / ".git" / "info" / "attributes"
+    attributes.parent.mkdir(exist_ok=True)
+    attributes.write_text("*.txt diff=hide\n", encoding="utf-8")
+    repo.git("config", "diff.hide." + setting, "true")
+    code, printed = run()
+    assert code == 1, printed
+
+
+def test_a_file_born_binary_and_turned_into_text_is_read(repo, run):
+    """No commit of the range shows these lines (git says "Binary files differ" both times): the net change does."""
+    repo.commit("a change", {"a.txt": "vexillum\n\0\n"})
+    repo.commit("now it is text", {"a.txt": "vexillum\n"})
+    code, printed = run()
+    assert code == 1, printed
+
+
+def merge_main_into_work(repo, main_files, resolution=()):
+    """main moves on, work takes it in; `resolution` is what the merge commit changes on top of both."""
+    repo.git("checkout", "-q", "main")
+    tip = repo.commit("main moves on", main_files)
+    repo.git("update-ref", "refs/remotes/origin/main", "main")
+    repo.git("checkout", "-q", "work")
+    repo.git("merge", "-q", "--no-ff", "--no-commit", "main")
+    repo.commit("Merge main", resolution)
+    return tip
+
+
+def test_a_clean_merge_of_main_is_green(repo, run):
+    repo.commit("a change", {"a.txt": "text\n"})
+    repo.base = merge_main_into_work(repo, {"b.txt": "public\n"})
+    code, printed = run()
+    assert code == 0, printed
+
+
+def test_what_main_had_and_took_out_is_not_brought_by_the_merge_that_took_it_in(repo, run):
+    """The branch took main in while main had the name, and again after main removed it: that history is already public."""
+    repo.commit("a change", {"a.txt": "text\n"})
+    merge_main_into_work(repo, {"vexillum.md": "vexillum\n"})
+    repo.base = merge_main_into_work(repo, {"vexillum.md": None})
+    code, printed = run()
+    assert code == 0, printed
+
+
+@pytest.mark.parametrize("rel, resolution", [("a.txt", {"a.txt": "text\nvexillum\n"}), ("vexillum.md", {"vexillum.md": "x\n"})])
+def test_a_name_that_only_the_resolution_of_a_merge_brings_is_red_even_if_taken_out_again(repo, run, rel, resolution):
+    repo.commit("a change", {"a.txt": "text\n"})
+    repo.base = merge_main_into_work(repo, {"b.txt": "public\n"}, resolution)
+    repo.commit("take it out", {rel: None if rel != "a.txt" else "text\n"})
+    code, printed = run()
+    assert code == 1, printed
+    silent(printed)
+
+
+def test_a_long_lived_branch_that_takes_main_in_does_not_answer_for_it(repo, run):
+    before = repo.commit("a change", {"a.txt": "text\n"})
+    merge_main_into_work(repo, {"vexillum.md": "vexillum\n"})
+    code, printed = run(event="push", payload=push(repo, ref="refs/heads/release/1", before=before))
+    assert code == 0, printed
+
+
+@pytest.mark.parametrize("before", [ZERO, "1" * 40])
+def test_a_push_to_main_without_the_commit_it_had_is_red(repo, run, before):
+    repo.commit("a change", {"a.txt": "text\n"})
+    repo.git("checkout", "-q", "main")
+    repo.git("merge", "-q", "--ff-only", "work")
+    repo.git("update-ref", "refs/remotes/origin/main", "main")
+    code, printed = run(event="push", payload=push(repo, ref="refs/heads/main", before=before))
+    assert code == 2 and "before this push" in printed, printed
+
+
+@pytest.mark.parametrize("event", ["schedule", "pull_request_target", "issue_comment", ""])
+def test_an_event_the_check_does_not_know_is_red(repo, run, event):
+    repo.commit("a change", {"a.txt": "text\n"})
+    code, printed = run(event=event, payload={"repository": {"default_branch": "main"}})
+    assert code == 2 and "event" in printed, printed
+
+
+def test_a_run_by_hand_with_nothing_to_read_is_red(repo, run):
+    repo.git("checkout", "-q", "main")
+    code, printed = run(event="workflow_dispatch", payload={"repository": {"default_branch": "main"}})
+    assert code == 2 and "no commit" in printed, printed
+
+
+def merged_pull(title="a change", body="what it does", branch="work"):
+    return {"number": 7, "title": title, "body": body, "head": {"ref": branch}}
+
+
+def push_to_main(repo):
+    repo.git("checkout", "-q", "main")
+    repo.git("merge", "-q", "--ff-only", "work")
+    repo.git("update-ref", "refs/remotes/origin/main", "main")
+    return push(repo, ref="refs/heads/main", before=repo.base)
+
+
+@pytest.mark.parametrize("event, payload", [("merge_group", merge_group), ("push", push_to_main)])
+@pytest.mark.parametrize("field, where", [("title", "pull request title"), ("body", "pull request body"),
+                                          ("branch", "branch name")])
+def test_the_text_of_a_pull_request_is_read_again_where_it_enters(repo, run, github, event, payload, field, where):
+    """A fork gets no secret on its pull request: the queue and the push to main ask GitHub for the text."""
+    head = repo.commit("a change", {"a.txt": "text\n"})
+    github.pulls[head] = [merged_pull(**{field: "fix/vexillum-probe"})]
+    code, printed = run(event=event, payload=payload(repo))
+    assert code == 1 and where in printed, printed
+    silent(printed)
+
+
+def test_github_is_asked_for_each_commit_with_the_token_of_the_job(repo, run, github):
+    first = repo.commit("one", {"a.txt": "text\n"})
+    second = repo.commit("two", {"b.txt": "text\n"})
+    code, printed = run(event="merge_group", payload=merge_group(repo),
+                        env={"GITHUB_TOKEN": "a-token", "GITHUB_API_URL": "https://api.example.org"})
+    assert code == 0, printed
+    assert [r.full_url for r in github.asked] == [
+        "https://api.example.org/repos/%s/commits/%s/pulls?per_page=100" % (REPO, c) for c in (first, second)]
+    assert {r.get_header("Authorization") for r in github.asked} == {"Bearer a-token"}
+    assert "a-token" not in printed
+
+
+@pytest.mark.parametrize("event, payload", [("pull_request", pull_request), ("push", push)])
+def test_github_is_not_asked_outside_the_queue_and_the_long_lived_branches(repo, run, github, event, payload):
+    repo.commit("a change", {"a.txt": "text\n"})
+    assert run(event=event, payload=payload(repo))[0] == 0
+    assert not github.asked
+
+
+def test_text_that_cannot_be_asked_for_is_red(repo, run, github):
+    repo.commit("a change", {"a.txt": "text\n"})
+    github.down = True
+    code, printed = run(event="merge_group", payload=merge_group(repo))
+    assert code == 2 and "pull requests of the commits cannot be read" in printed, printed
+    silent(printed, "no answer")
+
+
 def test_a_line_that_looks_like_a_diff_header_does_not_blind_the_reader(repo, run):
     repo.commit("a change", {"a.txt": "++ b/elsewhere\nvexillum\n"})
     code, printed = run()
     assert code == 1 and "1 x listed name in an added line" in printed, printed
 
 
-def test_a_shallow_checkout_is_red(tmp_path, repo, run):
+@pytest.mark.parametrize("depth", ["1", "2"])
+def test_a_shallow_checkout_is_red(tmp_path, repo, run, depth):
+    """Depth 2 has both ends of the range: only the check itself stops a history that is cut."""
+    repo.git("checkout", "-q", "main")
+    repo.base = repo.commit("a second commit on main", {"b.txt": "public\n"})
+    repo.git("checkout", "-q", "-B", "work")
     repo.commit("a change", {"a.txt": "text\n"})
     shallow = tmp_path / "shallow"
-    subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", "work", repo.root.as_uri(), str(shallow)], check=True,
+    subprocess.run(["git", "clone", "-q", "--depth", depth, "--branch", "work", repo.root.as_uri(), str(shallow)], check=True,
                    capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
     code, printed = run(root=shallow)
-    assert code == 2 and "fetch-depth: 0" in printed, printed
+    assert code == 2 and "This checkout is shallow" in printed, printed
 
 
 def test_a_range_git_does_not_know_is_red(repo, run):
@@ -410,11 +619,12 @@ def test_the_log_of_a_red_run_gives_the_command_that_shows_the_places(tmp_path, 
 
 def test_the_action_hands_the_key_to_its_own_script_and_to_nothing_else():
     action = yaml.safe_load((ACTION / "action.yml").read_text(encoding="utf-8"))
-    assert list(action["inputs"]) == ["key"]
+    assert list(action["inputs"]) == ["key", "token"]
+    assert action["inputs"]["token"]["default"] == "${{ github.token }}"
     assert action["runs"]["using"] == "composite"
     (step,) = action["runs"]["steps"]
     assert "uses" not in step, "a step of another action would see the job that holds the key"
-    assert step["env"] == {"INVISIBLE_NAMES_KEY": "${{ inputs.key }}"}
+    assert step["env"] == {"INVISIBLE_NAMES_KEY": "${{ inputs.key }}", "GITHUB_TOKEN": "${{ inputs.token }}"}
     assert step["run"].strip() == 'python3 -I "$GITHUB_ACTION_PATH/published_names.py"'
 
 
@@ -442,3 +652,4 @@ def test_the_list_in_the_action_is_one_the_script_can_read():
         pytest.fail("names.hmac is not there: the check would be red in every repository")
     rows, control = pn.read_list(listed)
     assert any(r.startswith("name ") for r in rows) and control
+    assert any(r.startswith("part ") for r in rows), "the name of ours is not looked for inside a word"

@@ -12,6 +12,7 @@ stop a word before it is public.
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -27,28 +28,36 @@ The `gate` of the workflow has the job in its `needs` and demands `success` of i
 ## What it reads
 
 The added lines, the names of added files and the commit messages of the range, both the net change and every commit of
-it; the title, the body and the branch name of a pull request. A line the base already has in the same file, and a
-file the base already has, are not counted.
+it (of a merge commit, what none of its parents has); the title, the body and the branch name of the pull request. A
+line the base already has in the same file, and a file the base already has, are not counted. Binary files are not read.
 
-| Event | Range | Already public |
-|---|---|---|
-| pull request | merge base to head | the base |
-| merge queue | the group | its base |
-| push to the default branch, `release/**`, `engine/**` | before to after | before (and the default branch) |
-| push to another branch, anything else | merge base with the default branch to head | the default branch |
+| Event | Range | Already public | Text of the pull request |
+|---|---|---|---|
+| pull request | merge base to head | the base | from the event |
+| merge queue | the group | its base | asked to GitHub for each commit |
+| push to the default branch, `release/**`, `engine/**` | before to after | before (and the default branch) | asked to GitHub for each commit |
+| push to another branch | merge base with the default branch to head | the default branch | none |
+| run by hand | merge base with the default branch to head | the default branch | none |
+
+Red, because a green would say nothing: any other event, a run by hand with no commit to read, a push to the default
+branch without the commit it had, a shallow checkout, a pull request text GitHub does not give.
 
 A pull request from a fork, or by Dependabot, gets no secret: the job says
-`not checked here: read again in the merge queue / on the push`, checks what needs no list, and the listed names are
-read in the merge queue or on the push to the default branch. Every other run without the key is red.
+`not checked here: read again in the merge queue / on the push`, checks what needs no list, and the listed names, the
+title, the body and the branch name included, are read in the merge queue or on the push to the default branch. Every
+other run without the key is red. In a repository without a merge queue that reading comes after the merge; a title or
+body changed later is not read again.
 
 ## The list
 
-`names.hmac` holds `HMAC-SHA256(key, sha256(name))` for each name, for each directory of ours and for each exception,
-and a last control row that only the right key matches. It is written by the holder of the key, never by hand. A new
-name is a new commit of this file, and every workflow then cites that commit.
+`names.hmac` holds `HMAC-SHA256(key, sha256(name))` for each name, for each name of ours that is also looked for inside
+a word, for each directory of ours and for each exception, and a last control row that only the right key matches. It is
+written by the holder of the key, never by hand. A new name is a new commit of this file, and every workflow then cites
+that commit.
 
 A name matches across case, punctuation and line-internal separators, over runs of up to three words; a longer word
-that contains it does not match. Binary files are not read.
+that contains it does not match. A name of ours is found inside a longer word too, and across two words that follow
+each other.
 
 ## The log
 

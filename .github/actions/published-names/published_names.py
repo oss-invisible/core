@@ -2,10 +2,12 @@
 
 In a run it takes the range from the event and reads, as data only: the added lines, the names of added files and the
 commit messages of the range (the net change and every commit of it, because a public history keeps what a later commit
-removes), and the title, the body and the branch name of a pull request. What the base already has is not counted.
+removes; of a merge, what no parent has), and the title, the body and the branch name of the pull request: from the
+event on the pull request, from GitHub's API in the merge queue and on a push to a long-lived branch, where the pull
+request of a fork is read for the listed names too. What the base already has is not counted.
 
 The listed names are in names.hmac as HMAC-SHA256(key, sha256(name)): without the key nobody can try a word against
-the list. The log is public, so it says how many, of which kind and in which sort of place, never the word, the file or
+the list. A name is a run of whole words; a `part` row, for names of ours, is also found inside a word. The log is public, so it says how many, of which kind and in which sort of place, never the word, the file or
 the line. On a PC, with the key in the environment, --show gives the places.
 
 Exit 0 clean (or a pull request that gets no secret, said in the log), 1 something found, 2 the check cannot be made.
@@ -23,6 +25,7 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 KEY_VARIABLE = "INVISIBLE_NAMES_KEY"
 ZERO = "0" * 40
@@ -30,6 +33,7 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 LONG_LIVED = ("release/", "engine/")
 NOT_CHECKED = "not checked here: read again in the merge queue / on the push"
 MAX_WORDS = 3  # the longest listed name, in words
+PART_LENGTHS = range(4, 17)  # the lengths a `part` row may have; the row does not say which
 WORD = re.compile(r"[a-z0-9]+")
 # A directory at the root of a drive, as Windows, Git Bash or WSL write it; which ones are ours is in the list.
 DRIVE_ROOT = re.compile(r"(?i)(?:\b([a-z]):[\\/]+|(?<![\w.])/([a-z])/|/mnt/([a-z])/)([a-z0-9_.-]+)")
@@ -75,7 +79,7 @@ def read_list(path: Path) -> tuple[list[str], str]:
     except (OSError, UnicodeError):
         raise Cannot("The list cannot be read.") from None
     rows = [line for line in lines if line and not line.startswith("#")]
-    if any(not re.fullmatch(r"(?:name|path|allow|control) [0-9a-f]{64}", row) for row in rows):
+    if any(not re.fullmatch(r"(?:name|part|path|allow|control) [0-9a-f]{64}", row) for row in rows):
         raise Cannot("The list cannot be read: a row is not `<kind> <64 hex>`.")
     if not any(row.startswith("name ") for row in rows):
         raise Cannot("The list lists no name.")
@@ -91,20 +95,35 @@ class Listed:
         if not hmac.compare_digest(control, mac(key, "control\0" + "\n".join(rows))):
             raise Cannot("The list does not open with this key: the key is not the one that wrote it, or the file was edited.")
         self.key = key
-        self.rows = {kind: {row.split()[1] for row in rows if row.startswith(kind + " ")} for kind in ("name", "path", "allow")}
+        self.rows = {kind: {row.split()[1] for row in rows if row.startswith(kind + " ")} for kind in ("name", "part", "path", "allow")}
         self._seen: dict[str, bool] = {}
+        self._parts: dict[str, set[str]] = {}
+
+    def _is(self, kind: str, text: str) -> bool:
+        if (kind, text) not in self._seen:
+            self._seen[kind, text] = mac(self.key, sha256(text)) in self.rows[kind]
+        return self._seen[kind, text]
+
+    def parts(self, joined: str) -> set[str]:
+        """The sha256 of every `part` row that is inside these letters and digits."""
+        if joined not in self._parts:
+            self._parts[joined] = {sha256(joined[at:at + size]) for size in PART_LENGTHS
+                                   for at in range(len(joined) - size + 1) if self._is("part", joined[at:at + size])}
+        return self._parts[joined]
 
     def names(self, text: str) -> set[str]:
-        """The sha256 of every listed name that a run of 1..MAX_WORDS words of the text is."""
+        """The sha256 of every listed name that a run of 1..MAX_WORDS words of the text is, and of every part of ours
+        inside a word or across two that follow each other."""
         words = WORD.findall(text.lower())
         found = set()
         for start in range(len(words)):
             for end in range(start + 1, min(start + MAX_WORDS, len(words)) + 1):
                 run = " ".join(words[start:end])
-                if run not in self._seen:
-                    self._seen[run] = mac(self.key, sha256(run)) in self.rows["name"]
-                if self._seen[run]:
+                if self._is("name", run):
                     found.add(sha256(run))
+        if self.rows["part"]:
+            for pair in zip(words, words[1:] + [""]):
+                found |= self.parts("".join(pair))
         return found
 
     def own_directory(self, text: str) -> bool:
@@ -153,7 +172,7 @@ class Git:
 
     def __init__(self, root: Path):
         self.root = root
-        self.env = {k: v for k, v in os.environ.items() if k.upper() not in (*GIT_DROP, KEY_VARIABLE)}
+        self.env = {k: v for k, v in os.environ.items() if k.upper() not in (*GIT_DROP, KEY_VARIABLE, "GITHUB_TOKEN")}
         self.env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
         self._files: dict[tuple[str, str], set[str]] = {}
 
@@ -171,7 +190,7 @@ class Git:
         return self.run(*args).stdout.decode("utf-8", "replace")
 
     def commit(self, name: str) -> str | None:
-        done = self.run("rev-parse", "--verify", "-q", "--end-of-options", name + "^{commit}", check=False)
+        done = self.run("rev-parse", "--verify", "-q", name + "^{commit}", check=False)
         return None if done.returncode else done.stdout.decode().strip()
 
     def required(self, name: str) -> str:
@@ -227,10 +246,35 @@ class Git:
 
 
 class Change:
-    """What one run has to read: commits start..head, what is public already, and the texts of a pull request."""
+    """What one run has to read: commits start..head, what is public already, and the texts of a pull request (the
+    event's, or with `ask` those GitHub has for each commit)."""
 
-    def __init__(self, start: str, head: str, public: list[str], texts=(), no_secret: bool = False):
+    def __init__(self, start: str, head: str, public: list[str], texts=(), no_secret: bool = False, ask: str = ""):
         self.start, self.head, self.public, self.texts, self.no_secret = start, head, public, list(texts), no_secret
+        self.ask = ask  # the repository to ask, "" for none
+
+
+def pull_texts(pull: dict) -> list[tuple[str, str]]:
+    return [("the pull request title", pull.get("title") or ""),
+            *(("the pull request body", line) for line in (pull.get("body") or "").splitlines()),
+            ("the branch name", pull["head"].get("ref") or "")]
+
+
+def texts_of_the_commits(repository: str, shas: list[str], env) -> list[tuple[str, str]]:
+    """Title, body and branch name of every pull request that holds one of the commits, from GitHub's public API."""
+    api = env.get("GITHUB_API_URL") or "https://api.github.com"
+    token = env.get("GITHUB_TOKEN")
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "published-names",
+               **({"Authorization": "Bearer " + token} if token else {})}
+    pulls = {}
+    try:
+        for sha in shas:
+            request = Request("%s/repos/%s/commits/%s/pulls?per_page=100" % (api, repository, sha), headers=headers)
+            with urlopen(request, timeout=30) as answer:
+                pulls.update((pull["number"], pull_texts(pull)) for pull in json.load(answer))
+    except Exception:
+        raise Cannot("The pull requests of the commits cannot be read from GitHub.") from None
+    return [text for texts in pulls.values() for text in texts]
 
 
 def change_of_event(git: Git, env) -> Change | None:
@@ -251,31 +295,36 @@ def change_of_event(git: Git, env) -> Change | None:
         base, head = git.required(pull["base"]["sha"]), git.required(pull["head"]["sha"])
         source = (pull["head"].get("repo") or {}).get("full_name")
         author = (pull.get("user") or {}).get("login")
-        texts = [("the pull request title", pull.get("title") or ""),
-                 *(("the pull request body", line) for line in (pull.get("body") or "").splitlines()),
-                 ("the branch name", pull["head"].get("ref") or "")]
-        return Change(git.merge_base(base, head), head, [base], texts,
+        return Change(git.merge_base(base, head), head, [base], pull_texts(pull),
                       no_secret=source != repository.get("full_name") or author == "dependabot[bot]")
     if event == "merge_group":
         group = payload["merge_group"]
         base, head = git.required(group["base_sha"]), git.required(group["head_sha"])
-        return Change(base, head, [base])
+        return Change(base, head, [base], ask=repository["full_name"])
     if event == "push":
         if payload["after"] == ZERO:
             return None
         head = git.required(payload["after"])
         branch = payload["ref"].removeprefix("refs/heads/")
+        lasting = branch == default or branch.startswith(LONG_LIVED)
+        ask = repository["full_name"] if lasting else ""
         before = None if payload.get("before") in (None, ZERO) else git.commit(payload["before"])
-        if before and (branch == default or branch.startswith(LONG_LIVED)):
+        if before and lasting:
             public = [before] if branch == default or not origin else [before, origin]
-            return Change(before, head, public)
+            return Change(before, head, public, ask=ask)
         if branch == default:
             raise Cannot("The commit the default branch had before this push is not in this checkout.")
-        return from_default(head)
-    return from_default(git.required("HEAD"))
+        return from_default(head, ask=ask)
+    if event == "workflow_dispatch":
+        change = from_default(git.required("HEAD"))
+        if change.start == change.head:
+            raise Cannot("A run by hand has no commit to read here: this check says nothing about what is already on "
+                         "the default branch.")
+        return change
+    raise Cannot("This check does not know the event that started the run.")
 
 
-def scan(git: Git, change: Change, listed: Listed | None, repo: str) -> tuple[dict, int, int]:
+def scan(git: Git, change: Change, listed: Listed | None, repo: str, env) -> tuple[dict, int, int]:
     """(findings, number of commits, binary files not read). A finding is (kind, where, path or commit, text) -> place."""
     findings: dict[tuple[str, str, str, str], str] = {}
     unread: set[str] = set()
@@ -284,25 +333,33 @@ def scan(git: Git, change: Change, listed: Listed | None, repo: str) -> tuple[di
         for kind in kinds(text, listed, allowed_at):
             findings.setdefault((kind, where, at, text), place)
 
-    def files(old: str, new: str) -> None:
-        for name in git.added_names(old, new):
+    def files(olds: list[str], new: str) -> None:
+        """What `new` adds to `olds[0]`; of a merge, only what it adds to every parent (the rest is read in the commits
+        of the branches, or is public)."""
+        names = git.added_names(olds[0], new)
+        lines = list(git.added_lines(olds[0], new, unread))
+        for old in olds[1:]:
+            in_names = set(git.added_names(old, new))
+            in_lines = {(path, text) for path, _, text in git.added_lines(old, new, unread)}
+            names = [name for name in names if name in in_names]
+            lines = [(path, number, text) for path, number, text in lines if (path, text) in in_lines]
+        for name in names:
             if not any(git.has_path(ref, name) for ref in change.public):
                 add(FILE_NAME, name, name, name, (repo, name))
-        for path, number, text in git.added_lines(old, new, unread):
+        for path, number, text in lines:
             if not any(text in git.lines_of(ref, path) for ref in change.public):
                 add(ADDED, path, text, "%s:%d" % (path, number), (repo, path))
 
-    for where, text in change.texts:
-        add(where, "", text, where)
     log = git.text("log", "-z", "--reverse", "--format=%H%n%P%n%B", change.head, "--not", change.start, *change.public, "--")
     commits = [entry.split("\n", 2) for entry in log.split("\0") if entry]
-    if change.start != change.head:
-        files(change.start, change.head)
+    asked = texts_of_the_commits(change.ask, [sha for sha, _, _ in commits], env) if change.ask else []
+    for where, text in [*change.texts, *asked]:
+        add(where, "", text, where)
+    files([change.start], change.head)  # the net change: it shows what no single commit does (a binary turned into text)
     for sha, parents, message in commits:
         for line in message.splitlines():
             add(MESSAGE, sha, line, "commit %s" % sha[:12])
-        if len(parents.split()) < 2:  # a merge adds what its branches add; the net change above reads its resolution
-            files(parents or EMPTY_TREE, sha)
+        files(parents.split() or [EMPTY_TREE], sha)
     return findings, len(commits), len(unread)
 
 
@@ -352,7 +409,7 @@ def check(args, env) -> int:
             return 0
     key = (env.get(KEY_VARIABLE) or "").strip()
     listed = Listed(Path(args.list), key) if key else None
-    findings, commits, unread = scan(git, change, listed, repository_name(git, env))
+    findings, commits, unread = scan(git, change, listed, repository_name(git, env), env)
     if findings:
         report(findings, change)
         if args.show:
