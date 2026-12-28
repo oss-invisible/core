@@ -27,6 +27,9 @@ sys.path.insert(0, str(_REPO / "scripts"))
 
 OVERLAY = "in a replay, the scripts of this change over the released tree"
 OVERLAID = ("scripts", ".github", "ci/py-lock")
+TREE = "the tree of the commit the road named"
+DEFECTS = "no known defect is open"
+REPORT = "a replay reports the known defects and goes past an open one"
 
 # Steps only a publication runs, each under what it does.
 ONLY_IN_THE_REAL_ROAD = {
@@ -46,6 +49,7 @@ ONLY_IN_THE_DRY_RUN = {
     ("rehearse", "the two files, as the index will read them"),
     ("rehearse", "the rules of GitHub that will judge the tag and the environment"),
     ("rehearse", "what a dry run cannot try"),
+    ("gate", REPORT),
 }
 
 # Steps a replay does not reach (the version is already out): only the dry run of a pull request that asks for a release runs them.
@@ -54,6 +58,7 @@ ONLY_ON_A_RELEASE_PULL_REQUEST = {
     ("gate", "a round of the package proved this core", ""),
     ("gate", "the tools of the publication, from the lock", ""),
     ("gate", "version gate", ""),
+    ("gate", DEFECTS, ""),   # a replay runs REPORT in its place
 }
 
 # Jobs whose own steps a release pull request cannot reach (nothing is on the index yet): the replay runs them.
@@ -70,8 +75,6 @@ DIFFERENT_IN_THE_DRY_RUN = {
     ("rehearse", "the two files, as the index will read them"): "a replay asks the index about a version already out",
     ("rehearse", "the rules of GitHub that will judge the tag and the environment"): "a replay asks about a tag already made",
     ("gate", "does this commit ask for a release"): "a pull request is judged for the branch it goes to",
-    ("gate", "the series run it names ran that wrapper commit"): "the dry run asks for the answer the publication gets on its line",
-    ("gate", "no known defect is open"): "a replay reports an open defect and goes on: the list judges a new publication",
     ("gate", "version gate"): "a run by hand can say that nothing was ever published",
 }
 
@@ -302,6 +305,14 @@ def road_problems(publish: str, user_install: str) -> list[str]:
             for k in sorted(reading - set(DIFFERENT_IN_THE_DRY_RUN))]
     out += [f"DIFFERENT_IN_THE_DRY_RUN names {k!r}, which does not read the road" for k in sorted(set(DIFFERENT_IN_THE_DRY_RUN) - reading)]
 
+    # The lists name steps, and two steps may carry one name: the second would pass as the first one.
+    named = [(job, name, "") for job, name in [*ONLY_IN_THE_REAL_ROAD, *ONLY_IN_THE_DRY_RUN, *DIFFERENT_IN_THE_DRY_RUN]]
+    for job, name, path in sorted({*named, *ONLY_ON_A_RELEASE_PULL_REQUEST}):
+        steps = (jobs.get(job) or {}).get("steps", [])
+        count = sum(label(s) == name and (not path or _key3(job, s)[2] == path) for s in steps)
+        if count > 1:
+            out.append(f"{count} steps of job {job!r} are named {name!r}: a list names one step, and the other would pass under it")
+
     called = yaml.safe_load(user_install)
     for name, job in called["jobs"].items():
         out += _cannot_write(f"job {name!r} of user-install.yml", job.get("permissions", called.get("permissions")), job)
@@ -387,8 +398,9 @@ def test_the_replay_lays_over_the_tree_everything_the_road_runs_and_installs_fro
             assert name in overlaid, f"job {name!r} runs files of the tree and a replay would run the released ones"
     for name in overlaid:
         steps = jobs[name]["steps"]
-        assert str(steps[0]["uses"]).startswith("actions/checkout@") and label(steps[1]) == OVERLAY, f"{name}: nothing of the tree runs before"
-        assert steps[1] == _step("gate", OVERLAY), f"{name}: one text of the overlay"
+        first = str(steps[0]["uses"]).startswith("actions/checkout@") and [label(s) for s in steps[1:3]] == [TREE, OVERLAY]
+        assert first, f"{name}: nothing of the tree runs before"
+        assert steps[2] == _step("gate", OVERLAY), f"{name}: one text of the overlay"
 
 
 def test_the_dry_run_starts_on_every_file_a_publication_is_made_of():
@@ -435,6 +447,16 @@ def test_a_check_added_to_the_upload_alone_is_red():
     anchor = "      - name: gate, upload, record\n"
     found = _found(_changed(anchor, "      - name: a new check\n        run: python scripts/new_check.py\n" + anchor))
     assert found == ["step 'a new check' of job 'upload' runs only on the day of the publication: run it in the dry run too"]
+
+
+@pytest.mark.parametrize("job, listed, before", [
+    ("upload", "gate, upload, record", "      - name: gate, upload, record\n"),                                    # listed: real road
+    ("rehearse", "what a dry run cannot try", "      - name: what a dry run cannot try\n"),                        # listed: dry run alone
+    ("gate", "version gate", "      - name: version gate\n"),                                                     # listed: release pull request
+])
+def test_a_step_that_borrows_a_listed_name_is_red(job, listed, before):
+    found = _found(_changed(before, f"      - name: {listed}\n        run: python scripts/new_check.py\n" + before))
+    assert f"2 steps of job {job!r} are named {listed!r}: a list names one step, and the other would pass under it" in found, found
 
 
 def test_a_new_job_that_only_the_publication_runs_is_red():
@@ -592,9 +614,95 @@ def test_in_a_replay_the_lock_and_the_scripts_are_those_of_the_change(tmp_path, 
     assert not (repo / "scripts" / "gone.py").exists(), "a file the change removes is still run"
     assert f"asked: scripts/ci_git_network.py git fetch --quiet --no-tags origin {changed}" in ran.stdout
     assert f"From this change ({changed})" in ran.stdout and f"From the released commit ({released})" in ran.stdout
+    taken, _, left = ran.stdout.partition("a replay does not read")
     for line in ("M\tci/py-lock/release.txt", "A\tscripts/new.py", "D\tscripts/gone.py"):
-        assert line in ran.stdout, ran.stdout
-    assert "src/x.py" not in ran.stdout
+        assert line in taken, ran.stdout
+    assert "src/x.py" not in taken and "src/x.py" in left, ran.stdout
+
+
+@pytest.mark.parametrize("base, touched, named", [
+    ("release/79.x", ("src/x.py", "ci/regressions.json", "ci/wrapper-proof.json"), ("ci/regressions.json", "ci/wrapper-proof.json", "src/x.py")),
+    ("release/79.x", ("scripts/a.py",), ()),       # what the line got since the release is not this pull request's
+    ("", ("scripts/a.py",), ("src/y.py",)),        # by hand there is no pull request: everything that differs from the released tree
+])
+def test_a_replay_says_which_touched_files_it_does_not_prove(tmp_path, base, touched, named):
+    repo, git = _repo(tmp_path)
+
+    def commit(files, message: str) -> str:
+        for name in files:
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            with open(repo / name, "a", encoding="utf-8", newline="\n") as f:
+                f.write(message + "\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", message)
+        return git("rev-parse", "HEAD")
+
+    released = commit(("scripts/a.py", "ci/py-lock/release.txt", ".github/a.yml", "ci/regressions.json", "ci/wrapper-proof.json", "src/x.py"), "released")
+    commit(("src/y.py",), "the line moved")
+    changed = commit(touched, "the change")
+    git("checkout", "-q", "--detach", released)
+    ran = _run(tmp_path, _step("gate", OVERLAY)["run"], repo, stubs='python() { :; }\n', REPLAY="true", GITHUB_SHA=changed, GITHUB_BASE_REF=base)
+    assert ran.returncode == 0, ran.stderr
+    _, warned, left = ran.stdout.partition("a replay does not read")
+    assert bool(warned) is bool(named), ran.stdout
+    assert tuple(line for line in left.split("\n")[1:] if line) == named, ran.stdout
+
+
+@pytest.mark.parametrize("head, sha, walked", [
+    ("released", "released", True),
+    ("record", "released", True),     # a ledger entry on top of the released commit is stripped, as the first job strips it
+    ("change", "released", True),     # a replay: the last release
+    ("change", "change", True),       # a pull request that asks for a release
+    ("released", "change", False),
+    ("change", "older", False),       # neither the commit of the run nor the last release
+])
+def test_every_job_ends_on_the_commit_the_first_job_named(tmp_path, head, sha, walked):
+    repo, git = _repo(tmp_path)
+    commits = {}
+    for name, message in (("older", "older"), ("released", "released"), ("record", "record 79.93.0 as published"), ("change", "a change")):
+        git("commit", "-q", "--allow-empty", "-m", message)
+        commits[name] = git("rev-parse", "HEAD")
+        if name in ("older", "released"):
+            git("tag", {"older": "v79.9.0", "released": "v79.10.0"}[name])
+    git("checkout", "-q", "--detach", commits[head])
+    ran = _run(tmp_path, _step("gate", TREE)["run"], repo, SHA=commits[sha])
+    assert (ran.returncode == 0) is walked, ran.stdout + ran.stderr
+    if walked:
+        assert git("rev-parse", "HEAD") == commits[sha]
+
+
+def test_no_checkout_takes_its_ref_from_another_job():
+    moved = set()
+    for name, job in _jobs().items():
+        steps = job.get("steps", [])
+        for index, step in enumerate(steps):
+            given = step.get("with") or {}
+            if not str(step.get("uses", "")).startswith("actions/checkout@") or "repository" in given:
+                continue
+            assert "needs." not in str(given.get("ref", "")), f"job {name!r}: a ref another job printed is checked out and then run"
+            if index == 0 and name not in ("already-published", "follow"):
+                assert given.get("fetch-depth") == 0, f"job {name!r}: a replay moves to a tag, and a ledger entry is stripped"
+                assert steps[1] == _step("gate", TREE), f"job {name!r}: it does not go to the commit the first job named"
+                moved.add(name)
+    assert moved == {"gate", "rehearse", "upload", "on-index", "release", "main-says-the-index"}
+
+
+def test_the_runs_of_user_install_on_one_pull_request_are_in_their_own_queues():
+    called = yaml.safe_load(_text("user-install.yml"))
+
+    def queue(**inputs: str) -> str:
+        """The group of the called workflow with its inputs filled in; what does not depend on them is left as written."""
+        context = {"inputs.source": "", "inputs.version": "", **{f"inputs.{k}": v for k, v in inputs.items()}}
+        return re.sub(r"\$\{\{ (inputs\.[^}]*) \}\}", lambda m: str(evaluate(m.group(1), context)), called["concurrency"]["group"])
+
+    default = called[True]["workflow_call"]["inputs"]["source"]["default"]
+    by_the_round = _jobs("ci.yml")["wrapper-job-needed"]["outputs"]["user-install-source"]
+    # A pull request of PUBLISHED.json that also touches the road of a release: the run it starts by itself (no inputs at all),
+    # the call of the dry run (the index, a version) and the call of ci.yml.
+    queues = [queue(), queue(source=default, version="79.93.0"), queue(source=by_the_round)]
+    assert len(set(queues)) == 3, queues
+    # and the version alone tells two runs apart, whatever their source
+    assert queue(source="index", version="79.93.0") != queue(source="index")
 
 
 @pytest.mark.parametrize("base, ref, asked", [("", "release/79.x", "release/79.x"), ("release/79.x", "12/merge", "release/79.x")])
@@ -609,27 +717,59 @@ def test_the_question_of_the_release_is_asked_for_the_branch_it_goes_to(tmp_path
     assert out.read_text(encoding="utf-8").split() == ["asked=yes"]
 
 
-@pytest.mark.parametrize("dry, seen", [
-    ("", "EVENT=pull_request REF=refs/pull/1/merge"),
-    ("true", "EVENT=push REF=refs/heads/release/79.x"),
-])
-def test_the_dry_run_judges_the_series_run_as_the_publication_does(tmp_path, dry, seen):
-    step = _step("gate", "the series run it names ran that wrapper commit")
-    ran = _run(tmp_path, step["run"], tmp_path, stubs='bash() { echo "EVENT=$GITHUB_EVENT_NAME REF=$GITHUB_REF"; }\n', DRY=dry,
-               VERSION="79.93.0", GITHUB_EVENT_NAME="pull_request", GITHUB_REF="refs/pull/1/merge")
-    assert ran.returncode == 0, ran.stderr
-    assert ran.stdout.strip() == seen
+def _series_run_check(tmp_path, scope: str, **env: str) -> subprocess.CompletedProcess:
+    """scripts/verify_series_run.sh with an interpreter that answers the scope and stops at the first thing the check itself asks."""
+    stubs = f'interpreter() {{ echo "asked $2" >&2; if [ "$2" = proof-scope ]; then echo {scope}; else exit 7; fi; }}\n'
+    return _run(tmp_path, "bash scripts/verify_series_run.sh", _REPO, stubs=stubs, PYTHON="interpreter", RUNNER_TEMP=tmp_path.as_posix(), **env)
 
 
-@pytest.mark.parametrize("replay, judge, passes", [
-    ("", 0, True), ("", 1, False), ("false", 1, False), ("true", 0, True), ("true", 1, True), ("true", 2, False),
+@pytest.mark.parametrize("scope, value, checked", [
+    ("not-judged", None, False), ("judged", None, True),                       # as before the variable existed
+    ("not-judged", "true", True), ("not-judged", "false", True), ("not-judged", "0", True), ("not-judged", "", True),
+    ("not-judged", "not-judged", True), ("judged", "false", True),
 ])
-def test_an_open_defect_stops_every_road_but_a_replay(tmp_path, replay, judge, passes):
-    step = _step("gate", "no known defect is open")
-    ran = _run(tmp_path, step["run"], tmp_path, stubs=f"python() {{ echo judged; return {judge}; }}\n", REPLAY=replay, TAG="firefox-79")
-    assert "judged" in ran.stdout, ran.stderr
+def test_the_variable_can_only_tighten_the_check_of_the_series_run(tmp_path, monkeypatch, scope, value, checked):
+    monkeypatch.delenv("SERIES_RUN_ALWAYS_JUDGED", raising=False)
+    ran = _series_run_check(tmp_path, scope, **({} if value is None else {"SERIES_RUN_ALWAYS_JUDGED": value}))
+    assert ("asked read-series-run" in ran.stderr) is checked, ran.stderr
+    assert ran.returncode == (7 if checked else 0), ran.stdout + ran.stderr
+
+
+def test_the_gate_of_publish_judges_the_series_run_on_every_road(tmp_path, monkeypatch):
+    monkeypatch.delenv("SERIES_RUN_ALWAYS_JUDGED", raising=False)
+    ran = _series_run_check(tmp_path, "not-judged", **{k: str(v) for k, v in _jobs()["gate"].get("env", {}).items()})
+    assert "asked read-series-run" in ran.stderr, ran.stderr
+
+
+_OPEN = "RED: 3 known defects are open, and no release is made while one is"
+
+
+@pytest.mark.parametrize("road, code, said, passes", [
+    ("the push of a release", 0, "", True),
+    ("the push of a release", 1, _OPEN, False),
+    (RELEASE_PULL_REQUEST, 1, _OPEN, False),
+    ("a replay on a pull request", 0, "", True),
+    ("a replay on a pull request", 1, _OPEN, True),
+    ("a replay by hand", 1, _OPEN, True),
+    ("a replay on a pull request", 1, "RED: the known defects cannot be read", False),
+    ("a replay on a pull request", 1, "RED: tools/open-defects.json is wrong:", False),
+    ("a replay on a pull request", 2, _OPEN, False),
+])
+def test_an_open_defect_stops_every_road_but_a_replay(tmp_path, road, code, said, passes):
+    context = {**{**PUBLICATIONS, **DRY_RUNS}[road], "steps.asked.outputs.asked": "yes"}
+    runs = [s for s in (_step("gate", DEFECTS), _step("gate", REPORT)) if evaluate(s["if"], context)]
+    # one of the two judges, on every road, and which one is decided by the inputs of the workflow: no step can write them
+    assert [label(s) for s in runs] == [REPORT if road.startswith("a replay") else DEFECTS]
+    ran = _run(tmp_path, runs[0]["run"], tmp_path, stubs=f'python() {{ echo "{said}"; return {code}; }}\n', TAG="firefox-79")
     assert (ran.returncode == 0) is passes, ran.stdout + ran.stderr
-    assert ("would be refused today" in ran.stdout) is (replay == "true" and judge == 1)
+    assert ("would be refused today" in ran.stdout) is (passes and code != 0), ran.stdout + ran.stderr
+
+
+@pytest.mark.parametrize("narrower", ["!inputs.dry_run", "(inputs.dry_run && inputs.replay)"])
+def test_the_known_defects_judged_on_fewer_roads_are_red(narrower):
+    old = "steps.asked.outputs.asked == 'yes' && !(inputs.dry_run && inputs.replay)"
+    found = _found(_changed(old, f"steps.asked.outputs.asked == 'yes' && {narrower}"))
+    assert any(DEFECTS in f for f in found), found
 
 
 @pytest.mark.parametrize("base, ref, tagged, decided, replay, asked", [

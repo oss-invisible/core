@@ -92,7 +92,7 @@ permissions:
 # `github.workflow` is the caller's name, and a group equal to the caller's
 # would make the two wait for each other.
 concurrency:
-  group: user-install-${{ inputs.source || 'own' }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'merge_group' && github.ref || github.run_id }}
+  group: user-install-${{ inputs.source || 'own' }}-${{ inputs.version || 'tree' }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'merge_group' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

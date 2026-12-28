@@ -813,9 +813,31 @@
       "twin": "ci-gate-zone-names-are-the-ones-of-windows-is-green"
     },
     {
+      "id": "publish-gate-commit-of-the-road",
+      "source": "publish.yml:gate",
+      "check": "the tree of the commit the road named",
+      "kind": "positive",
+      "covers": "the tree the gate judges is the commit the first job named, without a ref another job printed",
+      "proved_by": [
+        "test_every_job_ends_on_the_commit_the_first_job_named",
+        "test_no_checkout_takes_its_ref_from_another_job"
+      ]
+    },
+    {
+      "id": "publish-gate-replay-overlay",
+      "source": "publish.yml:gate",
+      "check": "in a replay, the scripts of this change over the released tree",
+      "kind": "positive",
+      "covers": "a replay runs the scripts and the lock of the change and names what it does not prove; a publication is left as it is",
+      "proved_by": [
+        "test_in_a_replay_the_lock_and_the_scripts_are_those_of_the_change",
+        "test_a_replay_says_which_touched_files_it_does_not_prove"
+      ]
+    },
+    {
       "id": "publish-gate-asked",
       "source": "publish.yml:gate",
-      "check": "if [ \"$PRESENT\" = \"yes\" ]; then echo \"asked=yes\" >> \"$GITHUB_OUTPUT\"; exit 0; fi",
+      "check": "does this commit ask for a release",
       "kind": "positive",
       "covers": "a commit that asks for a release is taken as one, and a re-run of a published version asks again",
       "proved_by": [
@@ -872,6 +894,17 @@
       "covers": "a version whose first number is not the sealed engine's",
       "proved_by": [
         "test_the_promotion_takes_a_version_of_the_sealed_engine_only"
+      ]
+    },
+    {
+      "id": "publish-gate-replay-reports-the-open-defect",
+      "source": "publish.yml:gate",
+      "check": "a replay reports the known defects and goes past an open one",
+      "kind": "positive",
+      "covers": "a replay goes past an open defect only, and says so; a list that cannot be read or is wrong stays red",
+      "proved_by": [
+        "test_an_open_defect_stops_every_road_but_a_replay",
+        "test_the_known_defects_judged_on_fewer_roads_are_red"
       ]
     },
     {

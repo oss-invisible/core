@@ -81,11 +81,15 @@ publication is made of, the number included, and by hand.
 - A pull request to a release line that asks for a release is judged as that release.
 - Every other run is a **replay**: the tree of the newest `v*` tag, with `scripts/`, `.github/` and `ci/py-lock/` of the
   change laid over it (the step prints which files are whose). It is how a change of the road is run before it is needed.
+  An open known defect is reported in a replay and does not stop it; every other road stops on it.
 
 A replay needs the artifacts of the last release (GitHub keeps the series' `release-plan` and this repository's
-`package-dist` for a limited time): after they expire it is red until a new version is out. A replay does not prove the
-`src/` and the `pyproject.toml` of the change, which stay those of the released tree; so a change that removes a runtime
-dependency together with its lock is red in `pip check` of a replay.
+`package-dist` for a limited time): after they expire it is red until a new version is out.
+
+**A green replay proves nothing of `ci/wrapper-proof.json`, `ci/regressions.json`, `src/` or `pyproject.toml` of the
+change**: they come from the released commit, even when the change to one of them is what started the run. The step that
+prints the provenance warns when the change touches `ci/wrapper-proof.json`, `ci/regressions.json` or `src/`. A change that
+removes a runtime dependency together with its lock is red in `pip check` of a replay.
 
 A check added to the publication goes in a job or a step that both roads run:
 `tests/test_the_dry_run_walks_the_whole_road.py` is red otherwise.
