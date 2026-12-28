@@ -470,3 +470,77 @@ def test_the_real_list_is_valid_and_every_row_has_its_reason_and_file(tmp_path, 
             "--os", "linux", "--python", "3.11", "--min-tests", "1", "--root", str(ROOT)]
     assert skips.main(argv) == 0, capsys.readouterr().out
     capsys.readouterr()
+
+
+# THE WHOLE RUN (`somewhere`): each test must pass in at least one job of it. A file skipped as a whole was green for as
+# long as nobody read the junit files of a run together.
+
+
+def _somewhere(tmp_path, capsys, files, rows=()):
+    junits = [_junit(tmp_path / ("s%d.xml" % i), cases) for i, cases in enumerate(files)]
+    argv = ["somewhere", "--listed", _list(tmp_path / "listed.json", list(rows)), "--root", str(tmp_path)]
+    for j in junits:
+        argv += ["--junit", j]
+    code = skips.main(argv)
+    return code, capsys.readouterr().out
+
+
+def _collection_skip(module="tests.test_b", message="collection skipped"):
+    return '<testcase classname="" name="%s" time="0"><skipped type="pytest.skip" message="%s"/></testcase>' % (module, message)
+
+
+def test_a_test_skipped_on_one_leg_and_passed_on_another_is_green(tmp_path, capsys):
+    code, out = _somewhere(tmp_path, capsys, [[_case(FILE_A, "test_x", "skipped")], [_case(FILE_A, "test_x")]])
+    assert code == 0, out
+    assert out.startswith("OK ci_skips somewhere")
+
+
+def test_a_test_that_passed_in_no_job_is_red_and_the_line_says_why(tmp_path, capsys):
+    code, out = _somewhere(tmp_path, capsys, [[_case(FILE_A, "test_x", "skipped", message="no engine tree here"),
+                                               _case(FILE_A, "test_y")], [_case(FILE_A, "test_y")]])
+    assert code == 1, out
+    assert "FAIL tests/test_a.py::test_x: passed in no job of this run (no engine tree here)" in out
+    _every_line_has_the_form(out)
+
+
+def test_a_module_skipped_as_a_whole_everywhere_is_red(tmp_path, capsys):
+    code, out = _somewhere(tmp_path, capsys, [[_case(FILE_A, "test_x"), _collection_skip()]])
+    assert code == 1, out
+    assert "FAIL tests/test_b.py: passed in no job of this run (collection skipped)" in out
+
+
+def test_a_module_skipped_on_one_leg_and_run_on_another_is_green(tmp_path, capsys):
+    code, out = _somewhere(tmp_path, capsys, [[_collection_skip()], [_case(FILE_B, "test_z")]])
+    assert code == 0, out
+
+
+def test_a_listed_test_is_excused_by_its_name_with_its_parameters(tmp_path, capsys):
+    cases = [[_case(FILE_A, "test_x[one]", "skipped"), _case(FILE_A, "test_x[two]", "skipped"), _case(FILE_B, "test_z")]]
+    code, out = _somewhere(tmp_path, capsys, cases, [{"node": FILE_A + "::test_x", "reason": "needs the sibling repos"}])
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("row,expect", [
+    ({"node": FILE_B, "reason": "a whole file"}, "names a whole file"),
+    ({"node": FILE_A + "::test_x", "reason": " "}, "both written"),
+    ({"node": "tests/test_gone.py::test_x", "reason": "r"}, "does not exist under the root"),
+    ({"node": FILE_A + "::test_renamed", "reason": "r"}, "matches no testcase of this run"),
+])
+def test_a_bad_row_of_the_list_is_red(tmp_path, capsys, row, expect):
+    code, out = _somewhere(tmp_path, capsys, [[_case(FILE_A, "test_x"), _case(FILE_B, "test_z")]], [row])
+    assert code == 1, out
+    assert expect in out
+
+
+def test_a_listed_test_that_passed_is_a_note_not_a_red(tmp_path, capsys):
+    code, out = _somewhere(tmp_path, capsys, [[_case(FILE_A, "test_x")]], [{"node": FILE_A + "::test_x", "reason": "r"}])
+    assert code == 0, out
+    assert "NOTE tests/test_a.py::test_x: listed as running in no job, and it passed in this run: delete the row" in out
+
+
+def test_the_list_of_this_repository_names_tests_that_exist():
+    rows, problems = skips.read_listed(str(ROOT / "ci" / "runs-in-no-job.json"), ROOT)
+    assert problems == []
+    for row in rows:
+        file, _, rest = row["node"].partition("::")
+        assert "def %s(" % rest.split("::")[-1] in (ROOT / file).read_text(encoding="utf-8"), row["node"]

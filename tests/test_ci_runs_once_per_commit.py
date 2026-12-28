@@ -323,13 +323,15 @@ def test_the_branch_round_calls_the_round_when_no_pull_request_covers_the_commit
     branch = load((WORKFLOWS / "branch.yml").read_text(encoding="utf-8"))
     assert branch["name"] == "branch" and "pull_request" not in triggers(branch)
     jobs = branch["jobs"]
-    assert jobs["ci"]["uses"] == "./.github/workflows/ci.yml" and jobs["ci"]["needs"] == "route"
+    assert jobs["ci"]["uses"] == "./.github/workflows/short.yml" and jobs["ci"]["needs"] == "route"
     assert jobs["ci"]["if"] == "needs.route.outputs.run == 'true'"
     verdict = jobs["verdict"]
     assert verdict["needs"] == ["route", "ci"] and verdict["if"] == "always()"
+    short = load((WORKFLOWS / "short.yml").read_text(encoding="utf-8"))
+    assert list(triggers(short)) == ["workflow_call"]
+    # a branch round is the short check and nothing else: it is the same text the round of a pull request starts with
     ci = load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
-    assert "workflow_call" in triggers(ci)
-    # called, `github.workflow` is the caller's name: ci.yml keys its group on its own literal
+    assert ci["jobs"]["short"]["uses"] == "./.github/workflows/short.yml"
     assert str(ci["concurrency"]["group"]).startswith("ci-")
 
 

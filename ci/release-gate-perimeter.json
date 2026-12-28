@@ -530,6 +530,57 @@
       ]
     },
     {
+      "id": "ci-gate-user-install-is-green",
+      "source": "ci.yml:gate",
+      "check": "user-install=success",
+      "kind": "positive",
+      "covers": "the wheel of a change does not install in a clean environment",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-user-install-did-not-run-on-a-push",
+      "source": "ci.yml:gate",
+      "check": "user-install=skipped",
+      "kind": "negative",
+      "covers": "job user-install is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-user-install-is-green"
+    },
+    {
+      "id": "ci-gate-package-round-is-green",
+      "source": "ci.yml:gate",
+      "check": "package-round=success",
+      "kind": "positive",
+      "covers": "job package-round succeeded (positive): a pull request that raises the number has a round of the package behind it",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "publish-gate-package-round",
+      "source": "publish.yml:gate",
+      "check": "a round of the package proved this core",
+      "kind": "positive",
+      "covers": "a core that no round of the package proved on its very tree (positive: one did)",
+      "proved_by": [
+        "test_the_promotion_passes_with_a_round_of_the_package_on_the_commit_that_goes_out"
+      ]
+    },
+    {
+      "id": "ci-gate-images-is-green",
+      "source": "ci.yml:gate",
+      "check": "images=success",
+      "kind": "positive",
+      "covers": "job images succeeded (positive): the image of every machine the round runs on was read for its key",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "ci-gate-tests-is-green",
       "source": "ci.yml:gate",
       "check": "tests=success",
@@ -722,6 +773,46 @@
       "twin": "ci-gate-wrapper-unit-on-this-core-is-green"
     },
     {
+      "id": "ci-gate-tests-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "tests=skipped",
+      "kind": "negative",
+      "covers": "job tests is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-tests-is-green"
+    },
+    {
+      "id": "ci-gate-default-selection-stays-inside-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "default-selection-stays-inside=skipped",
+      "kind": "negative",
+      "covers": "job default-selection-stays-inside is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-default-selection-stays-inside-is-green"
+    },
+    {
+      "id": "ci-gate-default-selection-stays-inside-windows-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "default-selection-stays-inside-windows=skipped",
+      "kind": "negative",
+      "covers": "job default-selection-stays-inside-windows is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-default-selection-stays-inside-windows-is-green"
+    },
+    {
+      "id": "ci-gate-branding-is-retail-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "branding-is-retail=skipped",
+      "kind": "negative",
+      "covers": "job branding-is-retail is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-branding-is-retail-is-green"
+    },
+    {
+      "id": "ci-gate-zone-names-are-the-ones-of-windows-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "zone-names-are-the-ones-of-windows=skipped",
+      "kind": "negative",
+      "covers": "job zone-names-are-the-ones-of-windows is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-zone-names-are-the-ones-of-windows-is-green"
+    },
+    {
       "id": "publish-gate-asked",
       "source": "publish.yml:gate",
       "check": "if [ \"$PRESENT\" = \"yes\" ]; then echo \"asked=yes\" >> \"$GITHUB_OUTPUT\"; exit 0; fi",
@@ -795,6 +886,17 @@
       ]
     },
     {
+      "id": "publish-gate-no-pending-row",
+      "source": "publish.yml:gate",
+      "check": "no regression row is pending",
+      "kind": "positive",
+      "covers": "a release while a row of ci/regressions.json still waits for its red run on the old code",
+      "proved_by": [
+        "test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate",
+        "test_the_promotion_stops_while_a_regression_row_is_pending"
+      ]
+    },
+    {
       "id": "publish-gate-engine-is-published",
       "source": "publish.yml:gate",
       "check": "the engine is published",
@@ -805,11 +907,11 @@
       ]
     },
     {
-      "id": "ci-gate-docs-match-workflows-is-green",
+      "id": "ci-gate-short-is-green",
       "source": "ci.yml:gate",
-      "check": "docs-match-workflows=success",
+      "check": "short=success",
       "kind": "positive",
-      "covers": "documents that do not say what the workflows do",
+      "covers": "lint, the registry of regressions, the language of the repository, the list of known Mozilla defects, the rules of the workflows, documents that do not say what the workflows do, the suite of every test file",
       "proved_by": [
         "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
         "test_the_ci_gate_is_red_for_each_job_that_is_not_green"

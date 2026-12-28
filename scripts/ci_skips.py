@@ -29,6 +29,16 @@ than the floor is red. The judge never reads pytest's text ("N passed" is not ev
         always exits 0 (it is how a list is filled from a real run, never by guess). The same options as `judge`, none
         of them required.
 
+    ci_skips.py somewhere --junit <xml> [--junit <xml> ...] --listed ci/runs-in-no-job.json [--root <dir>]
+        the junit of every job of a whole run: each testcase must have PASSED in at least one of them. A leg that skips a
+        test is not judged here (another leg, another system or a job that holds what the leg lacks may run it); a test
+        that no file passed is red unless a row names it. A module skipped as a whole at collection (no classname in
+        the junit) is red when no testcase of that file passed anywhere, and no row can excuse it: a row names one test,
+        never a file. The list is a JSON array of {"node": "tests/test_x.py::test_y", "reason": "<why no job can run
+        it>"}; a row also covers the parametrized testcases of its node; a row whose test file is gone, or that no
+        testcase of the run matches, is red (a renamed or removed test); a row whose test passed somewhere is printed as
+        a note, to be deleted.
+
 The list, `ci/allowed-skips.json`, is a JSON array of rows (an empty array is a list that excuses nothing):
 
     {"node": "tests/test_x.py" | "tests/test_x.py::test_y" | "tests/test_x.py::Class::test_y",
@@ -89,7 +99,13 @@ class Case:
     def __init__(self, element: ET.Element, root: Path, source: str = ""):
         self.source = source
         self.name = element.get("name", "")
-        self.file, rest = _file_of(element.get("classname", ""), element.get("file"), root)
+        classname, attr_file = element.get("classname", ""), element.get("file")
+        # A module skipped as a whole at collection has no classname in the junit: its name is the dotted module.
+        self.collection = not classname and not attr_file and (root / (self.name.replace(".", "/") + ".py")).is_file()
+        if self.collection:
+            self.file, rest, self.name = self.name.replace(".", "/") + ".py", "", ""
+        else:
+            self.file, rest = _file_of(classname, attr_file, root)
         self.nodeid = "::".join(x for x in (self.file, rest, self.name) if x)
         self.failed = element.find("failure") is not None or element.find("error") is not None
         skipped = element.find("skipped")
@@ -206,6 +222,71 @@ def different_outcomes(group: list[Case]) -> list[tuple[Case, Case]]:
     return pairs
 
 
+def read_listed(path: str, root: Path) -> tuple[list[dict], list[str]]:
+    """The valid rows of the list of the tests no job of a run can run, and the problems of the list itself."""
+    try:
+        rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [], [_line(str(path), "the list of tests that run in no job is missing or is not json (%s)" % exc,
+                          "read it from main: `git show origin/main:ci/runs-in-no-job.json`")]
+    if not isinstance(rows, list):
+        return [], [_line(str(path), "the list is not a json array of rows", "write it as `[]` or as an array of {node, reason}")]
+    good: list[dict] = []
+    problems: list[str] = []
+    for i, row in enumerate(rows):
+        where = "%s row %d" % (path, i)
+        if not (isinstance(row, dict) and set(row) == {"node", "reason"} and isinstance(row["node"], str)
+                and isinstance(row["reason"], str) and row["reason"].strip()):
+            problems.append(_line(where, "a row is exactly {node, reason}, both written",
+                                  "name the test and say why no job can run it"))
+        elif "::" not in row["node"]:
+            problems.append(_line(where, "%r names a whole file: a row names one test" % row["node"],
+                                  "list the tests one by one; a file that skips as a whole is a missing piece, to be given to a job"))
+        elif not (root / row["node"].split("::", 1)[0]).is_file():
+            problems.append(_line(where, "the test file of %s does not exist under the root" % row["node"],
+                                  "delete the row of a test that no longer exists, or correct the path"))
+        else:
+            good.append(row)
+    return good, problems
+
+
+def _names(node: str, case: Case) -> bool:
+    return case.nodeid == node or case.nodeid.startswith(node + "[")
+
+
+def somewhere(junits: list[str], listed: str, root: Path | str | None = None) -> tuple[list[str], list[str]]:
+    """(problems, notes) of the junit files of a whole run: every testcase passed in at least one of them."""
+    root = Path(root) if root is not None else Path.cwd()
+    cases, problems = read_junits(junits, root)
+    rows, row_problems = read_listed(listed, root)
+    problems += row_problems
+    notes: list[str] = []
+    passed_files = {c.file for c in cases if c.passed}
+    if not passed_files:
+        problems.append(_line("%d junit file(s)" % len(junits), "no testcase passed", "give the judge the junit of the run"))
+    groups = group_by_nodeid(cases)
+    for nodeid, group in groups.items():
+        if any(c.passed for c in group):
+            continue
+        first = group[0]
+        if first.collection and first.file in passed_files:
+            continue
+        if any(_names(r["node"], first) for r in rows):
+            continue
+        why = next((c.skip_message for c in group if c.skip_message), "") or first.outcome
+        problems.append(_line(nodeid, "passed in no job of this run (%s)" % why,
+                              "make a job run it (give that job the package, the engine's tree or the system it lacks); only a test no job "
+                              "of a public runner can run gets a row in ci/runs-in-no-job.json, by its name, with the reason"))
+    for row in rows:
+        matched = [g for g in groups.values() if _names(row["node"], g[0])]
+        if not matched:
+            problems.append(_line(row["node"], "a row of the list matches no testcase of this run",
+                                  "delete or rename the row of a test that was removed or renamed"))
+        elif all(any(c.passed for c in g) for g in matched):
+            notes.append("NOTE %s: listed as running in no job, and it passed in this run: delete the row" % row["node"])
+    return problems, notes
+
+
 def judge(junits: list[str], allowed: str | None, os_: str | None, python: str | None, min_tests: int,
           root: Path | str | None = None) -> list[str]:
     root = Path(root) if root is not None else Path.cwd()
@@ -258,9 +339,22 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--python", required=strict, help="x.y")
         p.add_argument("--min-tests", type=int, required=strict)
         p.add_argument("--root", type=Path, default=None, help="where test files and classnames resolve (default: the working directory)")
+    p = sub.add_parser("somewhere")
+    p.add_argument("--junit", action="append", required=True, help="a pytest junit xml of the run (repeatable)")
+    p.add_argument("--listed", required=True, help="ci/runs-in-no-job.json")
+    p.add_argument("--root", type=Path, default=None, help="where test files and classnames resolve (default: the working directory)")
     args = ap.parse_args(argv)
     root = args.root if args.root is not None else Path.cwd()
     junits = args.junit or []
+    if args.mode == "somewhere":
+        problems, notes = somewhere(junits, args.listed, root)
+        for line in notes + problems:
+            print(line)
+        if problems:
+            return 1
+        print("OK ci_skips somewhere: every testcase passed in at least one of %d junit file(s), or a row of %s names it"
+              % (len(junits), args.listed))
+        return 0
     if args.mode == "report":
         try:
             for line in report(junits, args.allowed, args.os_name, args.python, root):

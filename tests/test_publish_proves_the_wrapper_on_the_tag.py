@@ -21,6 +21,7 @@ pytestmark = pytest.mark.unit
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 E2E = "wrapper-on-this-core"
 UNIT = "wrapper-unit-on-this-core"
+PARTS = "wrapper-unit-part"
 FILE_OF = {E2E: "wrapper-on-this-core.yml", UNIT: "wrapper-unit-on-this-core.yml"}
 
 
@@ -103,9 +104,12 @@ def test_the_round_publish_trusts_ran_both_wrapper_jobs():
     gate = ci["gate"]
     assert {E2E, UNIT, "wrapper-job-needed"} <= set(_needs(gate)), "ci.yml's `gate` does not wait for the wrapper jobs"
     verdict = next(s for s in gate["steps"] if s.get("uses") == "./.github/actions/verdict")
-    # They may be skipped in the verdict only where they were not asked for.
-    assert _flat(verdict["with"]["declared-skips"]) == _flat(
+    # They may be skipped in the verdict only where they were not asked for. The other line is the long jobs of a push to main whose
+    # commit the merge queue tested (tests/test_ci_reuse_verdict.py holds that list): no wrapper job is in it.
+    declared = verdict["with"]["declared-skips"].strip().splitlines()
+    assert _flat(declared[0]) == _flat(
         "${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}")
+    assert len(declared) == 2 and "reuse-core == 'true'" in declared[1] and "wrapper-on" not in declared[1] and "wrapper-unit" not in declared[1]
     sign = next(s for s in gate["steps"] if s.get("id") == "sign")
     # And a round is signed only where they were: so every signed round ran them.
     assert _flat(sign["if"]).startswith("needs.wrapper-job-needed.outputs.run=='true'&&("), sign["if"]
@@ -120,31 +124,36 @@ def test_a_wrapper_job_runs_this_cores_tagged_commit_and_the_wrappers_main(job_n
     spec = _load(FILE_OF[job_name])
     assert list(spec["on"]) == ["workflow_call"], f"{FILE_OF[job_name]} can be started on its own"
     job = spec["jobs"][job_name]
+    # The unit suite is run by the parts job of the same file and judged by `job`: both take the same commits.
+    ran = [spec["jobs"][PARTS]] if job_name == UNIT else []
     # The one thing a called job may wait for: the job of the same file that reads the Linux packages. It has no condition and no `needs` of its own, so it runs
     # whenever the caller does, and a red there is a red of the called workflow: nothing here can be skipped into a green.
     needs = job.get("needs", [])
-    assert "if" not in job and needs in ([], ["linux-deps"]), "the called job carries a decision: the caller decides, a tag always runs it"
+    assert "if" not in job and needs in ([], ["linux-deps"], [PARTS]), "the called job carries a decision: the caller decides, a tag always runs it"
     for name in needs:
         before = spec["jobs"][name]
         assert "if" not in before and "needs" not in before and not before.get("continue-on-error"), f"`{name}` could be skipped or red without stopping the upload"
-        assert str(before.get("uses", "")).startswith("oss-invisible/playwright/.github/workflows/linux-deps.yml@"), f"`{name}` is not the job that reads the packages"
-    steps = job["steps"]
-    # The core: the first checkout, with no repository and no ref of its own, is the commit of the caller's event (`github.sha`: for a
-    # tag, the commit the tag names).
-    first = next(s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@"))
-    assert not (first.get("with") or {}).get("repository") and not (first.get("with") or {}).get("ref"), (
-        "the core is not checked out at the commit of the event (`github.sha`)")
-    assert (first.get("with") or {}).get("fetch-depth") == 0, "origin/main is not fetched: the list of main cannot be read"
-    # The wrapper: taken by the script from what the caller handed the leg (on a tag nothing is handed: the commit ci/wrapper-proof.json declares).
-    chooser = next(s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", "")))
-    assert "--event" in chooser["run"] and "github.event_name" in str((chooser.get("env") or {}).get("EVENT", ""))
-    wrapper = [s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]
-    assert len(wrapper) == 1 and _flat(wrapper[0]["with"]["ref"]) == f"${{{{steps.{chooser['id']}.outputs.sha}}}}"
-    # THIS checkout's core goes over the wrapper's pin.
-    text = "\n".join(str(s.get("run", "")) for s in steps)
-    assert "python -m pip install --force-reinstall --no-deps ." in text, "this core is not installed over the wrapper's pin"
-    # No test is allowed to be silently dropped on the way.
-    assert not any(s.get("continue-on-error") for s in steps), "a step of the job can be red without the job being red"
+        assert name == PARTS or str(before.get("uses", "")).startswith("oss-invisible/playwright/.github/workflows/linux-deps.yml@"), (
+            f"`{name}` is not the job that reads the packages")
+    for one in [job, *ran]:
+        steps = one["steps"]
+        # The core: the first checkout, with no repository and no ref of its own, is the commit of the caller's event (`github.sha`: for a
+        # tag, the commit the tag names).
+        first = next(s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@"))
+        assert not (first.get("with") or {}).get("repository") and not (first.get("with") or {}).get("ref"), (
+            "the core is not checked out at the commit of the event (`github.sha`)")
+        assert (first.get("with") or {}).get("fetch-depth") == 0, "origin/main is not fetched: the list of main cannot be read"
+        # The wrapper: taken by the script from what the caller handed the leg (on a tag nothing is handed: the commit ci/wrapper-proof.json declares).
+        chooser = next(s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", "")))
+        assert "--event" in chooser["run"] and "github.event_name" in str((chooser.get("env") or {}).get("EVENT", ""))
+        wrapper = [s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]
+        assert len(wrapper) == 1 and _flat(wrapper[0]["with"]["ref"]) == f"${{{{steps.{chooser['id']}.outputs.sha}}}}"
+        # THIS checkout's core goes over the wrapper's pin.
+        text = "\n".join(str(s.get("run", "")) for s in steps)
+        if one is not job or not ran:  # the judge of the parts installs nothing: the parts run the suite
+            assert "python -m pip install --force-reinstall --no-deps ." in text, "this core is not installed over the wrapper's pin"
+        # No test is allowed to be silently dropped on the way.
+        assert not any(s.get("continue-on-error") for s in steps), "a step of the job can be red without the job being red"
     # A called workflow does not see the caller's `env`: what ci.yml sets there is set here.
     env = spec.get("env") or {}
     assert "STEALTHFOX_SECURITY_STATE" in env and "GITHUB_TOKEN" in env, (

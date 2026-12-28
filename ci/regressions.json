@@ -3422,6 +3422,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_allowed_skips_judge.py::test_a_module_skipped_as_a_whole_everywhere_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test file skipped as a whole in every job left the round green: the release gate's own tests ran in no job, because their build backend was not installed, and the paths in them had gone stale",
+  "fix": "oss-invisible/core@f07123f5c34bbbf2889b66195080dd9455c63117",
+  "pr": "oss-invisible/core#553",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_a_release_pull_request_under_any_branch_name_is_judged",
   "os": [
    "linux",
@@ -3541,6 +3552,17 @@
   "fix": "oss-invisible/core@c3678eaea5b807149c11d93fa64114c99e47c341",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_a_part_fetches_the_wrappers_main_before_its_suite",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper's unit suite, split into parts, ran without the wrapper's main: the step that fetches it had stayed in the job that judges, so the test of the wrapper that compares with origin/main could not run and the part that held it was red",
+  "fix": "oss-invisible/core@79c3c0686dd42d99bb472274aae6a684b8049ed9",
+  "pr": "oss-invisible/core#553",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_path_that_ended_half_a_pixel_away_is_not_followed_by_a_step_aside",

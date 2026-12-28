@@ -74,9 +74,10 @@ dependencies = [
 # PySocks is imported by a test that reads the reply texts PySocks writes (`socks.SOCKS5_ERRORS`), the texts `_geo._classify` must recognise.
 # tests/test_every_module_the_tests_import_is_declared.py keeps this list whole.
 # mypy checks the generator (`[tool.mypy]`), from tests/test_the_generator_passes_its_lint_and_its_types.py.
+# build and hatchling build the wheel the release gate digests (tests/test_release_gate.py).
 dev = ["pytest>=7", "pytest-mock>=3", "responses>=0.24", "build>=1", "ruff>=0.6",
        "pytest-rerunfailures>=14", "pytest-timeout>=2", "pytest-xdist>=3",
-       "pyyaml>=6", "urllib3>=1.26", "pysocks>=1.7.1", "mypy>=1.10"]
+       "pyyaml>=6", "urllib3>=1.26", "pysocks>=1.7.1", "mypy>=1.10", "hatchling"]
 
 [project.scripts]
 invisible-core = "invisible_core.__main__:main"

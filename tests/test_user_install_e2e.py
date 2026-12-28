@@ -138,10 +138,28 @@ def _pinned_to_the_ledger(lines: list) -> list:
     return out
 
 
+def install_lines(root: Path, uv: str, env: dict) -> list:
+    """The lines the fixture runs: the README's, with the version a ledger pull request records, or with the wheel built from this
+    checkout (`INVPW_E2E_SOURCE=git`, the call ci.yml makes for a change: the index does not serve what the change ships, so without the
+    wheel a change that breaks the install would be seen only after it is published)."""
+    lines = _pinned_to_the_ledger(readme_install_lines())
+    if os.environ.get("INVPW_E2E_SOURCE") != "git":
+        return lines
+    dist = root / "dist"
+    _run([uv, "build", "--wheel", "--out-dir", str(dist), str(Path(__file__).resolve().parents[1])], env=env)
+    wheels = sorted(dist.glob("*.whl"))
+    assert len(wheels) == 1, "the build of this checkout made {}, expected one wheel".format(wheels)
+    add = [i for i, l in enumerate(lines) if l.split()[:2] == ["uv", "add"] and DIST in l.split()]
+    assert len(add) == 1, lines
+    out = list(lines)
+    out[add[0]] = out[add[0]].replace(DIST, shlex.quote(wheels[0].as_posix()), 1)
+    return out
+
+
 @pytest.fixture(scope="module")
 def clean_venv():
     """A project `uv init` made, with the README's install lines run inside it,
-    from the index. Returns the project's interpreter.
+    from the index (or with the wheel of this checkout: `install_lines`). Returns the project's interpreter.
 
     The project is the README's precondition (`uv add` adds to one); the lines
     after it are the README's own. A venv uv makes has no pip in it, and that is
@@ -159,7 +177,7 @@ def clean_venv():
         project = root / "project"
         _run([uv, "init", "--python", ">=3.11", "--no-workspace", "--vcs", "none",
               str(project)], timeout=300, env=env)
-        for line in _pinned_to_the_ledger(readme_install_lines()):
+        for line in install_lines(root, uv, env):
             _run(shlex.split(line), cwd=project, timeout=900, env=env)
         py = _venv_python(project / ".venv")
         assert py.exists(), "the README's lines made no venv at {}".format(py)

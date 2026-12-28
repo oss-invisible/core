@@ -6,15 +6,12 @@ on:
   # pull request of its own. `push: branches: ["**"]` ran this workflow twice
   # (fifteen jobs each) for every commit pushed to a branch with an open pull
   # request. Tags were never in the filter: the publish workflow runs the suite
-  # itself. A branch without a pull request is run by branch.yml, which calls this
-  # workflow (`workflow_call`) only when the branch has no open pull request. The
-  # suite runs on GitHub, never in the pre-push hook.
+  # itself. A branch without a pull request gets the short check only (branch.yml
+  # calls short.yml). The suite runs on GitHub, never in the pre-push hook.
   push:
     # main, and the line of an engine (engine/firefox-<N>): its round is the one whose signed verdict publish.yml asks for.
     branches: [main, "engine/firefox-*"]
   pull_request:
-  # Called by branch.yml for a pushed branch that has no pull request. The jobs below are the same text in every round.
-  workflow_call:
   # The merge queue: GitHub builds the merge result on a branch of its own and asks for the
   # required checks on it. A queue run is judged as a pull request is: every job that must gate
   # a merge runs, and `gate` is the one verdict (tests/test_ci_is_ready_for_the_merge_queue.py).
@@ -30,8 +27,7 @@ permissions:
 # main must finish, and a pending run of main must not be replaced either (a
 # group with a fixed name drops the older pending run, cancel or not). A merge
 # group run is keyed on its own ref (one branch per queue entry) and is never
-# cancelled: a run of the queue that was started must finish. The group starts with the literal `ci`, not
-# `github.workflow`: in a workflow called by branch.yml that is the CALLER's name, and the group must be the same string in every round.
+# cancelled: a run of the queue that was started must finish.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'merge_group' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -50,7 +46,15 @@ env:
   STEALTHFOX_SECURITY_STATE: ${{ github.workspace }}/ci/security-state
 
 jobs:
+  # EVERY ROUND BEGINS WITH ONE SHORT CHECK AND EVERY OTHER JOB WAITS FOR IT (short.yml: what only reads files, one to two minutes). Red: nothing
+  # else starts. Green: the rest starts together. `wrapper-job-needed` also reads only files and comes right after it, so the jobs that prove
+  # something wait for both. The workflow-rules action of the short check holds the wait (red for a job of a change without it).
+  short:
+    uses: ./.github/workflows/short.yml
+
   tests:
+    needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: ${{ matrix.os }}
     # A hung leg without a ceiling lasts six hours. A test still running after 300 s writes its stacks to the log (pyproject.toml).
     timeout-minutes: 35
@@ -71,6 +75,9 @@ jobs:
         # ran until 2026-08-01, so three quarters of the floor was a claim
         # nothing checked. test_marker_vocabulary.py compares the two.
         python: ["3.11", "3.12", "3.13", "3.14"]
+        # Each leg in five parts (tests/_shards.py): a leg in one piece took up to 31 minutes, and together the five run every test of
+        # the leg once.
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -85,72 +92,10 @@ jobs:
         # says so. Do here what a developer does once.
         run: python -m invisible_core.hooks install
 
-      - name: undefined names and duplicate definitions
-        # F821 (undefined name) and F811 (redefinition) only. Not a style pass:
-        # these two are the rules that catch a name that cannot resolve, which
-        # `from __future__ import annotations` hides in an annotation and which
-        # a suite only finds if it happens to execute that line. Both bit on
-        # 2026-07-28 - a `throwaway_venv` used and imported nowhere took a
-        # user-install job red at RUNTIME, and six annotations named a type that
-        # was defined in no module at all.
-        #
-        # Zero violations in all three repos when this was added, so it is a
-        # gate rather than a cleanup backlog. Keep it that way.
-        run: |
-          python -m ruff check --select F821,F811,F601 --no-cache --output-format concise .
-      # RULE ci-14: THE REGISTRY OF REGRESSION TESTS (ci/regressions.json) only grows, and every row is a test that pytest collects. The checker
-      # and the registry of main are read from origin/main, never from the branch being judged (the checker imports ci_skips from its own folder,
-      # so both go to one folder). If main does not have the checker (or ci_skips), the step is RED and says which file is missing: the judge is
-      # read from main and from nowhere else. A registry that main does not have yet is data, not the judge: every row is then new. One leg,
-      # Linux 3.12: the check is OS-independent. This job is part of `gate`, the required verdict. The core has no suite registry file, so no --suites.
-      - name: regression registry (ci-14)
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
-        shell: bash
-        run: |
-          d="$RUNNER_TEMP/ci14"
-          mkdir -p "$d"
-          for f in ci_regressions.py ci_skips.py; do
-            if git show "origin/main:scripts/$f" > "$d/$f" 2>/dev/null; then
-              echo "$f: read from origin/main"
-            else
-              echo "FAIL scripts/$f is not on origin/main: the judge is read from main and from nowhere else, so this step cannot run"
-              exit 1
-            fi
-          done
-          if git show origin/main:ci/regressions.json > "$d/main-regressions.json" 2>/dev/null; then
-            echo "regression registry of main: read from origin/main"
-          else
-            echo "ci/regressions.json is not on origin/main yet: no registry of main to compare with"
-            rm -f "$d/main-regressions.json"
-          fi
-          python "$d/ci_regressions.py" check --registry ci/regressions.json --main-registry "$d/main-regressions.json" --root .
-      # The repository is English: `python -m invisible_core.english` over the files git tracks. The pre-push hook does not run it. One leg, Linux 3.12: the
-      # check reads the tracked tree and does not depend on the OS or the Python version. This job is part of `gate`, the required verdict.
-      - name: the repository is English
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
-        run: python -m invisible_core.english --root .
-      # RULE: A CRASH IS EXCUSED ONLY BY AN EXACT ENTRY OF ci/mozilla-defects.json THAT HOLDS FOR THE ENGINE UNDER TEST. The file is checked here
-      # against the Firefox version of the seal (every row well formed, every id once, every range contains the engine: a row the port left
-      # behind is red). The checker is read from origin/main, never from the branch being judged, and the step is RED when main does not have
-      # it: the same fail-closed rule as the registry step above. One leg, Linux 3.12: the check is OS-independent. Part of `gate`.
-      - name: known Mozilla defects (ci/mozilla-defects.json)
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
-        shell: bash
-        run: |
-          d="$RUNNER_TEMP/mozdefects"
-          mkdir -p "$d"
-          if git show origin/main:scripts/ci_mozilla_defects.py > "$d/ci_mozilla_defects.py" 2>/dev/null; then
-            echo "ci_mozilla_defects.py: read from origin/main"
-          else
-            echo "FAIL scripts/ci_mozilla_defects.py is not on origin/main: the judge is read from main and from nowhere else, so this step cannot run"
-            exit 1
-          fi
-          version="$(python -c "import json; print(json.load(open('src/invisible_core/seal.json', encoding='utf-8'))['upstream_version'])")"
-          python "$d/ci_mozilla_defects.py" check --file ci/mozilla-defects.json --engine-version "$version"
       # -rs prints WHY anything skipped, so a skip is readable in the log
       # instead of being indistinguishable from a pass.
       # `-n 4 --dist loadfile`: the 4 processors of a runner of this public repository, one test FILE per worker at a time. The same tests, on the
-      # same 8 legs, with the same verdict (the junit below holds every test by name); only how many run at once changed (about 16 to 20 minutes
+      # same 8 legs (each in its parts), with the same verdict (the junit below holds every test by name); only how many run at once changed (about 16 to 20 minutes
       # in series). `--max-worker-restart 0`: under `--dist loadfile` a replacement for a worker that died (pytest-timeout ends it at its deadline)
       # is handed a file already run and nothing after it, and the run waits for it forever (24 minutes measured, tests/test_e2e_run_ends_with_a_verdict.py,
       # src/invisible_core/testing/e2e.py); with 0 a dead worker ends the run red and xdist says "worker crashed". A test that shares a port or a path with
@@ -158,6 +103,8 @@ jobs:
       # (tests/test_the_unit_suite_runs_in_parallel.py).
       - name: Run the suite
         shell: bash
+        env:
+          CORE_TEST_SHARD: ${{ matrix.part }}/5
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest -q -rs -n 4 --dist loadfile --max-worker-restart 0 -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee ci-report.txt
@@ -169,7 +116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
-          name: unit-junit-${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}-py${{ matrix.python }}-${{ github.run_attempt }}
+          name: unit-junit-${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}-py${{ matrix.python }}-part${{ matrix.part }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-junit.xml
           if-no-files-found: warn
           retention-days: 14
@@ -214,6 +161,7 @@ jobs:
   # cannot fail is indistinguishable from one that passes. windows-2025 is
   # build 26100, the one the report came from.
   msix-host:
+    needs: [short, wrapper-job-needed]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -270,6 +218,7 @@ jobs:
   # repairs itself. uv comes from its own installer, the way the README's
   # reader gets it.
   repair-through-the-installer:
+    needs: [short, wrapper-job-needed]
     runs-on: ${{ matrix.os }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -331,6 +280,7 @@ jobs:
   # wheel, looks inside it, installs it into a directory of its own and imports it from there. It needs the build
   # backend, which the suite's own legs do not install (and which would turn on the release-gate tests there).
   wheel-carries-the-tables:
+    needs: [short, wrapper-job-needed]
     runs-on: ${{ matrix.os }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -379,6 +329,7 @@ jobs:
   # browser's; the same tests run against the real engine in the wrapper's e2e
   # (wrapper-on-this-core) and wherever INVPW_BINARY_PATH names a binary.
   engine-born-in-the-job:
+    needs: [short, wrapper-job-needed]
     runs-on: windows-2025
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -426,6 +377,7 @@ jobs:
   # THE LINUX PACKAGES ARE READ FROM UBUNTU'S ARCHIVE BY ONE JOB, never by a leg: a slow mirror took a leg past its time limit with no step red. The wrapper's
   # linux-deps.yml is called (not copied): it keeps the .deb files in a cache and hands them to this run as the artifact of a repository apt reads from disk.
   linux-deps-headless:
+    needs: [short, wrapper-job-needed]
     uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 # release/77.x
     with:
       name: headless
@@ -488,6 +440,7 @@ jobs:
   # from an ARM64 interpreter and makes it start and render a page, and exits
   # 2 (BENCH_NOT_LIVE) if the interpreter is not ARM64 after all.
   arm64-host:
+    needs: [short, wrapper-job-needed]
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:
@@ -511,16 +464,10 @@ jobs:
           fi
 
   # The workflows and the Markdown that describes them agree (docs/releasing.md).
-  docs-match-workflows:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-      - uses: ./.github/actions/workflow-map
-
   # THE WHEEL AND THE SDIST ARE BUILT ONCE, HERE. The gate signs these files, publish.yml uploads these files, and a
   # repository downstream installs them (.github/actions/engine-candidate, `core_run`).
   package-dist:
+    needs: [short, wrapper-job-needed]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -581,6 +528,8 @@ jobs:
   # observable(), against Mozilla's complete MAR of the sealed upstream version
   # for every platform the seal ships.
   branding-is-retail:
+    needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -665,7 +614,7 @@ jobs:
       - name: the Juggler constants the core duplicates are the engine's, and none of their tests skips
         run: |
           set -o pipefail
-          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_juggler_contract.py | tee contract.out
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/junit-tree/contract.xml" tests/test_juggler_contract.py | tee contract.out
           if grep -Eq "[0-9]+ skipped|^SKIPPED" contract.out; then
             echo "tests/test_juggler_contract.py: a test skipped in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
             echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
@@ -678,7 +627,7 @@ jobs:
       - name: the builds and language lists of the core are the engine's, and none of their tests skips
         run: |
           set -o pipefail
-          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_language_lists_are_firefoxs.py | tee language-lists.out
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/junit-tree/language-lists.xml" tests/test_the_language_lists_are_firefoxs.py | tee language-lists.out
           if grep -Eq "[0-9]+ skipped|^SKIPPED" language-lists.out || ! grep -Eq "[0-9]+ passed" language-lists.out; then
             echo "tests/test_the_language_lists_are_firefoxs.py: a test skipped or none passed in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
             echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
@@ -710,12 +659,31 @@ jobs:
           # The closed directories of the series are not in this tree (materialize says so and compares the rest with the series' exported_tree_open):
           # juggler/PersonaLive.js is in the open part.
           python series-line/tools/engine.py materialize --into engine-line
-          STEALTH_FIREFOX_SRC="$PWD/engine-line" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py | tee live-prefs.out
+          STEALTH_FIREFOX_SRC="$PWD/engine-line" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/junit-tree/live-prefs.xml" tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py | tee live-prefs.out
           if grep -Eq "[0-9]+ skipped|^SKIPPED" live-prefs.out || ! grep -Eq "[0-9]+ passed" live-prefs.out; then
             echo "tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py: a test skipped or none passed in the job that has the tree of the series at '$ref' (see the SKIPPED line above for why)."
             echo "Fix: the tree of that ref must hold juggler/PersonaLive.js (the line of the release must be one that has the persona file); a guard that skips on every round checks nothing."
             exit 1
           fi
+      # THE OTHER TESTS THAT READ THE ENGINE'S SOURCE. Without a tree they skip, so in every other job: this is the one that runs them. A skip here is
+      # judged by the gate (a test that passed in no job of the run is red), a failure fails the step.
+      - name: the other tests of the core that read the engine's source
+        run: >-
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures
+          -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/junit-tree/engine-tree.xml"
+          tests/test_brand_prefs_are_the_cores.py tests/test_first_run_is_declared.py tests/test_gfx_device_is_declared.py
+          tests/test_juggler_protocol_mirror.py tests/test_pref_types.py tests/test_prefs_surface.py
+          tests/test_the_wgpu_names_the_engine_reads_are_removed.py tests/test_webgl_extensions_follow_the_engine.py
+          tests/test_webgpu_is_declared.py tests/test_webrtc_decode_is_declared.py
+      # The name starts like the junit of the legs: the gate reads every junit of the run together.
+      - name: Upload the junit of the tests that read the engine
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: unit-junit-engine-tree-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/junit-tree
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (v4.3.0)
         with:
           path: ~/.cache/stealth-retail
@@ -736,7 +704,14 @@ jobs:
   # made, or the network still answers inside it, the job is red and says so,
   # because a run with the network on would be a green that checked nothing.
   default-selection-stays-inside:
+    needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: ubuntu-24.04
+    # In five parts (tests/_shards.py), like the Windows twin and the legs of `tests`: together they run every test once.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -755,6 +730,8 @@ jobs:
       - name: the default selection, with nothing outside this process
         shell: bash
         timeout-minutes: 40
+        env:
+          CORE_TEST_SHARD: ${{ matrix.part }}/5
         # A hang names itself. `-v` prints one line per test, so the last line of the log names the running test (under `-q` a line reaches the log only when it is full).
         # The stack watchdog of this repository (a Python thread that holds the GIL; not pytest's GIL-free dump, see tests/test_no_file_arms_a_gil_free_thread_dump.py
         # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
@@ -778,14 +755,14 @@ jobs:
               echo "the network still answers inside the namespace: this would check nothing" >&2
               exit 3
             fi
-            exec sudo -u "$1" env -u DISPLAY PATH="$2" HOME="$3" \
+            exec sudo -u "$1" env -u DISPLAY PATH="$2" HOME="$3" CORE_TEST_SHARD="$4" \
               python -m pytest -v -rs -n 4 --dist loadfile --max-worker-restart 0 -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread
-          ' _ "$USER" "$PATH" "$empty" 2>&1 | tee deprived-report.txt
+          ' _ "$USER" "$PATH" "$empty" "$CORE_TEST_SHARD" 2>&1 | tee deprived-report.txt
       - name: keep the report of the default selection
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
-          name: default-selection-report-linux
+          name: default-selection-report-linux-${{ matrix.part }}
           path: deprived-report.txt
           if-no-files-found: warn
       - name: Refuse a run in which nothing actually ran
@@ -808,7 +785,9 @@ jobs:
   # two runners off the network on 12/11. Loopback is not filtered by the Windows firewall, as it is up inside the Linux namespace.
   # An empty profile (USERPROFILE, APPDATA, LOCALAPPDATA) stands for the empty HOME.
   default-selection-stays-inside-windows:
-    # TWO RUNNERS, each running part of the tests (tests/_shards.py): together they run every test once. The options of pytest, the
+    needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
+    # FIVE RUNNERS, each running part of the tests (tests/_shards.py): together they run every test once. The options of pytest, the
     # limits and the firewall are the ones of the Linux twin. On one runner the step ran out of its 40 minutes on a runner 1.7 times
     # slower than the usual one (run 52051075426): most of the selection is work of the processor, and one file alone holds a worker
     # for more than 20 minutes.
@@ -816,7 +795,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3, 4, 5]
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
@@ -842,7 +821,7 @@ jobs:
       - name: the default selection, with nothing outside this process
         timeout-minutes: 40
         env:
-          CORE_TEST_SHARD: ${{ matrix.part }}/2
+          CORE_TEST_SHARD: ${{ matrix.part }}/5
         # A hang names itself. `-v` prints one line per test, so the last line of the log names the running test (under `-q` a line reaches the log only when it is full).
         # The stack watchdog of this repository (a Python thread that holds the GIL; not pytest's GIL-free dump, see tests/test_no_file_arms_a_gil_free_thread_dump.py
         # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
@@ -927,12 +906,47 @@ jobs:
   # e2e job does. INVISIBLE_CORE_PIN=allow and INVISIBLE_CORE_AUTOFIX=off: the
   # wrapper checks its pin at import, and the repair would put the pinned core back
   # over the one under test.
+  # THE IMAGE OF EVERY MACHINE OF THE ROUND, one of the parts of the key a push to main needs to reuse the merge queue's verdict
+  # (scripts/ci_round_key.py). The labels are the ones the round's jobs run on: the rule of .github/actions/workflow-rules (short.yml) holds them.
+  images:
+    name: images
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [ubuntu-latest, ubuntu-24.04, windows-latest, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 10
+    env:
+      TEMP: ${{ startsWith(matrix.label, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.label, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    steps:
+      - name: the image of this machine
+        shell: bash
+        run: |
+          printf '%s\n' "${ImageOS:-}-${ImageVersion:-}" > image.txt
+          cat image.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: runner-image-${{ matrix.label }}
+          path: image.txt
+          overwrite: true
+
   wrapper-job-needed:
+    needs: [short, images]
     name: wrapper-job-needed
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read          # the merge group runs of this commit and their jobs
+      contents: read
     outputs:
-      run: ${{ steps.decide.outputs.run }}
+      # A push to main of a commit the merge queue has already tested reuses that verdict (the step `reuse`): the long jobs below are
+      # skipped (`reuse-core`), and the wrapper's jobs are not asked for when the queue ran them (`run` is false then).
+      run: ${{ steps.reuse.outputs.wrapper != 'true' && steps.decide.outputs.run || 'false' }}
+      reuse-core: ${{ steps.reuse.outputs.core }}
+      # What `user-install` installs in a run of this workflow: the wheel of this tree, since nothing of it is published yet.
+      user-install-source: git
+      user-install-version: ''
       # The wrapper commit this run tries, resolved ONCE below and handed to every leg (empty where `run` is not true).
       wrapper-sha: ${{ steps.wrapper.outputs.sha }}
       wrapper-main-sha: ${{ steps.wrapper.outputs.main_sha }}
@@ -977,6 +991,52 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify_series_run.sh
+      # THE KEY OF THE ROUND (scripts/ci_round_key.py): the merge queue records its verdict with it, a push to main compares it. These steps
+      # carry no `if:` (the job must not be skippable): a key is computed only on those two events, and an upload with no file uploads nothing.
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: runner-image-*
+          path: runner-images
+      - id: key
+        name: the key of this round
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if [ "$EVENT" = "merge_group" ] || [ "$REF" = "refs/heads/main" ]; then
+            python -m pip install --quiet "uv==0.14.0"
+          fi
+          python3 scripts/ci_round_key.py --images runner-images --event "$EVENT" --ref "$REF" --ref-type "$REF_TYPE" --head-ref "$HEAD_REF" --line-file ci/wrapper-line --dir "$RUNNER_TEMP"
+      # The merge group run that succeeds with these uploaded is the only verdict a push to main may reuse.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: core-round-${{ steps.key.outputs.core }}
+          path: ${{ runner.temp }}/core-round.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: wrapper-round-${{ steps.key.outputs.wrapper }}
+          path: ${{ runner.temp }}/wrapper-round.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+      # WHAT THE MERGE QUEUE ALREADY PROVED (scripts/ci_reuse_verdict.py): only a push to main, only of a sha a green merge group run of this
+      # workflow tested and recorded with today's key. Anything else, or an answer of the API that cannot be read, reuses nothing.
+      - id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: python3 scripts/ci_reuse_verdict.py
       # The rule is scripts/wrapper_job_needed.py, one for every event: a push, a pull request,
       # a merge group; an event it does not know is red. The base and the head are the pull
       # request's or the merge group's. The body is untrusted: it reaches the script through
@@ -1004,7 +1064,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           PR_BODY: ${{ github.event.pull_request.body }}
-          # The branch of the core being tried: the pull request's head, or the pushed branch (branch.yml calls this workflow for a branch with no pull request).
+          # The branch of the core being tried: the pull request's head, or the pushed ref.
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
         run: |
           if [ "$EVENT" = "merge_group" ]; then : > "$RUNNER_TEMP/pr_body.txt"; else printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"; fi
@@ -1040,9 +1100,47 @@ jobs:
   # floats is the libm's), and every other surface is the same on Linux and Windows. The seeds are cut in intervals: `wide-judge-piece`
   # judges a fifth of them on each runner (in one job these steps took 56 minutes) and `wide-judge`, the one verdict, is red unless the
   # pieces cover every seed once. A piece that fails leaves `wide-judge` skipped, which `gate` counts as red.
+  # THE NUMBER GOES UP ONLY WITH A PROOF: a pull request that raises the number of the core needs a green round of the package on a core of
+  # that very tree before it is merged, and publish.yml asks the same before the upload (scripts/ci_package_round.py). The browser rows
+  # run once, in the package: here they are looked for, not run again. Every other round has nothing to ask.
+  package-round:
+    needs: [short]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      # the list and the judge of a round are those of the package's main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/playwright
+          ref: main
+          path: package-main
+      - name: a pull request that raises the number has a round of the package behind it
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$EVENT" in
+            pull_request) python scripts/ci_package_round.py pull-request --package package-main ;;
+            merge_group | push) echo "asked of the pull request, and asked again by publish.yml for the tree that goes out" ;;
+            *) echo "::error::unexpected event $EVENT"; exit 1 ;;
+          esac
+
   wide-judge-piece:
+    needs: [short, wrapper-job-needed]
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      # For the job of the verdict, which needs only this one. No `if:` on either job: the script says `run=false` on a reuse, and the
+      # jobs are green saying so.
+      reused: ${{ needs.wrapper-job-needed.outputs.reuse-core }}
     strategy:
       fail-fast: false
       matrix:
@@ -1059,6 +1157,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          REUSED: ${{ needs.wrapper-job-needed.outputs.reuse-core }}
         run: python3 scripts/wide_judge_needed.py
       - if: steps.decide.outputs.run == 'true'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
@@ -1095,6 +1194,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          REUSED: ${{ needs.wide-judge-piece.outputs.reused }}
         run: python3 scripts/wide_judge_needed.py
       - if: steps.decide.outputs.run == 'true'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
@@ -1127,6 +1227,7 @@ jobs:
   # is fetched whole, so the fixes are reachable (a fix that is not on this branch is fetched by its sha). The job runs on both systems and ALWAYS: a leg whose
   # system no new row names prints "no new row" and is green, so `gate` can require `success` and a skip is never a pass.
   regressions-prove:
+    needs: [short, wrapper-job-needed]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     # TEMP and TMP on D:\a\_temp (the runner's temp folder), as in `tests`; the worktrees of the parents are made there.
@@ -1251,13 +1352,22 @@ jobs:
           if-no-files-found: ignore
 
   noreply-identity:
+    needs: [short, wrapper-job-needed]
     uses: ./.github/workflows/noreply-identity.yml
 
   # The zone name the core declares for a pair (zone, country) is the one the official Firefox shows on a Windows PC of
   # that pair: the machine's time zone and region are set, the build is started plain and a page reads the zone.
   zone-names-are-the-ones-of-windows:
+    needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: windows-2025
     timeout-minutes: 20
+    # The cases in four parts: each one changes the time zone of its own machine and starts the browser once per case
+    # (tests/test_zone_names_run_in_parts.py).
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     # The profile of the browser is made in TEMP: on D:, like every Windows job that launches a browser
     # (tests/test_ci_windows_temp_is_on_d.py).
     env:
@@ -1278,12 +1388,24 @@ jobs:
         run: python scripts/retail/firefox_build.py fetch --version "${{ steps.request.outputs.firefox_version }}" --work "$RUNNER_TEMP/ff"
       - name: set each time zone and region, read the zone from a page
         shell: bash
-        run: python scripts/retail/zone_names_on_windows.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/zones"
+        run: python scripts/retail/zone_names_on_windows.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/zones" --part "${{ matrix.part }}/4"
+
+  # THE INSTALL OF THIS CHANGE'S OWN WHEEL: the README's lines in a clean venv, on the two systems, before the change is merged.
+  # The publication runs the same workflow on what it uploaded. It is one of the long jobs.
+  user-install:
+    needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
+    permissions:
+      contents: read
+    uses: ./.github/workflows/user-install.yml
+    with:
+      source: ${{ needs.wrapper-job-needed.outputs.user-install-source }}
+      version: ${{ needs.wrapper-job-needed.outputs.user-install-version }}
 
   gate:
-    needs: [noreply-identity, tests, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
+    needs: [noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, docs-match-workflows, package-dist]
+            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, short]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -1298,6 +1420,8 @@ jobs:
           # The same condition as the `if:` of wrapper-on-this-core and wrapper-unit-on-this-core
           # (tests/test_the_wrapper_job_runs_on_the_core.py holds the two alike).
           WRAPPER_JOB_REQUIRED: ${{ needs.wrapper-job-needed.outputs.run == 'true' }}
+          # The same condition as the `if:` of the long jobs: a push to main whose commit the merge queue tested.
+          REUSE_CORE: ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' }}
         run: |
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "tests: ${{ needs.tests.result }}"
@@ -1317,29 +1441,47 @@ jobs:
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wide-judge-piece: ${{ needs.wide-judge-piece.result }}"
           echo "wide-judge: ${{ needs.wide-judge.result }}"
-          echo "docs-match-workflows: ${{ needs.docs-match-workflows.result }}"
-          test "${{ needs.docs-match-workflows.result }}" = "success"
+          echo "short: ${{ needs.short.result }}"
+          test "${{ needs.short.result }}" = "success"
+          echo "images: ${{ needs.images.result }}"
+          test "${{ needs.images.result }}" = "success"
+          echo "user-install: ${{ needs.user-install.result }}"
           echo "package-dist: ${{ needs.package-dist.result }}"
           test "${{ needs.package-dist.result }}" = "success"
+          echo "package-round: ${{ needs.package-round.result }}"
+          test "${{ needs.package-round.result }}" = "success"
           echo "zone-names-are-the-ones-of-windows: ${{ needs.zone-names-are-the-ones-of-windows.result }}"
-          test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "success"
           test "${{ needs.noreply-identity.result }}" = "success"
-          test "${{ needs.tests.result }}" = "success"
           # Never skipped, so never waved through: a leg with nothing to prove is green by saying "no new row".
           test "${{ needs.regressions-prove.result }}" = "success"
           test "${{ needs.msix-host.result }}" = "success"
           test "${{ needs.arm64-host.result }}" = "success"
-          test "${{ needs.branding-is-retail.result }}" = "success"
           test "${{ needs.repair-through-the-installer.result }}" = "success"
           test "${{ needs.wheel-carries-the-tables.result }}" = "success"
-          test "${{ needs.default-selection-stays-inside.result }}" = "success"
-          test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
           test "${{ needs.engine-born-in-the-job.result }}" = "success"
           test "${{ needs.linux-deps-headless.result }}" = "success"
           test "${{ needs.headless-display.result }}" = "success"
-          # Never skipped: where nothing can move a value of a seed, the job says so and is green.
+          # Never skipped: where nothing can move a value of a seed, or the merge queue already judged the commit, the job says so
+          # and is green.
           test "${{ needs.wide-judge-piece.result }}" = "success"
           test "${{ needs.wide-judge.result }}" = "success"
+          # The long jobs. A push to main of a commit the merge queue has tested does not run them (wrapper-job-needed, step
+          # `reuse`): there they are `skipped`, everywhere else `success`. Nothing else passes.
+          if [ "$REUSE_CORE" = "true" ]; then
+            test "${{ needs.tests.result }}" = "skipped"
+            test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "skipped"
+            test "${{ needs.branding-is-retail.result }}" = "skipped"
+            test "${{ needs.default-selection-stays-inside.result }}" = "skipped"
+            test "${{ needs.default-selection-stays-inside-windows.result }}" = "skipped"
+            test "${{ needs.user-install.result }}" = "skipped"
+          else
+            test "${{ needs.tests.result }}" = "success"
+            test "${{ needs.user-install.result }}" = "success"
+            test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "success"
+            test "${{ needs.branding-is-retail.result }}" = "success"
+            test "${{ needs.default-selection-stays-inside.result }}" = "success"
+            test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
+          fi
           # The decision itself must have been made: without it the job below would
           # read as "not needed" and a skip would pass.
           test "${{ needs.wrapper-job-needed.result }}" = "success"
@@ -1355,12 +1497,19 @@ jobs:
             test "${{ needs.wrapper-on-this-core.result }}" = "skipped"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "skipped"
           fi
+      # Every test of the suite passed in some job of this run (the action says why). A push to main that reuses the verdict of the merge queue runs
+      # no suite: it was judged there.
+      - name: every test of the suite passed in some job of this run
+        if: needs.wrapper-job-needed.outputs.reuse-core != 'true'
+        uses: ./.github/actions/passed-somewhere
       # Red for a job run again until green, a skip nobody declared or a cancel (the rows above see only the last attempt).
       - id: verdict
         uses: ./.github/actions/verdict
         with:
           needs: ${{ toJSON(needs) }}
-          declared-skips: ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
+          declared-skips: |
+            ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
+            ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' && 'tests, default-selection-stays-inside, default-selection-stays-inside-windows, branding-is-retail, zone-names-are-the-ones-of-windows, user-install' || '' }}
       # THE SIGNED VERDICT publish.yml asks for: only of a round of an engine line or of the merge queue, and only when the
       # wrapper's tests ran on this core. A pull request never signs.
       - name: the version and the engine of the files to sign

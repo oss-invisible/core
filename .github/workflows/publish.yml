@@ -186,6 +186,10 @@ jobs:
         env:
           TAG: ${{ steps.engine.outputs.tag }}
         run: python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}"
+      # A row whose red run on the old code is still due ("pending") may enter a branch, never a publication.
+      - if: steps.asked.outputs.asked == 'yes'
+        name: no regression row is pending
+        run: python scripts/ci_regressions.py publishable --registry ci/regressions.json
       # THE ENGINE THE CORE NAMES IS PUBLISHED, with these very bytes.
       - if: steps.asked.outputs.asked == 'yes'
         name: the engine is published
@@ -208,6 +212,19 @@ jobs:
           if wrong:
               raise SystemExit("::error::the release does not serve the bytes the seal names: %s" % wrong)
           PY
+      # The browser rows ran once, in the package: a green round on a core of this very tree, on the published engine and judged by the
+      # list of the package's main. Without one the publication stops here, before the upload, and prints the command that starts it.
+      - if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/playwright
+          ref: main
+          path: package-main
+      - name: a round of the package proved this core
+        if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_package_round.py publish --sha "${{ needs.already-published.outputs.sha }}" --package package-main
       - name: version gate
         # Exit codes: 0 pass, 1 refused, 2 gate broken, 4 no usable ledger. --verify-index checks the ledger's claim against
         # what the index serves.
@@ -340,6 +357,39 @@ jobs:
     with:
       version: ${{ needs.already-published.outputs.version }}
 
+  # THE PACKAGES THAT PIN THE CORE FOLLOW IT THE SAME HOUR (scripts/ci_follow.py): `core-follow.yml` of the three is started with the
+  # version just published, and waited for. No job needs this one: red here holds nothing back, the core is out. The token is an
+  # installation token of the follow App (actions: write on the three); until the App is set up the job prints the commands to run by
+  # hand and is red.
+  follow:
+    needs: [already-published, on-index]
+    if: ${{ !cancelled() && needs.on-index.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi') }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - id: app
+        if: vars.FOLLOW_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3 (v3.5.0)
+        with:
+          client-id: ${{ vars.FOLLOW_CLIENT_ID }}
+          private-key: ${{ secrets.FOLLOW_APP_KEY }}
+          owner: oss-invisible
+          repositories: playwright,selenium,puppeteer
+          permission-actions: write
+      - name: the packages that pin the core follow it
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ needs.already-published.outputs.version }}
+        run: python scripts/ci_follow.py --expect "$VERSION"
+
   # THE TAG AND THE RELEASE PAGE ARE LAST, and a job of their own: a refusal of the tag rule leaves the package published and
   # this job red with its reason, and a run by hand does it again.
   release:
@@ -409,3 +459,37 @@ jobs:
           fi
           echo "::error::the tag $TAG could not be created (the tag ruleset of the organization). The package IS on the index; when the rule admits this number, run this workflow by hand on the release line."
           exit 1
+
+  # THE DEFAULT BRANCH SAYS WHAT WAS PUBLISHED. A release leaves from its line, and its number and its record reach the default branch
+  # by pull requests of their own: one left behind is red here, at the end of the publication, and nothing that has gone out is held.
+  main-says-the-index:
+    needs: [already-published, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ needs.already-published.outputs.sha }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: main
+      - name: the default branch says what the index serves
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.already-published.outputs.version }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # The entry of this publication may wait in its own pull request to the default branch: the record is read there.
+          waiting="$(gh pr list --head "ledger/$VERSION" --base "$DEFAULT" --state open --json number --jq length)"
+          if [ "$waiting" != "0" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/PUBLISHED.json?ref=ledger/$VERSION" -H "Accept: application/vnd.github.raw" \
+              > "$RUNNER_TEMP/PUBLISHED.json"
+            python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION" --ledger "$RUNNER_TEMP/PUBLISHED.json"
+          else
+            python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION"
+          fi
