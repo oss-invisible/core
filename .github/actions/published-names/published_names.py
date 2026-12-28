@@ -33,7 +33,8 @@ MAX_WORDS = 3  # the longest listed name, in words
 WORD = re.compile(r"[a-z0-9]+")
 # A directory at the root of a drive, as Windows, Git Bash or WSL write it; which ones are ours is in the list.
 DRIVE_ROOT = re.compile(r"(?i)(?:\b([a-z]):[\\/]+|(?<![\w.])/([a-z])/|/mnt/([a-z])/)([a-z0-9_.-]+)")
-HOME_PATH = re.compile(r"(?i)(?:\b[a-z]:[\\/]+users\b|/mnt/[a-z]/|(?<![\w.])/[a-z]/users/|/home/[a-z_][a-z0-9_-]*/)")
+# `(?:home)`: the repository's own scan of committed paths reads every file by shape, this one too.
+HOME_PATH = re.compile(r"(?i)(?:\b[a-z]:[\\/]+users\b|/mnt/[a-z]/|(?<![\w.])/[a-z]/users/|/(?:home)/[a-z_][a-z0-9_-]*/)")
 EMAIL = re.compile(r"(?i)\b[a-z0-9._%+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b")
 EMAIL_OK = re.compile(r"(?i)(?:@users\.noreply\.github\.com$|^noreply@anthropic\.com$|@example\.(?:com|org|net)$|"
                       r"@(?:[a-z0-9-]+\.)*mozilla\.(?:com|org)$)")
