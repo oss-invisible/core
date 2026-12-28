@@ -10,8 +10,12 @@ It reads, from git alone, the .py files under tests/ that the change modifies, d
 against --head), and is red when:
   - a test that stays (the same `test_*` function, by class and name, of the same file, followed through a rename) has fewer assertions;
   - the assertions of the changed files are fewer in total than they were;
+  - a test is gone, whatever the totals say, and no test the change adds is the same test under another name or in another file: the same
+    body, decorators and arguments (a docstring aside), the same definitions of its file where its parameters come from, the same definitions
+    its body uses where both files hold them, no skip around it that was not around the one that is gone, and in a file and class pytest
+    collects;
   - a skip or an xfail appears in a test that stays, or outside the tests of a file that was there, or in a conftest.py, new ones included;
-    a new test, test class or file may carry its own, unless a test that was there is gone from its file (it could be that test, renamed or moved);
+    a new test, test class or file may carry its own, unless a test that was there is gone (as above: it could be that test, changed);
   - an assertion is gone and the same one is there with only a number changed (a threshold widened, an expected value replaced).
 An assertion is an `assert` (each operand of its `and` counts), a call of `raises` or `warns`, or a method whose name starts with `assert`.
 
@@ -30,6 +34,7 @@ from __future__ import annotations
 import argparse
 import ast
 import collections
+import copy
 import difflib
 import json
 import subprocess
@@ -102,7 +107,12 @@ def changed(old_path: str, new_path: str, old: ast.AST | None, new: ast.AST | No
 
 def facts(node: ast.AST) -> tuple[collections.Counter, int]:
     """(the assertions under `node`, as source text; how many skip or xfail markers and calls it holds). A variable called `skip` is none."""
-    asserts, skips = collections.Counter(a[2] for a in written(node)), 0
+    return collections.Counter(a[2] for a in written(node)), skips_in(node)
+
+
+def skips_in(node: ast.AST) -> int:
+    """How many skip or xfail markers and calls `node` holds."""
+    skips = 0
     for n in ast.walk(node):
         if isinstance(n, ast.Call):
             skips += _dotted(n.func) in CALLS
@@ -111,7 +121,7 @@ def facts(node: ast.AST) -> tuple[collections.Counter, int]:
         if isinstance(n, ast.Attribute):
             chain = _dotted(n)
             skips += chain in UNITTEST or (chain.startswith("pytest.mark.") and chain.count(".") == 2 and n.attr in MARKS)
-    return asserts, skips
+    return skips
 
 
 def tests_of(tree: ast.AST, inside: str = "") -> dict[str, ast.AST]:
@@ -152,6 +162,110 @@ def shape(assertion: str) -> str:
     return ast.unparse(Zero().visit(ast.parse(assertion, mode="eval")))
 
 
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def collected_file(path: str) -> bool:
+    """pytest collects the tests of this file (its default `python_files`)."""
+    name = path.rsplit("/", 1)[-1]
+    return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+
+
+def as_written(node: ast.AST) -> str:
+    """The code of a definition, its docstring aside: what two copies of it must share."""
+    node = copy.copy(node)
+    body = getattr(node, "body", None)
+    if isinstance(node, (*FUNCTIONS, ast.ClassDef)) and body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        node.body = body[1:]
+    return ast.dump(node)
+
+
+def definitions(body: list[ast.stmt]) -> dict[str, list[ast.stmt]]:
+    """What a module or a class defines for its tests to use: helpers, fixtures, classes that are not tests and values, by name."""
+    found = collections.defaultdict(list)
+    for n in body:
+        if isinstance(n, (*FUNCTIONS, ast.ClassDef)):
+            if not n.name.startswith(("test_", "Test")):
+                found[n.name].append(n)
+        elif isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            for target in n.targets if isinstance(n, ast.Assign) else [n.target]:
+                for name in ast.walk(target):
+                    if isinstance(name, ast.Name):
+                        found[name.id].append(n)
+    return found
+
+
+def reached(names: set[str], defined: dict) -> set[str]:
+    """The names of `defined` that these names lead to, through the definitions themselves."""
+    found, todo = set(), list(names)
+    while todo:
+        name = todo.pop()
+        if name in defined and name not in found:
+            found.add(name)
+            for node in defined[name]:
+                todo += [n.id for n in ast.walk(node) if isinstance(n, ast.Name)]
+                todo += [a.arg for n in ast.walk(node) if isinstance(n, ast.arguments) for a in n.args]
+    return found
+
+
+class Test:
+    """One test as a test that must be the same as another: its code, what gives it its parameters, what it uses and what skips it."""
+
+    def __init__(self, tree: ast.Module, path: str, name: str, node: ast.AST):
+        self.path, self.name = path, name
+        classes = [classes_of(tree)[".".join(name.split(".")[:depth])] for depth in range(1, len(name.split(".")))]
+        self.collected = collected_file(path) and all(
+            c.name.startswith("Test") or any(_dotted(base).endswith("TestCase") for base in c.bases) for c in classes)
+        code = copy.copy(node)
+        code.name = "_"
+        if classes and code.args.args and code.args.args[0].arg == "self":  # a function moved into a class of tests gains only this
+            code.args = copy.copy(code.args)
+            code.args.args = code.args.args[1:]
+        decorators = [d for owner in (*classes, node) for d in owner.decorator_list]
+        self.code = (as_written(code), tuple(ast.dump(d) for c in classes for d in c.decorator_list))
+        defined = definitions(tree.body)
+        for c in classes:
+            defined.update(definitions(c.body))
+        arguments = {a.arg for a in (*code.args.posonlyargs, *code.args.args, *code.args.kwonlyargs)}
+        hooks = [n for n in tree.body if (isinstance(n, FUNCTIONS) and n.name == "pytest_generate_tests")
+                 or (n in defined.get("pytestmark", []) and ("parametrize" in ast.dump(n) or "usefixtures" in ast.dump(n)))]
+        named = {n.id for d in [*decorators, *hooks] for n in ast.walk(d) if isinstance(n, ast.Name)} | arguments
+        named |= {n.value for d in [*decorators, *hooks] for call in ast.walk(d) if isinstance(call, ast.Call) and _dotted(call.func).endswith("usefixtures")
+                  for n in call.args if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+        parameters = reached(named, defined)
+        used = parameters | reached({n.id for n in ast.walk(node) if isinstance(n, ast.Name)}, defined)
+        dumps = {name: [as_written(n) for n in defined[name]] for name in used}
+        self.parameters = ({name: dumps[name] for name in parameters}, tuple(as_written(n) for n in hooks))
+        self.uses = dumps
+        around = []
+        for n in tree.body:  # what runs for every test of the module: not another test, and a helper only if this one uses it
+            if isinstance(n, ast.ClassDef) and n.name.startswith("Test"):
+                continue
+            if isinstance(n, FUNCTIONS) and (n.name.startswith("test_") or not (n.name in used or "autouse" in str([ast.dump(d) for d in n.decorator_list]))):
+                continue
+            around.append(n)
+        around += [n for c in classes for n in c.body if not (isinstance(n, FUNCTIONS) and n.name.startswith("test_"))]
+        self.skips = collections.Counter(as_written(n) for n in around if skips_in(n))
+
+    def is_now(self, other: "Test") -> bool:
+        """`other` is this test, moved or renamed."""
+        return (other.code == self.code and other.parameters == self.parameters and (other.collected or not self.collected)
+                and all(other.uses[name] == dump for name, dump in self.uses.items() if name in other.uses) and not other.skips - self.skips)
+
+
+def unmatched(gone: list[Test], added: list[Test]) -> list[Test]:
+    """The tests that are gone and have no test of their own among the added ones: one added test stands for one that is gone."""
+    free, lost = list(added), []
+    for test in gone:
+        for other in sorted(free, key=lambda t: t.name.rsplit(".", 1)[-1] != test.name.rsplit(".", 1)[-1]):
+            if test.is_now(other):
+                free.remove(other)
+                break
+        else:
+            lost.append(test)
+    return lost
+
+
 def _read(root: str, sha: str, path: str) -> ast.Module:
     try:
         with warnings.catch_warnings():
@@ -167,7 +281,7 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
     listed = _git(root, "diff", "--name-status", "-M", base, head, "--", "tests").splitlines()
     old_all, new_all = collections.Counter(), collections.Counter()
     fewer, skipped = [], []
-    gone, fresh = False, []  # a test that was there is gone; the files whose new tests or classes skip
+    gone, added, fresh = [], [], []  # the tests that left their place, the ones that are new in theirs; the files whose new tests or classes skip
     for row in filter(None, listed):
         columns = row.split("\t")
         status, old, new = columns[0][0], columns[1], columns[-1]
@@ -180,14 +294,15 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
         if status == "A" and new.rsplit("/", 1)[-1] == "conftest.py" and "new" in trees:
             trees["old"] = ast.Module(body=[], type_ignores=[])  # a new conftest.py reaches the tests that are there
         rewritten += changed(old, new, trees.get("old"), trees.get("new"))
+        had, has = tests_of(trees.get("old")), tests_of(trees.get("new"))
+        stays = set() if collected_file(old) and not collected_file(new) else had.keys() & has.keys()
+        gone += [Test(trees["old"], old, name, had[name]) for name in had if name not in stays]
+        added += [Test(trees["new"], new, name, has[name]) for name in has if name not in stays]
         if len(trees) < 2:
-            # A new file weakens nothing by itself; a deleted one is in the totals.
-            gone = gone or bool(tests_of(trees.get("old")))
+            # A new file weakens nothing by itself; a deleted one is in the totals and in the tests that are gone.
             if "new" in trees and facts(trees["new"])[1]:
                 fresh.append(new)
             continue
-        had, has = tests_of(trees["old"]), tests_of(trees["new"])
-        gone = gone or bool(had.keys() - has.keys())
         outside = {}
         for side, tests in (("old", had), ("new", has)):
             outside[side] = facts(trees[side])[1] - sum(facts(n)[1] for n in tests.values())
@@ -211,8 +326,11 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
     found = fewer
     if sum(new_all.values()) < sum(old_all.values()):
         found.append("the changed test files hold %d assertions, they held %d" % (sum(new_all.values()), sum(old_all.values())))
+    lost_tests = unmatched(gone, added)
+    found += ["the test %s::%s is gone, and no test this change adds has its body, its parameters and its skips" % (test.path, test.name)
+              for test in lost_tests]
     found += skipped
-    if gone:
+    if lost_tests:
         found += ["a skip or an xfail appears in a new test of %s, and a test that was there is gone" % path for path in fresh]
     lost, got = old_all - new_all, new_all - old_all
     by_shape = collections.defaultdict(list)

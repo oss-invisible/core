@@ -167,6 +167,8 @@ TAKEN = {
     "a judge of the list": ({"scripts/ci_skips.py": "pass\n"}, "which judges"),
     "a conftest at the root": ({"conftest.py": "collect_ignore = ['tests']\n"}, "which judges"),
     "a test loses an assertion": ({"tests/test_value.py": TEST.replace("    assert other() == 2\n", "")}, "a test that exists is weakened"),
+    "a test is gone and another checks more": ({"tests/test_value.py": TEST.replace("def test_value", "def check_value") + "\n\ndef test_more():\n    assert other() == 2\n    assert other() == 2\n    assert other() == 2\n"},
+                                               "is gone, and no test this change adds has its body"),
     "a test is skipped": ({"tests/test_value.py": "import pytest\n\n\n" + "@pytest.mark.skip\n" + TEST}, "a test that exists is weakened"),
     "pytest is told to select": ({"pyproject.toml": '[tool.pytest.ini_options]\naddopts = "-q -m nothing"\n'}, "pytest configuration"),
     "a new excuse": ({"ci/allowed-skips.json": '[{"node": "tests/test_value.py::test_value", "reason": "r"}]\n'}, "gains an entry that excuses"),

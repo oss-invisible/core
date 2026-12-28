@@ -113,6 +113,74 @@ def test_a_test_skipped_by_another_road_is_red(tmp_path, capsys, changes, said):
     assert code == 1 and said in out, (code, out)
 
 
+TWO = 'def test_two():\n    assert "a" in "abc"\n'
+ONE_MORE = WITHOUT_TWO.replace('len("abc") == 3\n', 'len("abc") == 3\n    assert "b" in "abc"\n')  # as many assertions as OLD has
+CASES = 'import pytest\n\nCASES = ["a", "b"]\n\n\n' '@pytest.mark.parametrize("letter", CASES)\ndef test_case(letter):\n    assert letter in "abc"\n'
+LISTED = CASES.replace('CASES = ["a", "b"]\n\n\n', "").replace("CASES)", '["a", "b"])')
+FIXED = ('import pytest\n\n\n' '@pytest.fixture(params=["a", "b"])\ndef letter(request):\n    return request.param\n\n\n'
+         'def test_case(letter):\n    assert letter in "abc"\n')
+IN_CLASS = ('import pytest\n\n\nclass TestLetters:\n    @pytest.fixture(params=["a", "b"])\n    def letter(self, request):\n'
+            '        return request.param\n\n    def test_case(self, letter):\n        assert letter in "abc"\n')
+USED = ('import pytest\n\n\n' '@pytest.fixture(params=["a", "b"])\ndef mode(request):\n    return request.param\n\n\n'
+        '@pytest.mark.usefixtures("mode")\ndef test_case():\n    assert True\n')
+TWICE = 'def test_x():\n    assert 1\n\n\ndef test_y():\n    assert 1\n'
+
+
+def renamed(text):
+    return text.replace("def test_case", "def test_case_again")
+
+
+@pytest.mark.parametrize("before, changes, lost", [
+    (OLD, {"tests/test_old.py": ONE_MORE}, "test_old.py::test_two"),
+    (OLD, {"tests/test_old.py": OLD.replace(TWO, "def test_three():\n    assert True\n")}, "test_old.py::test_two"),
+    (OLD, {"tests/test_old.py": OLD.replace("def test_two", "def check_two")}, "test_old.py::test_two"),
+    (OLD, {"tests/test_old.py": OLD.replace(TWO, "class Helper:\n    def test_two(self):\n        assert \"a\" in \"abc\"\n")}, "test_old.py::test_two"),
+    (OLD, {"tests/test_old.py": WITHOUT_TWO, "tests/helpers.py": TWO}, "test_old.py::test_two"),
+    (OLD, {"tests/test_old.py": None, "tests/old_checks.py": OLD}, "test_old.py::test_one"),
+    (OLD, {"tests/test_old.py": WITHOUT_TWO, "tests/test_off.py": "import pytest\n\npytestmark = pytest.mark.skip\n\n\n" + TWO}, "test_old.py::test_two"),
+    (OLD, {"tests/test_old.py": WITHOUT_TWO, "tests/test_off.py": 'import pytest\n\nnp = pytest.importorskip("absent")\n\n\n' + TWO}, "test_old.py::test_two"),
+    (OLD, {"tests/test_old.py": WITHOUT_TWO + '\n\nimport pytest\n\n\n' '@pytest.mark.skip\nclass TestOff:\n    def test_two(self):\n        assert "a" in "abc"\n'}, "test_old.py::test_two"),
+    (LISTED, {"tests/test_old.py": renamed(LISTED).replace('["a", "b"]', '["a"]')}, "test_old.py::test_case"),
+    (CASES, {"tests/test_old.py": renamed(CASES).replace('["a", "b"]', '["a"]')}, "test_old.py::test_case"),
+    (CASES, {"tests/test_old.py": None, "tests/test_moved.py": "import pytest\n\nfrom cases import CASES\n" + renamed(CASES).split('"b"]\n')[1]}, "test_old.py::test_case"),
+    (FIXED, {"tests/test_old.py": renamed(FIXED).replace('["a", "b"]', '["a"]')}, "test_old.py::test_case"),
+    (IN_CLASS, {"tests/test_old.py": renamed(IN_CLASS).replace('["a", "b"]', '["a"]')}, "test_old.py::TestLetters.test_case"),
+    (USED, {"tests/test_old.py": renamed(USED).replace('["a", "b"]', '["a"]')}, "test_old.py::test_case"),
+    (TWICE, {"tests/test_old.py": "def test_z():\n    assert 1\n\n\ndef test_w():\n    assert 2 > 1\n"}, "test_old.py::test_y"),
+], ids=["gone-and-an-assertion-elsewhere", "emptied-and-renamed", "renamed-out-of-the-tests", "moved-into-a-class-nothing-collects",
+        "moved-into-a-file-nothing-collects", "file-renamed-so-nothing-collects-it", "moved-under-a-module-skip", "moved-under-an-importorskip",
+        "moved-into-a-skipped-class", "fewer-parameters-in-the-list", "fewer-parameters-in-the-constant", "parameters-no-longer-in-sight",
+        "fewer-parameters-in-the-fixture", "fewer-parameters-in-a-fixture-of-the-class", "fewer-parameters-in-a-used-fixture",
+        "one-of-two-with-the-same-body"])
+def test_a_test_that_is_gone_is_red_whatever_the_totals(tmp_path, capsys, monkeypatch, before, changes, lost):
+    monkeypatch.setitem(globals(), "OLD", before)
+    code, out = run(tmp_path, capsys, changes)
+    assert code == 1 and "the test tests/%s is gone, and no test this change adds has its body" % lost in out, (code, out)
+
+
+HELPED = 'def check(x):\n    assert x\n\n\ndef test_help():\n    """old words"""\n    check(1)\n'
+
+
+@pytest.mark.parametrize("before, changes", [
+    (OLD, {"tests/test_old.py": OLD.replace("def test_two", "def test_second")}),
+    (OLD, {"tests/test_old.py": WITHOUT_TWO, "tests/test_moved.py": TWO}),
+    (OLD, {"tests/test_old.py": WITHOUT_TWO, "tests/test_moved.py": "class TestMoved:\n    def test_two(self):\n        assert \"a\" in \"abc\"\n"}),
+    (HELPED, {"tests/test_old.py": HELPED.replace("def test_help", "def test_helped").replace("old words", "new words")}),
+    (HELPED, {"tests/test_old.py": None, "tests/helpers.py": HELPED.split("\n\n\n")[0] + "\n",
+              "tests/test_moved.py": "from helpers import check\n\n\n" + HELPED.split("\n\n\n")[1]}),
+    (CASES, {"tests/test_old.py": None, "tests/test_moved.py": renamed(CASES)}),
+    (FIXED, {"tests/test_old.py": renamed(FIXED)}),
+    (OLD, {"tests/test_old.py": WITHOUT_TWO, "tests/test_moved.py": TWO,
+           "tests/test_platform.py": 'import pytest\n\n\n' '@pytest.mark.skipif(False, reason="platform")\ndef test_platform():\n    assert True\n'}),
+    (OLD, {"tests/test_old.py": OLD.replace("def test_two", "def test_second") + '\n\nimport pytest\n\n\n' '@pytest.mark.skipif(False, reason="platform")\ndef test_platform():\n    assert True\n'}),
+], ids=["renamed", "moved", "moved-into-a-test-class", "renamed-with-its-docstring", "moved-and-the-helper-imported", "moved-with-its-constant",
+        "renamed-with-its-fixture", "moved-while-a-new-file-skips", "renamed-while-a-new-test-skips"])
+def test_a_test_moved_or_renamed_as_it_is_is_green(tmp_path, capsys, monkeypatch, before, changes):
+    monkeypatch.setitem(globals(), "OLD", before)
+    code, out = run(tmp_path, capsys, changes)
+    assert code == 0 and "no test that exists is weakened" in out, (code, out)
+
+
 def test_a_deleted_test_file_is_red(tmp_path, capsys):
     code, out = run(tmp_path, capsys, {"tests/test_old.py": None})
     assert code == 1 and "hold 0 assertions, they held 3" in out, (code, out)

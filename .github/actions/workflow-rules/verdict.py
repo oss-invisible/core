@@ -10,7 +10,7 @@ The base and the change are read from git objects, and nothing of the change is 
    needs `gate` keeps needing it.
 2. An exception to the workflow rules is read from the base of a change (rules.py): one the change adds takes nothing now and
    counts from the next change on.
-3. No test that exists is weakened (scripts/ci_tests_not_weakened.py of `main` of this repository), and the pytest configuration stays.
+3. No test that exists is weakened or gone (scripts/ci_tests_not_weakened.py of `main` of this repository), and the pytest configuration stays.
 4. A list that excuses something (lists.txt) gains no entry, and a script that judges (judges.txt) does not change.
 """
 from __future__ import annotations
