@@ -163,6 +163,8 @@ jobs:
           PART: ${{ matrix.part }}/${{ matrix.of }}
         run: |
           unset PYTEST_ADDOPTS
+          # The limits of the top `env` are for the checkouts: the package's own script and tests set their own.
+          unset GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME
           python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args_all.txt"
           # This part's share of the selection: whole files, in turn in the order of their names (scripts/ci_unit_part.py).
           python ../scripts/ci_unit_part.py select --args "$RUNNER_TEMP/unit_args_all.txt" --part "$PART" --out "$RUNNER_TEMP/unit_args.txt"

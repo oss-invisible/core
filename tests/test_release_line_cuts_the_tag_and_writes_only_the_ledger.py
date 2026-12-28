@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import re
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -138,6 +139,86 @@ def test_publish_asks_the_line_for_the_number_and_records_with_the_script():
     engine = next(step for step in steps if step.get("id") == "engine")
     assert engine["if"] == "steps.asked.outputs.asked == 'yes'"
     assert 'tag != "firefox-" + version.split(".")[0]' in engine["run"], "the number is not held to the engine's"
+
+
+# EVERY PLACE OF THE REPOSITORY THAT WRITES A REF OF THE REMOTE, read from the files. A new one is red until it is listed here with
+# where it goes: neither line, release/* nor engine/*, takes a push of a workflow or a script. A variable defeats a search for the
+# name of a branch, so the list is of the commands, not of the names.
+_WRITES_A_REF = (
+    r"\bgit\b(?![^\n]*\bstash\b)[^\n]*?(?<![\w-])push(?![\w:-])",       # a shell line
+    r"""['"]git['"]\s*,[^\n\]]*?['"]push['"]""",                          # an argument list
+    r"""\bgit\(\s*['"]push['"]""",                                          # the wrappers of the scripts
+    r"git/refs|createRef|updateRef|\bgh\s+repo\s+sync\b",                  # the API
+)
+
+
+def _ref_writes(text: str) -> list[str]:
+    lines = re.sub(r"\\\r?\n\s*", " ", text).splitlines()
+    return [line.strip() for line in lines if not line.lstrip().startswith("#") and any(re.search(p, line) for p in _WRITES_A_REF)]
+
+
+@pytest.mark.parametrize("line", [
+    'git push origin "HEAD:refs/heads/release/79.x"',
+    'if ! git push -f origin "HEAD:refs/heads/$BRANCH"; then',
+    "git -C dir -c a=b push origin engine/firefox-80",
+    "git \\\n  push origin HEAD:release/79.x",
+    'subprocess.run(["git", "push", "origin", target])',
+    'must(["git", "-C", root, "push"])',
+    'git("push", "--quiet", "origin", line)',
+    "gh api repos/o/r/git/refs -f ref=refs/heads/release/79.x",
+    "gh repo sync o/r --branch release/79.x",
+])
+def test_a_write_of_a_ref_is_seen_however_it_is_spelled(line):
+    assert _ref_writes(line), line
+
+
+@pytest.mark.parametrize("line", [
+    'git("stash", "push", "--quiet", "--", LEDGER)',
+    "  push:",
+    'if event == "push":',
+    "# git push origin release/79.x",
+])
+def test_what_writes_no_ref_is_not_counted(line):
+    assert _ref_writes(line) == [], line
+
+
+def test_no_workflow_and_no_script_pushes_to_a_line():
+    found = []
+    for folder in (".github", "scripts"):
+        for path in sorted((ROOT / folder).rglob("*")):
+            if path.suffix in (".yml", ".yaml", ".py", ".sh", ".js", ".ps1") and not path.name.startswith("test_"):
+                found += [(path.relative_to(ROOT).as_posix(), line) for line in _ref_writes(path.read_text(encoding="utf-8"))]
+    assert found == [
+        (".github/workflows/publish.yml", 'if ! git push -f origin "HEAD:refs/heads/$LEDGER_BRANCH"; then'),
+        ("scripts/release_proof.py",
+         """push = shlex.split(args.push) if args.push else ["git", "push", "origin", f"HEAD:refs/heads/{facts['branch']}"]"""),
+        ("scripts/release_proof.py", 'ap.add_argument("--push", help="the command that pushes the branch, when it is not `git push`")'),   # words
+    ]
+    steps = yaml.safe_load((ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8"))["jobs"]["upload"]["steps"]
+    push = next(step["run"] for step in steps if step.get("name") == "push the ledger entry")
+    assert [line.strip() for line in push.splitlines() if "LEDGER_BRANCH=" in line] == ['LEDGER_BRANCH="ledger/$VERSION"']
+
+
+@pytest.mark.parametrize("branch", ["release/79.x", "engine/firefox-80", "HEAD"])
+def test_the_proof_is_not_pushed_to_a_line(monkeypatch, branch):
+    """release_proof.py pushes the branch it runs on, so it refuses to run on a line."""
+    spec = importlib.util.spec_from_file_location("release_proof", ROOT / "scripts" / "release_proof.py")
+    proof = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(proof)
+    monkeypatch.chdir(ROOT)
+    answers = {("rev-parse", "--abbrev-ref", "HEAD"): branch}
+    monkeypatch.setattr(proof, "git", lambda *args: answers.get(args, ""))
+    with pytest.raises(proof.Stop, match="run it on the branch of the release pull request"):
+        proof.preflight(None)
+
+
+def test_the_record_leaves_by_a_pull_request_that_a_person_opens():
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8"))["jobs"]
+    step = next(step for step in jobs["upload"]["steps"] if step.get("name") == "push the ledger entry")
+    run = step["run"]
+    assert 'gh pr create -R $REPO --base $BRANCH --head $LEDGER_BRANCH' in run and "$GITHUB_STEP_SUMMARY" in run, run
+    assert "curl" not in run and "/pulls" not in run and "secrets." not in str(step), run
+    assert jobs["upload"]["permissions"] == {"id-token": "write", "contents": "write", "actions": "read"}
 
 
 def test_a_change_the_record_commit_would_leave_behind_stops_it(tmp_path, monkeypatch, capsys):
