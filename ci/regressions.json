@@ -4544,6 +4544,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_launch_on_a_profile_in_use_writes_nothing.py::test_the_seed_record_of_a_profile_in_use_is_not_written",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a client records the seed before it launches, so a refused launch left invisible-seed.json in the profile another browser was running on",
+  "fix": "oss-invisible/core@67ac95fe3ad8b1aa26ba25a55a773729695c20ba",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_keeps_no_renewed_key_and_is_said",
   "os": [
    "linux",
