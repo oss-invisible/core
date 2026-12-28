@@ -20,7 +20,7 @@ MESSAGES = 1000
 
 
 class FakeConnection(Listening, EventListeners):
-    def send(self, method, params=None, session=None, timeout=30):
+    def send(self, *_args, **_kwargs):
         return None
 
 
