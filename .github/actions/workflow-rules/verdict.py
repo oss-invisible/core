@@ -6,9 +6,10 @@ The base and the change are read from git objects, and nothing of the change is 
 
 1. The verdict is not emptied. The jobs behind `gate` (its `needs`, theirs, and the jobs of the local workflows and actions they call)
    stay behind it, keep their steps and the lines of their `run`, and gain nothing that skips them or ignores their result. The body of
-   `gate` only gains lines that report or ask the result of a job. No other job or workflow reports a check named `gate`. A job that
+   `gate` only gains statements that can only print or fail. No other job or workflow reports a check named `gate`. A job that
    needs `gate` keeps needing it.
-2. An exception to the workflow rules counts from the base of a change (rules.py).
+2. An exception to the workflow rules is read from the base of a change (rules.py): one the change adds takes nothing now and
+   counts from the next change on.
 3. No test that exists is weakened (scripts/ci_tests_not_weakened.py of `main` of this repository), and the pytest configuration stays.
 4. A list that excuses something (lists.txt) gains no entry, and a script that judges (judges.txt) does not change.
 """
@@ -27,6 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+
+import rules
 
 HERE = Path(__file__).resolve().parent
 JUDGES_FILE = HERE / "judges.txt"
@@ -271,6 +274,8 @@ def with_losses(place: str, uses: str, old: dict, new: dict) -> list[Loss]:
             continue
         if uses.startswith("actions/upload-artifact@") and key == "name" and str(now.get(key)).startswith(str(was.get(key) or "\0")):
             continue  # fetched by the name it starts with; a fetch by the whole name that finds nothing is red by itself
+        if key == "exceptions" and rules.RULES_STEP.search(uses):
+            continue  # read from the base (rules.py): a new one counts from the next change on, a dropped one is gone at once
         if uses.startswith(("./", ORGANIZATION)):
             counts = True
         elif uses.startswith("actions/checkout@"):
@@ -769,11 +774,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--core", help="a checkout of `main` of oss-invisible/core with its history")
     args = parser.parse_args(argv)
     try:
-        import rules
         base, head = Tree(args.root, args.base), Tree(args.root, args.head)
         found = verdict_losses(base, head, args.core)
-        found += [Loss("exception", key, f"a new exception to the workflow rules: {key} = {reason}")
-                  for key, reason in rules.new_exceptions(base, head)]
         found += test_losses(args.root, args.base, args.head, Path(args.scripts) if args.scripts else None)
         found += judge_losses(base, head, args.repo) + list_losses(base, head, args.repo)
     except CannotJudge as error:

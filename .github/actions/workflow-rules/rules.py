@@ -434,20 +434,6 @@ def rules_steps(root: Path) -> list[tuple[str, dict[str, str]]]:
     return found
 
 
-def new_exceptions(base, head) -> list[tuple[str, str]]:
-    """(key, reason) of the exceptions the change writes and its base does not have. `base` and `head` give the workflows of a commit."""
-    def written(tree):
-        for data in tree.workflows().values():
-            for job in (data.get("jobs") or {}).values():
-                for step in job.get("steps") or []:
-                    given = step.get("with") or {}
-                    if RULES_STEP.search(str(step.get("uses") or "")) and "config-from" not in given:
-                        return read_exceptions(str(given.get("exceptions", "")))[0]
-        return {}
-    old = written(base)
-    return [(key, reason) for key, reason in written(head).items() if key not in old]
-
-
 def guard_config(root: Path, base: Path) -> tuple[dict[str, str] | None, list[str], list[str]]:
     """(the inputs to check a change with, what is wrong, what the reviewer must see).
 

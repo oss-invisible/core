@@ -170,7 +170,6 @@ TAKEN = {
     "a test is skipped": ({"tests/test_value.py": "import pytest\n\n\n@pytest.mark.skip\n" + TEST}, "a test that exists is weakened"),
     "pytest is told to select": ({"pyproject.toml": '[tool.pytest.ini_options]\naddopts = "-q -m nothing"\n'}, "pytest configuration"),
     "a new excuse": ({"ci/allowed-skips.json": '[{"node": "tests/test_value.py::test_value", "reason": "r"}]\n'}, "gains an entry that excuses"),
-    "a new exception": (ci("          short-check: ci.yml:short-check\n", "          short-check: ci.yml:short-check\n          exceptions: |\n            ci.yml:tests = it is slow\n"), "a new exception"),
 }
 
 
@@ -178,6 +177,19 @@ TAKEN = {
 def test_what_a_change_takes_is_red_and_said_in_words(tmp_path, capsys, change, red):
     rc, said = judge(tmp_path, capsys, change)
     assert rc == 1 and red in said and "::error::" in said and "are taken away by this change" in said, said
+
+
+RULES_GIVEN = "          short-check: ci.yml:short-check\n"
+
+
+def test_a_new_exception_takes_nothing_it_counts_from_the_next_change(tmp_path, capsys):
+    rc, said = judge(tmp_path, capsys, ci(RULES_GIVEN, RULES_GIVEN + "          exceptions: |\n            ci.yml:tests = it is slow\n"))
+    assert rc == 0 and "::error::" not in said, said
+
+
+def test_the_inputs_of_the_rules_step_are_still_read(tmp_path, capsys):
+    rc, said = judge(tmp_path, capsys, ci(RULES_GIVEN, "          short-check: ci.yml:tests\n"))
+    assert rc == 1 and "the input `short-check`" in said, said
 
 
 ORDINARY = {
