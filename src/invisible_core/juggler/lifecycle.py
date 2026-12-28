@@ -763,6 +763,9 @@ class Lifecycle:
         # more than two were in flight.
         for state, most, since in (("networkidle", 0, self._last_activity),
                                    ("networkidle2", 2, self._last_crowded)):
+            # Asked first: a loading page has requests in flight at almost every message, and the lists below are then of no use.
+            if len(self._open) > most:
+                continue
             waiting = [f for f in self.frames.values()
                        if "load" in f.states and state not in f.states]
             # A document over without `load` gets the same quiet, apart: it
@@ -770,7 +773,7 @@ class Lifecycle:
             ended = [f for f in self.frames.values()
                      if "load" not in f.states and f.over
                      and state not in f.idle_over]
-            if not (waiting or ended) or len(self._open) > most:
+            if not (waiting or ended):
                 continue
             quiet_for = now - since
             if quiet_for < IDLE_QUIET:
