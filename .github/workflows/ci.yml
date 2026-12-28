@@ -1546,10 +1546,27 @@ jobs:
       source: ${{ needs.wrapper-job-needed.outputs.user-install-source }}
       version: ${{ needs.wrapper-job-needed.outputs.user-install-version }}
 
+  # No name and no detail we do not publish enters this public repository. The job reads the change as data and runs
+  # none of its code, so it waits for nothing and has no `if`: a reused round reads the texts of the merge too.
+  published-names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oss-invisible/core/.github/actions/published-names@5cc98c2f95914e4331f47ff13d0ac148c94ead1a # core main, the published-names action
+        with:
+          key: ${{ secrets.INVISIBLE_NAMES_KEY }}
+
   gate:
     needs: [noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, short]
+            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, published-names, short]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -1569,6 +1586,7 @@ jobs:
           REUSE_CORE: ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' }}
         run: |
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
+          echo "published-names: ${{ needs.published-names.result }}"
           echo "tests: ${{ needs.tests.result }}"
           echo "regressions-prove: ${{ needs.regressions-prove.result }}"
           echo "msix-host: ${{ needs.msix-host.result }}"
@@ -1597,6 +1615,7 @@ jobs:
           test "${{ needs.package-round.result }}" = "success"
           echo "zone-names-are-the-ones-of-windows: ${{ needs.zone-names-are-the-ones-of-windows.result }}"
           test "${{ needs.noreply-identity.result }}" = "success"
+          test "${{ needs.published-names.result }}" = "success"
           # Never skipped, so never waved through: a leg with nothing to prove is green by saying "no new row".
           test "${{ needs.regressions-prove.result }}" = "success"
           test "${{ needs.msix-host.result }}" = "success"

@@ -31,6 +31,12 @@ git config core.hooksPath .githooks       # the pre-push hook: name scan, disclo
    When the old code raises, catch that one error and assert on it (`except TheError as error: got = error`). An
    `except Exception` that fails the test is red. One that does not, or one of AttributeError, ImportError or
    NameError, is printed as `JUDGE`, and the judge of the diff reads every such row.
+   A rule that was wrong is overturned, not edited: the new test takes the old row's place with `replaced`
+   `{old, why, pr, overturned}`, where `overturned` is one line that says why the old rule was wrong. Only then may the
+   row change `defect` and `fix` (`os`, `pr` and `added` stay the old ones). Its fix is another commit, of this
+   repository and of this change. A pytest or `node:` test is red by assertion on the parent of that fix; a `gtest:`,
+  `xpcshell:` or `compile:` one is red in a run of the old code, which lacks the fix, and the judge reads what it ran.
+   The proof prints it as `JUDGE OVERTURNED` with both defects, both fixes and the reason.
 2. Push the branch and open a pull request: the `gate` job of `.github/workflows/ci.yml` decides. Pull requests to
    `main` go through the merge queue. While writing, `python -m pytest <test file>` runs the file you changed.
    Every round starts with the short check (`.github/workflows/short.yml`, under five minutes: lint, the registry of

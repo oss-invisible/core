@@ -61,6 +61,17 @@ title, the body and the branch name included, are read in the merge queue or on 
 other run without the key is red. In a repository without a merge queue that reading comes after the merge; a title or
 body changed later is not read again.
 
+## A pull request of an author who is not us
+
+The core's `names-of-pr.yml` reads it before it is merged, with the key. It is started by hand, and the file on `main` runs from `main` only (who can write to the
+repository can change it on a branch, as any other workflow; a fork cannot):
+
+    gh workflow run names-of-pr.yml -R oss-invisible/core --ref main -f repo=<repository> -f pr=<number> -f sha=<head>
+
+`of_pull_request.py` fetches the pull request into a bare clone and reads it as data: nothing of it is checked out or
+run. The log says `clean`, `found N` or `not read` and why, and the title of the run says which repository, pull request
+and commit it read. A new commit, or a title or body changed after the run, needs a new run.
+
 ## The list
 
 `names.hmac` holds `HMAC-SHA256(key, sha256(name))` for each name, for each name of ours that is also looked for inside

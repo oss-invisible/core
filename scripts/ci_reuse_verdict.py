@@ -45,7 +45,7 @@ JOBS = {
     "linux-deps-headless": 1, "headless-display": 1, "arm64-host": 1, "package-dist": 1, "branding-is-retail": 1,
     "default-selection-stays-inside": 5, "default-selection-stays-inside-windows": 5, "images": 5, "wrapper-job-needed": 1,
     "wrapper-on-this-core": 1, "wrapper-unit-on-this-core": 1, "package-round": 1, "wide-judge-piece": 10, "wide-judge": 1,
-    "regressions-prove": 2, "noreply-identity": 1, "zone-names-are-the-ones-of-windows": 4, "user-install": 1, "gate": 1,
+    "regressions-prove": 2, "noreply-identity": 1, "published-names": 1, "zone-names-are-the-ones-of-windows": 4, "user-install": 1, "gate": 1,
 }
 
 

@@ -25,6 +25,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 from _module_time import own_time
 
 pytestmark = pytest.mark.unit
@@ -603,3 +604,55 @@ def test_a_slow_download_that_keeps_growing_is_not_closed(tmp_path, monkeypatch)
     out = tmp_path / "out.zip"
     assert module._gh("repos/x/y/actions/artifacts/1/zip", str(out)) is None
     assert out.read_bytes() == b"x" * 24
+
+
+#: writes one byte every half second for half a minute: it never stops growing, and it is far below any speed an archive can be downloaded at
+TRICKLE = "import sys,time\nfor _ in range(60):\n    sys.stdout.write('x')\n    sys.stdout.flush()\n    time.sleep(0.5)\n"
+
+
+def test_a_download_too_slow_to_end_in_its_time_is_closed_and_is_a_dropped_connection(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "SLOW_AFTER_SECONDS", 3, raising=False)
+    monkeypatch.setattr(module, "MIN_BYTES_PER_SECOND", 1000, raising=False)
+    _fake_gh(tmp_path, monkeypatch, TRICKLE)
+    with pytest.raises(module.GhError) as failure:
+        module._gh("repos/x/y/actions/artifacts/1/zip", str(tmp_path / "out.zip"))
+    assert failure.value.status is None and module.NETWORK.search(failure.value.text), failure.value.text
+    assert "too slow" in failure.value.text, failure.value.text
+
+
+def test_a_download_above_the_lowest_speed_is_not_closed(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "SLOW_AFTER_SECONDS", 5, raising=False)
+    monkeypatch.setattr(module, "MIN_BYTES_PER_SECOND", 100, raising=False)
+    _fake_gh(tmp_path, monkeypatch, "import sys,time\nsys.stdout.write('x' * 100000)\nfor _ in range(14):\n    sys.stdout.flush()\n    time.sleep(0.5)\n    sys.stdout.write('x')\n")
+    out = tmp_path / "out.zip"
+    assert module._gh("repos/x/y/actions/artifacts/1/zip", str(out)) is None
+    assert out.stat().st_size == 100014
+
+
+def _jobs_that_ask_for_the_engine() -> dict:
+    """The limit in seconds of every job of this repository that runs the script, itself or through an action."""
+    name = "ci_engine_candidate.py"
+    actions = [path.parent.name for path in (ROOT / ".github" / "actions").glob("*/action.yml") if name in path.read_text(encoding="utf-8")]
+
+    def asks(step: dict) -> bool:
+        return name in step.get("run", "") or any(step.get("uses", "").split("@")[0].endswith("actions/" + action) for action in actions)
+
+    limits = {}
+    for path in (ROOT / ".github" / "workflows").glob("*.yml"):
+        for job, body in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+            if any(asks(step) for step in body.get("steps", [])):
+                limits["%s:%s" % (path.name, job)] = body.get("timeout-minutes", 360) * 60
+    return limits
+
+
+def test_every_try_of_a_download_fits_in_half_of_the_narrowest_job_that_asks_for_it():
+    # A try that is still running when GitHub ends the job is never tried again. All the tries and the waits between them may take half of the
+    # limit of the narrowest job; the other half is for the work the job is there for.
+    module = _module()
+    limits = _jobs_that_ask_for_the_engine()
+    assert {"ci.yml:msix-host", "ci.yml:arm64-host", "wrapper-on-this-core.yml:wrapper-on-this-core"} <= set(limits), limits
+    waits = sum(module.WAIT_SECONDS * 2 ** again for again in range(module.TRIES - 1))
+    narrowest = min(limits, key=limits.get)
+    assert module.TRIES * module.DOWNLOAD_TIMEOUT_SECONDS + waits <= limits[narrowest] / 2, (narrowest, limits[narrowest])
