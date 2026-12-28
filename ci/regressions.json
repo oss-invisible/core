@@ -3571,6 +3571,28 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_regressions_prove.py::test_a_report_a_plugin_turned_into_text_is_read_for_what_it_raised",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a real assertion was refused as a proof when a plugin had rewritten the report into text",
+  "fix": "oss-invisible/core@e7717b2559df0f907aaba07f05b06a215e7ec594",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_the_limits_of_the_script_are_the_ones_git_gets_whatever_the_environment_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the script that retries a git command let the stall limit of the environment take the place of its own",
+  "fix": "oss-invisible/core@a9093cf9124bbec1740e861a65739898aae88443",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_juggler_lifecycle.py::test_the_http_document_is_the_fall_back_whenever_the_abort_and_the_https_end_are_told",
   "os": [
    "linux",
