@@ -580,6 +580,16 @@
       ]
     },
     {
+      "id": "publish-gate-package-round-replayed",
+      "source": "publish.yml:gate",
+      "check": "a replay walks the question of the round and reports its answer",
+      "kind": "positive",
+      "covers": "a replay in which the question of the round cannot be walked is red, the answer itself is reported and not judged (positive: it walks)",
+      "proved_by": [
+        "test_only_a_replay_goes_on_without_a_round"
+      ]
+    },
+    {
       "id": "ci-gate-images-is-green",
       "source": "ci.yml:gate",
       "check": "images=success",
