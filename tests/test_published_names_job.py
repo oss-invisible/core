@@ -56,7 +56,7 @@ BY_HAND_JOB = re.compile(
 BY_HAND_KEY = "          INVISIBLE_NAMES_KEY: ${{ secrets.INVISIBLE_NAMES_KEY }}\n"
 # The whole of what its top `env` may hold: the two limits of git every workflow that checks out has
 # (test_a_stalled_git_fetch_ends.py). Anything else up there, the key first, would reach every step.
-BY_HAND_ENV = {"GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
+BY_HAND_ENV = {"GIT_HTTP_LOW_SPEED_LIMIT": "50000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
 RUN_NAME = "names of ${{ inputs.repo }}#${{ inputs.pr }} at ${{ inputs.sha }}"
 
 

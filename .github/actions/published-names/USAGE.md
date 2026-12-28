@@ -63,8 +63,7 @@ body changed later is not read again.
 
 ## A pull request of an author who is not us
 
-The core's `names-of-pr.yml` reads it before it is merged, with the key. It is started by hand, and the file on `main` runs from `main` only (who can write to the
-repository can change it on a branch, as any other workflow; a fork cannot):
+The core's `names-of-pr.yml` reads it before it is merged, with the key. It is started by hand, from `main`:
 
     gh workflow run names-of-pr.yml -R oss-invisible/core --ref main -f repo=<repository> -f pr=<number> -f sha=<head>
 
