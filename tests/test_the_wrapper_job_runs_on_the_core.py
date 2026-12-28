@@ -863,7 +863,14 @@ def _decide(tmp_path, event, head_ref, changed, body="", script_text=None):
     # the checkout of a run has the script: the step runs it from `scripts/`, with the interpreter of this test
     (repo / "scripts").mkdir()
     (repo / "scripts" / "wrapper_job_needed.py").write_text(NEEDED.read_text(encoding="utf-8"), encoding="utf-8")
-    (repo / "keep.txt").write_text("a", encoding="utf-8")
+    # ... and the two workflows of the jobs, where the script reads which tests of this repository they run
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    for workflow in CALLED.values():
+        (repo / ".github" / "workflows" / workflow.name).write_text(workflow.read_text(encoding="utf-8"), encoding="utf-8")
+    # the file that gives both commits a content lies under docs/, which the jobs never read: the diff the
+    # decision sees is the case's files and one it may skip
+    (repo / "docs").mkdir()
+    (repo / "docs" / "keep.txt").write_text("a", encoding="utf-8")
     run(*git, "add", "-A")
     run(*git, "commit", "-q", "-m", "base")
     base = run("git", "rev-parse", "HEAD")
@@ -872,7 +879,7 @@ def _decide(tmp_path, event, head_ref, changed, body="", script_text=None):
         # the script itself, when it is one of the changed files, stays the script (with one more line): the step runs it
         body_of_rel = NEEDED.read_text(encoding="utf-8") + "\n# changed\n" if rel == "scripts/wrapper_job_needed.py" else "b"
         (repo / rel).write_text(body_of_rel, encoding="utf-8")
-    (repo / "keep.txt").write_text("b", encoding="utf-8")
+    (repo / "docs" / "keep.txt").write_text("b", encoding="utf-8")
     run(*git, "add", "-A")
     run(*git, "commit", "-q", "-m", "head")
     head = run("git", "rev-parse", "HEAD")
@@ -892,7 +899,9 @@ def test_the_job_is_needed_on_a_push_a_release_branch_and_a_change_of_the_job_on
             ("push", "", [], "run=true"),
             ("pull_request", "release/65.72.0", [], "run=true"),
             ("pull_request", "fix/x", ["docs/a.md", "README.md"], "run=false"),
-            ("pull_request", "fix/x", ["tests/test_other.py", "scripts/other.py"], "run=false"),
+            ("pull_request", "fix/x", ["tests/test_other.py", "docs/a.md"], "run=false"),
+            # the list is closed: a script nobody has classified runs the job
+            ("pull_request", "fix/x", ["scripts/other.py"], "run=true"),
             # what the installed core is made of (ci-12): the package, its build and dependencies
             ("pull_request", "fix/x", ["src/invisible_core/x.py", "docs/a.md"], "run=true"),
             ("pull_request", "fix/x", ["pyproject.toml"], "run=true")]
@@ -901,7 +910,9 @@ def test_the_job_is_needed_on_a_push_a_release_branch_and_a_change_of_the_job_on
             + [("merge_group", "", ["src/invisible_core/x.py"], "run=true"),
                ("merge_group", "", ["pyproject.toml"], "run=true"),
                ("merge_group", "", ["docs/a.md", "README.md"], "run=false"),
-               ("merge_group", "", ["tests/test_other.py", "scripts/other.py"], "run=false")]
+               ("merge_group", "", ["tests/test_other.py", "docs/a.md"], "run=false"),
+               # the list is closed: a script nobody has classified runs the job
+               ("merge_group", "", ["scripts/other.py"], "run=true")]
             + [("merge_group", "", [f], "run=true") for f in JOB_FILES]):
         done, out = _decide(tmp_path / str(n), event, head_ref, changed)
         assert done.returncode == 0, done.stderr

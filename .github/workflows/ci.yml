@@ -894,10 +894,10 @@ jobs:
   # Linux and Windows.
   #
   # WHEN: on a release pull request (head branch `release/*`), on every push to
-  # main, on a pull request that changes what the installed core is made of (src/,
-  # pyproject.toml, a lock file of the root), on one that touches the job itself
-  # (this file, the scripts, its table of seconds, or its tests) and on one whose
-  # body declares a wrapper branch (`wrapper-ref: <branch>`): `wrapper-job-needed`
+  # main, on a pull request with a file the jobs are not known never to read (a
+  # closed list: docs, root documents, the core's ledgers, a test of the core the
+  # jobs do not run) and on one whose body declares a wrapper branch
+  # (`wrapper-ref: <branch>`): `wrapper-job-needed`
   # (scripts/wrapper_job_needed.py) decides and says it, with its reason, in its
   # output `run` and its step summary. Any other pull request skips the job, and the
   # `gate` below knows that is the right state for those and the wrong one for the others.
