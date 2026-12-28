@@ -46,7 +46,7 @@ env:
   STEALTHFOX_SECURITY_STATE: ${{ github.workspace }}/ci/security-state
 
 jobs:
-  # EVERY ROUND BEGINS WITH ONE SHORT CHECK AND EVERY OTHER JOB WAITS FOR IT (short.yml: what only reads files, one to two minutes). Red: nothing
+  # EVERY ROUND BEGINS WITH ONE SHORT CHECK AND EVERY OTHER JOB WAITS FOR IT (short.yml: what only reads files, under five minutes). Red: nothing
   # else starts. Green: the rest starts together. `wrapper-job-needed` also reads only files and comes right after it, so the jobs that prove
   # something wait for both. The workflow-rules action of the short check holds the wait (red for a job of a change without it).
   short:

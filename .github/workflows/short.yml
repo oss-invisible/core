@@ -1,9 +1,10 @@
 name: short
 
-# THE SHORT CHECK OF EVERY ROUND, one to two minutes: what only reads files (lint, the registry of regressions, the language of the
-# repository, the list of known Mozilla defects, the rules of the workflows, the documents against the workflows, the suite of every test
-# file, the zone names, the version). ci.yml calls it first and every job that proves something waits for it; branch.yml calls it alone for
-# a pushed branch that has no pull request. It is one text for every round, so it starts only through `workflow_call`.
+# THE SHORT CHECK OF EVERY ROUND, under five minutes: what only reads files (lint, the registry of regressions and the proof of the rows a
+# branch adds to it, the language of the repository, the list of known Mozilla defects, the rules of the workflows, the documents against the
+# workflows, the suite of every test file, the zone names, the version) and the tests that otherwise turn red after the legs. ci.yml calls it
+# first and every job that proves something waits for it; branch.yml calls it alone for a pushed branch that has no pull request. It is one
+# text for every round, so it starts only through `workflow_call`.
 
 on:
   workflow_call:
@@ -70,6 +71,14 @@ jobs:
             rm -f "$d/main-regressions.json"
           fi
           python "$d/ci_regressions.py" check --registry ci/regressions.json --main-registry "$d/main-regressions.json" --root .
+      # THE ROWS THIS BRANCH ADDS ARE PROVED HERE TOO, on Linux, by the checker and against the registry of main that the step above read: a
+      # test that is green on the parent of its fix was found only after the legs. `regressions-prove` of ci.yml proves them on both systems.
+      - name: prove the rows this branch adds, on the parent of their fix
+        shell: bash
+        run: >-
+          python "$RUNNER_TEMP/ci14/ci_regressions.py" prove --registry ci/regressions.json
+          --main-registry "$RUNNER_TEMP/ci14/main-regressions.json" --repo "$GITHUB_REPOSITORY" --root . --os linux
+          --junit "$RUNNER_TEMP/ci14/prove-linux.xml"
       # The repository is English: `python -m invisible_core.english` over the files git tracks. The pre-push hook does not run it. The check
       # reads the tracked tree and does not depend on the OS or the Python version. `gate` requires it.
       - name: the repository is English
@@ -119,8 +128,9 @@ jobs:
       - name: the documents say what the workflows do
         uses: ./.github/actions/workflow-map
       # The tests that only read files, and THE CENSUSES: the tests that scan every test file, workflow or script, so a change is judged by them
-      # without naming one (tests/test_the_short_check_runs_the_censuses.py holds the list). They also run in `tests` with the whole suite, on both
-      # systems: here they fail in about a minute instead of after the legs (ci/pytest-os.json says why one system is enough here).
+      # without naming one, and after them the tests of the key of the round and of the release that turned red late
+      # (tests/test_the_short_check_runs_the_censuses.py holds both lists). They also run in `tests` with the whole suite, on both systems:
+      # here they fail in a few minutes instead of after the legs (ci/pytest-os.json says why one system is enough here).
       - name: the checks of the tree that the suite would find late
         run: >-
           python -m pytest -q -rs -n 4 --dist loadfile --max-worker-restart 0
@@ -156,3 +166,6 @@ jobs:
           tests/test_the_zone_name_is_the_one_windows_shows.py
           tests/test_seal_version.py
           tests/test_the_short_check_runs_the_censuses.py
+          tests/test_ci_round_key.py
+          tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py
+          tests/test_the_release_gate_passes_a_legitimate_release.py

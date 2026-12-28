@@ -28,10 +28,11 @@ git config core.hooksPath .githooks       # the pre-push hook: name scan, disclo
    with a row in `ci/regressions.json`.
 2. Push the branch and open a pull request: the `gate` job of `.github/workflows/ci.yml` decides. Pull requests to
    `main` go through the merge queue. While writing, `python -m pytest <test file>` runs the file you changed.
-   Every round starts with the short check (`.github/workflows/short.yml`, one to two minutes: lint, the registry of
-   regressions, the language of the repository, the rules of the workflows, the documents against the workflows,
+   Every round starts with the short check (`.github/workflows/short.yml`, under five minutes: lint, the registry of
+   regressions and the proof of the new rows, the language of the repository, the rules of the workflows, the documents against the workflows,
    and the censuses, the tests that scan every test file, workflow or script, listed in
-   `tests/test_the_short_check_runs_the_censuses.py`) and
+   `tests/test_the_short_check_runs_the_censuses.py` with the
+   tests that otherwise turn red after the whole suite) and
    nothing else starts until it is green. A push of a branch without a pull request runs the short check only, and the
    merge queue and a push to `main` do not run the long jobs again on a tree a green run has judged with the same key
    (`docs/releasing.md`). One of those is the install of the
