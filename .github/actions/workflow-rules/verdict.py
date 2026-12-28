@@ -37,9 +37,17 @@ DANGEROUS_ENV = re.compile(r"(?:PATH|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|LD_PRELOAD|
                            r"PYTHONOPTIMIZE|PYTEST_\w+|NODE_OPTIONS|GIT_CONFIG\w*|GIT_DIR|GIT_WORK_TREE|RUSTFLAGS|CARGO_\w+)")
 #: An added line that can end a script, or take the lines after it into a condition, a string or a pipe.
 STOPS = re.compile(r"^(?:exit|return|exec|trap|set \+|if|elif|else|case|while|until|for|function)\b|\bexit\(|(?:\\|\||&&|\{|\(|<<-?\s*['\"]?\w+['\"]?|<#)$|<<-?\s*['\"]?[A-Za-z_]")
-#: The only lines the body of `gate` may gain.
-ADDITIVE = (re.compile(r'echo "[\w .:()$-]*\$\{\{\s*needs\.[\w-]+\.(?:result|outputs\.[\w-]+)\s*\}\}[\w .:()$-]*"'),
-            re.compile(r'test "\$\{\{\s*needs\.[\w-]+\.result\s*\}\}" = "(?:success|skipped)"'))
+#: The statements the body of `gate` may gain: each one can only print or fail. `V` stands for a value the change cannot write.
+EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
+RESULT_OF = re.compile(r"\$\{\{\s*needs\.[\w-]+\.result\s*\}\}")
+TEXT = r'"[^"`$\\]*"'
+COMPARE = rf"(?:\[ {TEXT} !?= {TEXT} \]|test {TEXT} !?= {TEXT})"
+SIMPLE = re.compile(rf"echo {TEXT}(?:; exit [1-9])?|exit [1-9]|{COMPARE}")
+OPENING = re.compile(rf"if {COMPARE}(?: (?:&&|\|\|) {COMPARE})*; then")
+#: A list or a negation: errors do not stop the script there, so its status is the answer of a step it ends.
+NOT_THE_LAST_WORD = re.compile(r"&&|\|\||(?:^|;|\bthen|\belse|\bdo)\s*! ")
+#: The test of an `if`, whose lists do not answer for the step.
+CONDITION = re.compile(r"^(?:el)?if\b(?:.*?;\s*then\b|.*)")
 #: The floor of a count of what passed: the step refuses under it, so a higher number asks for more.
 FLOOR = re.compile(r"((?:el)?if passed < )(\d+):")
 #: A line that only says something.
@@ -304,15 +312,67 @@ def raised_floors(lost: list[str], added: list[tuple[int, str]]) -> tuple[list[s
     return lost, added
 
 
+def statements(lines) -> list[tuple[str, ...]] | None:
+    """The lines of a script as its top statements, a block being one; None where its blocks do not close."""
+    found: list[tuple[str, ...]] = []
+    block: list[str] = []
+    depth = 0
+    for line in lines:
+        block.append(line)
+        if re.match(r"(?:if|for|while|until|case)\b", line) and not re.search(r";\s*(?:fi|done|esac)$", line):
+            depth += 1
+        elif re.match(r"(?:fi|done|esac)\b", line):
+            depth -= 1
+        if depth < 0:
+            return None
+        if not depth:
+            found.append(tuple(block))
+            block = []
+    return None if block else found
+
+
+def only_fails(statement: tuple[str, ...], known: set[str]) -> bool:
+    """Whether a statement can print or fail and nothing else. `known` are the expressions the body already reads."""
+    def value(match) -> str:
+        return "V" if RESULT_OF.fullmatch(match[0]) or match[0] in known else "$"
+    first = EXPRESSION.sub(value, statement[0])
+    if len(statement) == 1:
+        return SIMPLE.fullmatch(first) is not None
+    inner = statements(statement[1:-1])
+    return (OPENING.fullmatch(first) is not None and statement[-1] == "fi" and inner is not None
+            and all(only_fails(each, known) for each in inner))
+
+
+def only_adds_what_fails(old, new) -> bool:
+    """Whether the body of `gate` is its own statements, all of them and in order, with others that can only print or fail."""
+    lines = code_lines(old)
+    theirs, mine = statements(lines), statements(code_lines(new))
+    # a body read line by line: no string, here document or command that goes on to the next line, and errors stop it
+    if theirs is None or mine is None or any(
+            line.count('"') % 2 or line.count("'") % 2 or "<<" in line or line.startswith("set +")
+            or line.endswith(("\\", "|", "&&", "{", "(")) for line in lines):
+        return False
+    known = set(EXPRESSION.findall(str(old)))
+    # a last statement whose status is the answer of the step: what comes after it would answer instead
+    answers = bool(theirs) and any(NOT_THE_LAST_WORD.search(CONDITION.sub("", line)) for line in theirs[-1])
+    kept = 0
+    for statement in mine:
+        if kept < len(theirs) and statement == theirs[kept]:
+            kept += 1
+        elif not only_fails(statement, known) or (answers and kept == len(theirs)):
+            return False
+    return kept == len(theirs)
+
+
 def run_losses(place: str, old, new, gate: bool) -> list[Loss]:
     before, after = code_lines(old), code_lines(new)
     lost, added, last = align(before, after)
     lost, added = raised_floors(lost, added)
     if gate:
-        harmful = [line for _, line in added if not any(form.fullmatch(line) for form in ADDITIVE)]
-        if lost or harmful:
-            return [Loss("gate-body", f"{place} run", f"{place}: the body of `gate` changes", "\n".join(lost), "\n".join(harmful))]
-        return []
+        if not (lost or added) or only_adds_what_fails(old, new):
+            return []
+        return [Loss("gate-body", f"{place} run", f"{place}: the body of `gate` changes", "\n".join(lost),
+                     "\n".join(line for _, line in added))]
     found = []
     stopping = [line for where, line in added
                 if where < last and (STOPS.search(line) or line.count('"') % 2 or line.count("'") % 2)]

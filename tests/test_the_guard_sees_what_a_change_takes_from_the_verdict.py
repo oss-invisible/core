@@ -199,6 +199,60 @@ def test_an_ordinary_change_loses_nothing(tmp_path, capsys, change):
     assert rc == 0 and "nothing is lost" in said, said
 
 
+RESULT = "${{ needs.tests.result }}"
+NEW_CHECK = f"""          if [ "{RESULT}" != "success" ]; then
+            if [ "{RESULT}" != "skipped" ] || [ "{RESULT}" = "failure" ]; then
+              echo "the tests are not green"; exit 1
+            fi
+          fi
+"""
+LAST = "          python scripts/gate_check.py\n"
+
+
+@pytest.mark.parametrize("before", [CHECK, LAST, "          echo \"tests:"], ids=["middle", "end", "first"])
+def test_gate_may_gain_a_check_that_can_only_fail_it(tmp_path, capsys, before):
+    change = ci(before, NEW_CHECK + before) if before != LAST else ci(LAST, LAST + NEW_CHECK)
+    rc, said = judge(tmp_path, capsys, change)
+    assert rc == 0 and "nothing is lost" in said, said
+
+
+@pytest.mark.parametrize("added", [
+    NEW_CHECK.replace("exit 1", "exit 0"),
+    NEW_CHECK.replace('echo "the tests are not green"; exit 1', "result=success"),
+    NEW_CHECK.replace('echo "the tests are not green"', 'echo "$(true)"'),
+    NEW_CHECK.replace(RESULT, "${{ needs.tests.outputs.said }}", 1),
+    NEW_CHECK.replace("          fi\n", "", 1),
+    "          else\n",
+    "          true\n",
+], ids=["leaves green", "sets a variable", "runs a command", "reads what a job can write", "opens and does not close",
+        "another branch", "another command"])
+def test_gate_may_not_gain_anything_else(tmp_path, capsys, added):
+    rc, said = judge(tmp_path, capsys, ci(CHECK, added + CHECK))
+    assert rc == 1 and "the body of `gate` changes" in said, said
+
+
+@pytest.mark.parametrize("last", [
+    "          test \"$a\" = x && test \"$b\" = y\n",
+    "          ! grep -q failure results.txt\n",
+    "          if true; then grep -q ok results.txt && false; fi\n",
+    "          cd reports; ! grep -q failure results.txt\n",
+], ids=["a list", "a negation", "a block on one line", "a negation after another command"])
+def test_nothing_goes_after_a_command_whose_status_is_the_answer(tmp_path, capsys, last):
+    base = ci(LAST, LAST + last)
+    rc, said = judge(tmp_path, capsys, ci(LAST, LAST + last + f'          echo "tests: {RESULT}"\n'), base)
+    assert rc == 1 and "the body of `gate` changes" in said, said
+
+
+@pytest.mark.parametrize("opening", [
+    "          python - <<'PY'\n          print(1)\n          PY\n",
+    "          set +e\n",
+], ids=["a here document", "errors do not stop it"])
+def test_a_gate_that_cannot_be_read_line_by_line_gains_nothing(tmp_path, capsys, opening):
+    base = ci(CHECK, opening + CHECK)
+    rc, said = judge(tmp_path, capsys, ci(CHECK, opening + NEW_CHECK + CHECK), base)
+    assert rc == 1 and "the body of `gate` changes" in said, said
+
+
 def with_step(step: str) -> dict:
     return {".github/workflows/ci.yml": CI.replace("      - uses: ./.github/actions/proof\n", step + "      - uses: ./.github/actions/proof\n")}
 
