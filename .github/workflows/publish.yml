@@ -12,8 +12,28 @@ name: publish
 # (scripts/release_line.py decide) ends after `gate` and publishes nothing. A run by hand does again what is missing: on a
 # version already on the index nothing is uploaded, the files of the index are compared with the signed ones, and the tag and
 # the release page are made if they are not there.
+#
+# THE DRY RUN (publish-dry-run.yml calls this file with `dry_run: true`): the same jobs and the same checks on a pull request, without
+# the upload, the ledger entry, the tag, the release page and the start of the clients (NOT_REHEARSED in scripts/publish_rehearsal.py).
+# A version already out is walked again as a REPLAY (`replay: true`): the tree of the last release, with scripts/, .github/ and
+# ci/py-lock/ of the change laid over it. A new check goes in a job or a step that both roads run:
+# tests/test_the_dry_run_walks_the_whole_road.py is red otherwise.
 
 on:
+  workflow_call:
+    # The one secret a caller may hand over: the dry run reads the engine as a publication does. Never `secrets: inherit`.
+    secrets:
+      ENGINE_READ_APP_KEY:
+        required: false
+    inputs:
+      dry_run:
+        description: "walk the road and publish nothing"
+        type: boolean
+        default: true
+      replay:
+        description: "walk the last release again: its tree, with the scripts and the lock of this change"
+        type: boolean
+        default: false
   push:
     branches:
       - "release/**"
@@ -34,8 +54,9 @@ permissions:
 
 # One publish at a time per repository, whatever started it: two runs would both pass the already-published check before either
 # had uploaded, and both would upload. Never cancelled in progress: an upload that has started must be allowed to finish.
+# A dry run uploads nothing and has a group of its own: it never waits for a publication and never holds one back.
 concurrency:
-  group: publish
+  group: ${{ inputs.dry_run && format('publish-dry-run-road-{0}', github.run_id) || 'publish' }}
   cancel-in-progress: false
 
 env:
@@ -62,8 +83,20 @@ jobs:
         with:
           python-version: "3.12"
       - id: commit
+        name: the commit that is released (a replay walks the last release again)
         shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
         run: |
+          if [ "$REPLAY" = true ]; then
+            LAST="$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')"
+            if [ -z "$LAST" ]; then
+              echo "::error::there is no v* tag: a replay walks the last release again, and there is none"
+              exit 1
+            fi
+            git checkout --quiet --detach "refs/tags/$LAST"
+            echo "::notice::a replay: the released tree of $LAST is walked again"
+          fi
           SHA="$(git rev-parse HEAD)"
           while git log -1 --format=%s "$SHA" | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do SHA="$(git rev-parse "$SHA^")"; done
           git checkout --quiet --detach "$SHA"
@@ -94,27 +127,64 @@ jobs:
       contents: read
       actions: read        # the runs and the artifact of the line
       attestations: read   # the signed verdict
+    env:
+      SERIES_RUN_ALWAYS_JUDGED: "true"   # scripts/verify_series_run.sh judges on every road of this job, a dry run too
     outputs:
       asked: ${{ steps.asked.outputs.asked }}
+      digests: ${{ steps.files.outputs.digests }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          ref: ${{ needs.already-published.outputs.sha }}
           fetch-depth: 0
+      # No checkout takes a ref another job printed. A publication is on the commit the first job named once the ledger entries on
+      # top are stripped, and only a replay has to move, to the last release. Either way the step proves it arrived.
+      - name: the tree of the commit the road named
+        shell: bash
+        env:
+          SHA: ${{ needs.already-published.outputs.sha }}
+        run: |
+          set -euo pipefail
+          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - name: in a replay, the scripts of this change over the released tree
+        shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+        run: |
+          [ "$REPLAY" = true ] || exit 0
+          python scripts/ci_git_network.py git fetch --quiet --no-tags origin "$GITHUB_SHA"
+          git rm -rq --ignore-unmatch scripts .github ci/py-lock
+          git checkout --quiet "$GITHUB_SHA" -- scripts .github ci/py-lock
+          echo "From this change ($GITHUB_SHA): every file of scripts/, .github/ and ci/py-lock/. Different from the released tree:"
+          git diff --cached --name-status HEAD -- scripts .github ci/py-lock
+          echo "From the released commit ($(git rev-parse HEAD)): everything else."
+          # what this pull request touches among the files the road reads from the released commit
+          BASE=HEAD
+          [ -z "$GITHUB_BASE_REF" ] || BASE="$GITHUB_SHA^1"
+          NOT_PROVED="$(git diff --name-only "$BASE" "$GITHUB_SHA" -- ci/wrapper-proof.json ci/regressions.json src)"
+          if [ -n "$NOT_PROVED" ]; then
+            echo "::warning::a replay does not read these files of the change: they come from the released commit, and a green run proves nothing of them"
+            echo "$NOT_PROVED"
+          fi
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip build hatchling
-      - run: python -m pip install -e . --quiet
+      # Nothing is installed in this job before the signed verdict is verified and the sha256 it lists are recorded.
       # Does this commit ask for a release? The number of the line, a version nobody has published, the wrapper commit of
       # ci/wrapper-proof.json pinning it, and no `#0` in the register.
       - id: asked
+        name: does this commit ask for a release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           PRESENT: ${{ needs.already-published.outputs.present }}
         run: |
           if [ "$PRESENT" = "yes" ]; then echo "asked=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # on a pull request (the dry run) the branch it goes to is the one that decides
+          if [ -n "$GITHUB_BASE_REF" ]; then GITHUB_REF_NAME="$GITHUB_BASE_REF"; fi
           python scripts/release_line.py decide --branch "$GITHUB_REF_NAME" --sha "${{ needs.already-published.outputs.sha }}" | tee decide.txt
           if grep -qE '^tag=v' decide.txt; then echo "asked=yes" >> "$GITHUB_OUTPUT"; else echo "asked=no" >> "$GITHUB_OUTPUT"; fi
       - id: proof
@@ -134,10 +204,17 @@ jobs:
         name: the wrapper commit it names pins this core
         run: python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof --version "${{ needs.already-published.outputs.version }}"
       # The engine's repository is private: the run the proof names and the list of open defects are read with a token of it, and the logs of this
-      # repository are public, so what is read there prints only verdicts. This workflow starts from a push to release/** or by hand: trusted code.
+      # repository are public, so what is read there prints only verdicts. A push to release/** and a run by hand are trusted code; the dry run
+      # reaches these steps from a pull request, and only one of a branch of this repository is trusted (the condition of ci.yml).
+      - name: a pull request from a fork does not walk the engine
+        if: steps.asked.outputs.asked == 'yes' && !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        run: |
+          SAID='NOT A WHOLE DRY RUN: this pull request comes from a fork and cannot read the engine. The series run is not checked, and the series checkout and the list of known defects are skipped.'
+          echo "::warning::$SAID"
+          echo "$SAID" >> "$GITHUB_STEP_SUMMARY"
       - id: engine-key
         name: the key of the engine
-        if: steps.asked.outputs.asked == 'yes'
+        if: steps.asked.outputs.asked == 'yes' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         uses: ./.github/actions/engine-token
         with:
           client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
@@ -148,6 +225,8 @@ jobs:
           GH_TOKEN: ${{ steps.engine-key.outputs.token }}
           FORK_PR: ${{ !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
           BASE_REF: ${{ github.base_ref }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REPLAY: ${{ inputs.replay }}
         run: bash scripts/verify_series_run.sh
       # THE ROUND OF THE LINE THAT TESTED THIS TREE, and the files it built.
       - id: line
@@ -178,7 +257,8 @@ jobs:
               raise SystemExit("::error::the version is %s and the seal names %s" % (version, tag))
           print("tag=" + tag)
           PY
-      - if: steps.asked.outputs.asked == 'yes'
+      - id: verdict
+        if: steps.asked.outputs.asked == 'yes'
         uses: ./.github/actions/verify-verdict
         with:
           repo: ${{ github.repository }}
@@ -190,14 +270,22 @@ jobs:
           engine-tag: ${{ steps.engine.outputs.tag }}
           events: push,merge_group
           refs: refs/heads/engine/firefox-*,refs/heads/gh-readonly-queue/*
-      - if: steps.asked.outputs.asked == 'yes'
+      # The sha256 every later step and job compares the files with: recorded before anything is installed.
+      - id: files
+        name: the sha256 the signed verdict lists, and dist/ holds exactly those files
+        if: steps.asked.outputs.asked == 'yes'
+        env:
+          PREDICATE: ${{ steps.verdict.outputs.predicate }}
+        run: python scripts/signed_dist.py signed "$PREDICATE" dist
+      - if: steps.asked.outputs.asked == 'yes' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           repository: oss-invisible/engine
           token: ${{ steps.engine-key.outputs.token }}
           ref: main
           path: series
-      - if: steps.asked.outputs.asked == 'yes'
+      # The list judges a new publication. A replay walks a version already out: the step below takes its place there.
+      - if: steps.asked.outputs.asked == 'yes' && !(inputs.dry_run && inputs.replay) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         name: no known defect is open
         env:
           TAG: ${{ steps.engine.outputs.tag }}
@@ -208,6 +296,26 @@ jobs:
             exit 1
           fi
           echo "no known defect is open: PASS"
+      # Only an open defect is passed over. A list that cannot be read, or is wrong, is red in a replay too.
+      - if: steps.asked.outputs.asked == 'yes' && inputs.dry_run && inputs.replay && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        name: a replay reports the known defects and goes past an open one
+        env:
+          TAG: ${{ steps.engine.outputs.tag }}
+        shell: bash
+        run: |
+          code=0
+          python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}" > defects.txt 2>&1 || code=$?
+          if [ "$code" = 0 ]; then echo "no known defect is open: PASS"; exit 0; fi
+          if [ "$code" = 1 ] && grep -qE '^RED: [0-9]+ known defects are open' defects.txt; then
+            echo "::warning::a new publication would be refused today: a known defect is open (run tools/open_defects.py of the engine's repository on main to read which)"
+            exit 0
+          fi
+          echo "::error::the list did not answer that a defect is open, and a replay goes past nothing else"
+          exit 1
+      # A row whose red run on the old code is still due ("pending") may enter a branch, never a publication.
+      - if: steps.asked.outputs.asked == 'yes'
+        name: no regression row is pending
+        run: python scripts/ci_regressions.py publishable --registry ci/regressions.json
       # THE ENGINE THE CORE NAMES IS PUBLISHED, with these very bytes.
       - if: steps.asked.outputs.asked == 'yes'
         name: the engine is published
@@ -230,6 +338,23 @@ jobs:
           if wrong:
               raise SystemExit("::error::the release does not serve the bytes the seal names: %s" % wrong)
           PY
+      # The browser rows ran once, in the package: a green round on a core of this very tree, on the published engine and judged by the
+      # list of the package's main. Without one the publication stops here, before the upload, and prints the command that starts it.
+      - if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/playwright
+          ref: main
+          path: package-main
+      - name: a round of the package proved this core
+        if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_package_round.py publish --sha "${{ needs.already-published.outputs.sha }}" --package package-main
+      # The tools of a publication and nothing else (ci/py-lock/release.txt, --require-hashes), as late as the job needs them.
+      - name: the tools of the publication, from the lock
+        if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        run: python scripts/release_lock.py install --core
       - name: version gate
         # Exit codes: 0 pass, 1 refused, 2 gate broken, 4 no usable ledger. --verify-index checks the ledger's claim against
         # what the index serves.
@@ -237,6 +362,11 @@ jobs:
         run: >
           python -m invisible_core.release check --verify-index
           ${{ (github.event_name == 'workflow_dispatch' && inputs.first_release) && '--first-release' || '' }}
+      - name: the files are still the signed ones
+        if: steps.asked.outputs.asked == 'yes'
+        env:
+          DIGESTS: ${{ steps.files.outputs.digests }}
+        run: python scripts/signed_dist.py check dist "$DIGESTS"
       - if: steps.asked.outputs.asked == 'yes'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
@@ -247,9 +377,108 @@ jobs:
             !dist/**/*.mdmp
           if-no-files-found: error
 
+  # WHAT A DRY RUN DOES IN THE PLACE OF THE UPLOAD: the steps of `upload` up to the upload, and what a publication learns from
+  # the act itself (the index reading the two files, the rules of GitHub judging the tag and the environment).
+  rehearse:
+    needs: [already-published, gate]
+    if: ${{ inputs.dry_run && !cancelled() && needs.gate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read        # the artifact of this run and the environment of the repository
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      # No checkout takes a ref another job printed. A publication is on the commit the first job named once the ledger entries on
+      # top are stripped, and only a replay has to move, to the last release. Either way the step proves it arrived.
+      - name: the tree of the commit the road named
+        shell: bash
+        env:
+          SHA: ${{ needs.already-published.outputs.sha }}
+        run: |
+          set -euo pipefail
+          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - name: in a replay, the scripts of this change over the released tree
+        shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+        run: |
+          [ "$REPLAY" = true ] || exit 0
+          python scripts/ci_git_network.py git fetch --quiet --no-tags origin "$GITHUB_SHA"
+          git rm -rq --ignore-unmatch scripts .github ci/py-lock
+          git checkout --quiet "$GITHUB_SHA" -- scripts .github ci/py-lock
+          echo "From this change ($GITHUB_SHA): every file of scripts/, .github/ and ci/py-lock/. Different from the released tree:"
+          git diff --cached --name-status HEAD -- scripts .github ci/py-lock
+          echo "From the released commit ($(git rev-parse HEAD)): everything else."
+          # what this pull request touches among the files the road reads from the released commit
+          BASE=HEAD
+          [ -z "$GITHUB_BASE_REF" ] || BASE="$GITHUB_SHA^1"
+          NOT_PROVED="$(git diff --name-only "$BASE" "$GITHUB_SHA" -- ci/wrapper-proof.json ci/regressions.json src)"
+          if [ -n "$NOT_PROVED" ]; then
+            echo "::warning::a replay does not read these files of the change: they come from the released commit, and a green run proves nothing of them"
+            echo "$NOT_PROVED"
+          fi
+      - name: the dry run walks the road of a release, so the commit must ask for one
+        env:
+          ASKED: ${{ needs.gate.outputs.asked }}
+        run: |
+          if [ "$ASKED" != yes ]; then
+            echo "::error::this commit asks for no release, so the gate ran none of its checks: a dry run of it proves nothing"
+            exit 1
+          fi
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          name: verified-dist
+          path: dist
+      - name: the tools of the publication, from the lock
+        run: python scripts/release_lock.py install --core
+      - name: the files are still the signed ones
+        env:
+          DIGESTS: ${{ needs.gate.outputs.digests }}
+        run: python scripts/signed_dist.py check dist "$DIGESTS"
+      - name: what the upload would send, without sending it
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+        run: |
+          VERIFY=--verify-index
+          if [ "$REPLAY" = true ]; then
+            VERIFY=
+            echo "::notice::a replay: the version is already on the index, so the ledger of the released tree is not checked against it"
+          fi
+          python -m invisible_core.release publish --dry-run $VERIFY --dist dist --repository pypi
+      - name: the two files, as the index will read them
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+          VERSION: ${{ needs.already-published.outputs.version }}
+        run: |
+          MODE=
+          if [ "$REPLAY" = true ]; then MODE=--replay; fi
+          python scripts/publish_rehearsal.py package dist --version "$VERSION" $MODE
+      - name: the rules of GitHub that will judge the tag and the environment
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.already-published.outputs.version }}
+          SHA: ${{ needs.already-published.outputs.sha }}
+        run: |
+          MODE=
+          if [ "$REPLAY" = true ]; then MODE=--replay; fi
+          python scripts/publish_rehearsal.py rules --repo "$GITHUB_REPOSITORY" --version "$VERSION" --sha "$SHA" $MODE
+      - name: what a dry run cannot try
+        run: python scripts/publish_rehearsal.py outside
+
   upload:
     needs: [already-published, gate]
-    if: needs.already-published.outputs.present != 'yes' && needs.gate.outputs.asked == 'yes'
+    if: ${{ !inputs.dry_run && needs.already-published.outputs.present != 'yes' && needs.gate.outputs.asked == 'yes' }}
     runs-on: ubuntu-latest
     environment: pypi          # the credential lives HERE, behind `needs: gate`
     permissions:
@@ -260,17 +489,33 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          ref: ${{ needs.already-published.outputs.sha }}
           fetch-depth: 0
+      # No checkout takes a ref another job printed. A publication is on the commit the first job named once the ledger entries on
+      # top are stripped, and only a replay has to move, to the last release. Either way the step proves it arrived.
+      - name: the tree of the commit the road named
+        shell: bash
+        env:
+          SHA: ${{ needs.already-published.outputs.sha }}
+        run: |
+          set -euo pipefail
+          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip build hatchling twine
-      - run: python -m pip install -e . --quiet   # the gate is a module of the package
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
         with:
           name: verified-dist
           path: dist
+      - name: the tools of the publication, from the lock
+        run: python scripts/release_lock.py install --core
+      - name: the files are still the signed ones
+        env:
+          DIGESTS: ${{ needs.gate.outputs.digests }}
+        run: python scripts/signed_dist.py check dist "$DIGESTS"
       - name: gate, upload, record
         # `publish` re-runs the gate in-process and returns its exit code without reaching twine on a refusal. `--dist` uploads
         # the signed files, refused unless their content is what this tree builds.
@@ -320,17 +565,54 @@ jobs:
   # WHAT THE INDEX SERVES IS WHAT WAS SIGNED, after an upload and on a version that was already there.
   on-index:
     needs: [already-published, gate, upload]
-    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.asked == 'yes' && (needs.upload.result == 'success' || needs.already-published.outputs.present == 'yes') && (github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi') }}
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.asked == 'yes' && (needs.upload.result == 'success' || needs.already-published.outputs.present == 'yes') && (inputs.dry_run || github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          ref: ${{ needs.already-published.outputs.sha }}
+          fetch-depth: 0
+      # No checkout takes a ref another job printed. A publication is on the commit the first job named once the ledger entries on
+      # top are stripped, and only a replay has to move, to the last release. Either way the step proves it arrived.
+      - name: the tree of the commit the road named
+        shell: bash
+        env:
+          SHA: ${{ needs.already-published.outputs.sha }}
+        run: |
+          set -euo pipefail
+          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - name: in a replay, the scripts of this change over the released tree
+        shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+        run: |
+          [ "$REPLAY" = true ] || exit 0
+          python scripts/ci_git_network.py git fetch --quiet --no-tags origin "$GITHUB_SHA"
+          git rm -rq --ignore-unmatch scripts .github ci/py-lock
+          git checkout --quiet "$GITHUB_SHA" -- scripts .github ci/py-lock
+          echo "From this change ($GITHUB_SHA): every file of scripts/, .github/ and ci/py-lock/. Different from the released tree:"
+          git diff --cached --name-status HEAD -- scripts .github ci/py-lock
+          echo "From the released commit ($(git rev-parse HEAD)): everything else."
+          # what this pull request touches among the files the road reads from the released commit
+          BASE=HEAD
+          [ -z "$GITHUB_BASE_REF" ] || BASE="$GITHUB_SHA^1"
+          NOT_PROVED="$(git diff --name-only "$BASE" "$GITHUB_SHA" -- ci/wrapper-proof.json ci/regressions.json src)"
+          if [ -n "$NOT_PROVED" ]; then
+            echo "::warning::a replay does not read these files of the change: they come from the released commit, and a green run proves nothing of them"
+            echo "$NOT_PROVED"
+          fi
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
         with:
           name: verified-dist
           path: dist
+      - name: the files are still the signed ones
+        env:
+          DIGESTS: ${{ needs.gate.outputs.digests }}
+        run: python3 scripts/signed_dist.py check dist "$DIGESTS"
       # pip and uv read the simple index, which lists a new version minutes after the JSON API does.
       - name: wait for the simple index to list this version
         env:
@@ -358,30 +640,80 @@ jobs:
           print("the index serves the signed files", signed)
           PY
 
+  # after an upload, and in a replay, where the version of the released tree is the one the index serves
   user-install:
     needs: [already-published, on-index]
-    if: ${{ !cancelled() && needs.on-index.result == 'success' && needs.already-published.outputs.present != 'yes' }}
+    if: ${{ !cancelled() && needs.on-index.result == 'success' && (needs.already-published.outputs.present != 'yes' || (inputs.dry_run && inputs.replay)) }}
     uses: ./.github/workflows/user-install.yml
     with:
       version: ${{ needs.already-published.outputs.version }}
+
+  # THE PACKAGES THAT PIN THE CORE FOLLOW IT THE SAME HOUR (scripts/ci_follow.py): `core-follow.yml` of the three is started with the
+  # version just published, and waited for. No job needs this one: red here holds nothing back, the core is out. The token is an
+  # installation token of the follow App (actions: write on the three); until the App is set up the job prints the commands to run by
+  # hand and is red.
+  follow:
+    needs: [already-published, on-index]
+    if: ${{ !cancelled() && !inputs.dry_run && needs.on-index.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi') }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - id: app
+        if: vars.FOLLOW_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3 (v3.5.0)
+        with:
+          client-id: ${{ vars.FOLLOW_CLIENT_ID }}
+          private-key: ${{ secrets.FOLLOW_APP_KEY }}
+          owner: oss-invisible
+          repositories: playwright,selenium,puppeteer
+          permission-actions: write
+      - name: the packages that pin the core follow it
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ needs.already-published.outputs.version }}
+        run: python scripts/ci_follow.py --expect "$VERSION"
 
   # THE TAG AND THE RELEASE PAGE ARE LAST, and a job of their own: a refusal of the tag rule leaves the package published and
   # this job red with its reason, and a run by hand does it again.
   release:
     needs: [already-published, gate, on-index]
-    if: ${{ !cancelled() && needs.on-index.result == 'success' }}
+    if: ${{ !cancelled() && !inputs.dry_run && needs.on-index.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          ref: ${{ needs.already-published.outputs.sha }}
           fetch-depth: 0
+      # No checkout takes a ref another job printed. A publication is on the commit the first job named once the ledger entries on
+      # top are stripped, and only a replay has to move, to the last release. Either way the step proves it arrived.
+      - name: the tree of the commit the road named
+        shell: bash
+        env:
+          SHA: ${{ needs.already-published.outputs.sha }}
+        run: |
+          set -euo pipefail
+          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
         with:
           name: verified-dist
           path: dist
+      - name: the files are still the signed ones
+        env:
+          DIGESTS: ${{ needs.gate.outputs.digests }}
+        run: python3 scripts/signed_dist.py check dist "$DIGESTS"
       - name: create the release page for this version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -434,3 +766,70 @@ jobs:
           fi
           echo "::error::the tag $TAG could not be created (the tag ruleset of the organization). The package IS on the index; when the rule admits this number, run this workflow by hand on the release line."
           exit 1
+
+  # THE DEFAULT BRANCH SAYS WHAT WAS PUBLISHED. A release leaves from its line, and its number and its record reach the default branch
+  # by pull requests of their own: one left behind is red here, at the end of the publication, and nothing that has gone out is held.
+  main-says-the-index:
+    needs: [already-published, on-index, release]
+    if: ${{ !cancelled() && ((inputs.dry_run && inputs.replay && needs.on-index.result == 'success') || (needs.release.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi'))) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      # No checkout takes a ref another job printed. A publication is on the commit the first job named once the ledger entries on
+      # top are stripped, and only a replay has to move, to the last release. Either way the step proves it arrived.
+      - name: the tree of the commit the road named
+        shell: bash
+        env:
+          SHA: ${{ needs.already-published.outputs.sha }}
+        run: |
+          set -euo pipefail
+          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
+          fi
+          test "$(git rev-parse HEAD)" = "$SHA"
+      - name: in a replay, the scripts of this change over the released tree
+        shell: bash
+        env:
+          REPLAY: ${{ inputs.dry_run && inputs.replay }}
+        run: |
+          [ "$REPLAY" = true ] || exit 0
+          python scripts/ci_git_network.py git fetch --quiet --no-tags origin "$GITHUB_SHA"
+          git rm -rq --ignore-unmatch scripts .github ci/py-lock
+          git checkout --quiet "$GITHUB_SHA" -- scripts .github ci/py-lock
+          echo "From this change ($GITHUB_SHA): every file of scripts/, .github/ and ci/py-lock/. Different from the released tree:"
+          git diff --cached --name-status HEAD -- scripts .github ci/py-lock
+          echo "From the released commit ($(git rev-parse HEAD)): everything else."
+          # what this pull request touches among the files the road reads from the released commit
+          BASE=HEAD
+          [ -z "$GITHUB_BASE_REF" ] || BASE="$GITHUB_SHA^1"
+          NOT_PROVED="$(git diff --name-only "$BASE" "$GITHUB_SHA" -- ci/wrapper-proof.json ci/regressions.json src)"
+          if [ -n "$NOT_PROVED" ]; then
+            echo "::warning::a replay does not read these files of the change: they come from the released commit, and a green run proves nothing of them"
+            echo "$NOT_PROVED"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: main
+      - name: the default branch says what the index serves
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.already-published.outputs.version }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # The entry of this publication may wait in its own pull request to the default branch: the record is read there.
+          waiting="$(gh pr list --head "ledger/$VERSION" --base "$DEFAULT" --state open --json number --jq length)"
+          if [ "$waiting" != "0" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/PUBLISHED.json?ref=ledger/$VERSION" -H "Accept: application/vnd.github.raw" \
+              > "$RUNNER_TEMP/PUBLISHED.json"
+            python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION" --ledger "$RUNNER_TEMP/PUBLISHED.json"
+          else
+            python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION"
+          fi

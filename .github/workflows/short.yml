@@ -1,0 +1,129 @@
+name: short
+
+# THE SHORT CHECK OF EVERY ROUND, one to two minutes: what only reads files (lint, the registry of regressions, the language of the
+# repository, the list of known Mozilla defects, the rules of the workflows, the documents against the workflows, the suite of every test
+# file, the zone names, the version). ci.yml calls it first and every job that proves something waits for it; branch.yml calls it alone for
+# a pushed branch that has no pull request. It is one text for every round, so it starts only through `workflow_call`.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# the tests below may download the engine: with the job's token, never anonymously
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    # above the 300 s after which a test still running writes its stacks (pyproject.toml, stack_watchdog_after)
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet -e ".[dev]"
+      - name: arm the pre-push hook
+        # A fresh clone has no core.hooksPath, and tests/test_release_wiring.py says so. Do here what a developer does once.
+        run: python -m invisible_core.hooks install
+
+      - name: undefined names and duplicate definitions
+        # F821 (undefined name) and F811 (redefinition) only. Not a style pass:
+        # these two are the rules that catch a name that cannot resolve, which
+        # `from __future__ import annotations` hides in an annotation and which
+        # a suite only finds if it happens to execute that line. Both bit on
+        # 2026-07-28 - a `throwaway_venv` used and imported nowhere took a
+        # user-install job red at RUNTIME, and six annotations named a type that
+        # was defined in no module at all.
+        #
+        # Zero violations in all three repos when this was added, so it is a
+        # gate rather than a cleanup backlog. Keep it that way.
+        run: |
+          python -m ruff check --select F821,F811,F601 --no-cache --output-format concise .
+      # RULE ci-14: THE REGISTRY OF REGRESSION TESTS (ci/regressions.json) only grows, and every row is a test that pytest collects. The checker
+      # and the registry of main are read from origin/main, never from the branch being judged (the checker imports ci_skips from its own folder,
+      # so both go to one folder). If main does not have the checker (or ci_skips), the step is RED and says which file is missing: the judge is
+      # read from main and from nowhere else. A registry that main does not have yet is data, not the judge: every row is then new. One job:
+      # the check is OS-independent. `gate` requires it. The core has no suite registry file, so no --suites.
+      - name: regression registry (ci-14)
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/ci14"
+          mkdir -p "$d"
+          for f in ci_regressions.py ci_skips.py; do
+            if git show "origin/main:scripts/$f" > "$d/$f" 2>/dev/null; then
+              echo "$f: read from origin/main"
+            else
+              echo "FAIL scripts/$f is not on origin/main: the judge is read from main and from nowhere else, so this step cannot run"
+              exit 1
+            fi
+          done
+          if git show origin/main:ci/regressions.json > "$d/main-regressions.json" 2>/dev/null; then
+            echo "regression registry of main: read from origin/main"
+          else
+            echo "ci/regressions.json is not on origin/main yet: no registry of main to compare with"
+            rm -f "$d/main-regressions.json"
+          fi
+          python "$d/ci_regressions.py" check --registry ci/regressions.json --main-registry "$d/main-regressions.json" --root .
+      # The repository is English: `python -m invisible_core.english` over the files git tracks. The pre-push hook does not run it. The check
+      # reads the tracked tree and does not depend on the OS or the Python version. `gate` requires it.
+      - name: the repository is English
+        run: python -m invisible_core.english --root .
+      # RULE: A CRASH IS EXCUSED ONLY BY AN EXACT ENTRY OF ci/mozilla-defects.json THAT HOLDS FOR THE ENGINE UNDER TEST. The file is checked here
+      # against the Firefox version of the seal (every row well formed, every id once, every range contains the engine: a row the port left
+      # behind is red). The checker is read from origin/main, never from the branch being judged, and the step is RED when main does not have
+      # it: the same fail-closed rule as the registry step above. The check is OS-independent. Part of `gate`.
+      - name: known Mozilla defects (ci/mozilla-defects.json)
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/mozdefects"
+          mkdir -p "$d"
+          if git show origin/main:scripts/ci_mozilla_defects.py > "$d/ci_mozilla_defects.py" 2>/dev/null; then
+            echo "ci_mozilla_defects.py: read from origin/main"
+          else
+            echo "FAIL scripts/ci_mozilla_defects.py is not on origin/main: the judge is read from main and from nowhere else, so this step cannot run"
+            exit 1
+          fi
+          version="$(python -c "import json; print(json.load(open('src/invisible_core/seal.json', encoding='utf-8'))['upstream_version'])")"
+          python "$d/ci_mozilla_defects.py" check --file ci/mozilla-defects.json --engine-version "$version"
+      # THE RULES EVERY WORKFLOW KEEPS (.github/actions/workflow-rules, cited by commit by the other repositories of the product): runners of the
+      # standard list, nothing on a date, and no job of a change without this short check among its ancestors.
+      - name: the rules of the workflows
+        uses: ./.github/actions/workflow-rules
+        with:
+          short-check: short.yml:short
+          exceptions: |
+            branch.yml:route = decides whether the branch round starts at all
+            ci.yml:images = reads the image of every machine the round runs on, and proves nothing
+            publish.yml = the release road: a push of a release line promotes what an engine line proved and runs no round
+            publish-dry-run.yml = walks the release road without publishing; ci.yml runs the short check on the same pull request
+            noreply-identity.yml = reads only the commits of a push: it is itself a check of the short kind
+            chain-guard.yml = the tests of one tool under scripts/, started only by a change of that tool
+            sheets.yml = the tests of one tool under scripts/, started only by a change of that tool
+            retail-capture.yml = a measurement asked by its request file, not a proof of the change
+            retail-compare.yml = a measurement asked by its request file, not a proof of the change
+            retail-gfx-features.yml = a measurement asked by its request file, not a proof of the change
+            retail-window-geometry.yml = a measurement asked by its request file, not a proof of the change
+            user-install.yml = installs what a user gets: called by ci.yml and by the publication, and started by the pull request that records a version
+            ci.yml:gate = reads the result of every job and is red when one did not succeed: it has to run when one failed
+            branch.yml:verdict = reads the result of the round it started: it has to run when the round failed
+            guard.yml = the required check of the rules, started by the organization: it reads the files of the change and proves nothing else
+          # A push to main reuses the merge queue's verdict only on the same images (scripts/ci_round_key.py): the job `images` records
+          # every label the round runs on.
+          round: ci.yml
+          images-job: ci.yml:images
+          external-labels: |
+            oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 = ubuntu-24.04
+      - name: the documents say what the workflows do
+        uses: ./.github/actions/workflow-map
+      # The tests that only read files. They also run in `tests` with the whole suite, on both systems: here they fail in a minute instead of
+      # after the legs (ci/pytest-os.json says why one system is enough here).
+      - name: the checks of the tree that the suite would find late
+        run: >-
+          python -m pytest -q -rs tests/test_every_test_file_is_in_a_suite_of_a_round.py tests/test_the_zone_name_is_the_one_windows_shows.py
+          tests/test_seal_version.py

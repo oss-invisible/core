@@ -12,7 +12,7 @@ positive beside it:
   4. exit codes: 0 / 1 / 2 (cannot run) / 3 (usage) on the command line.
   5. verdict: a matched crash with every measurement present is not red; a matched crash with a measurement missing is RED; one crash
      with no match is RED.
-  6. the real ci/mozilla-defects.json passes `check` for the engine of this core's seal, and ci.yml runs that check (and reads the
+  6. the real ci/mozilla-defects.json passes `check` for the engine of this core's seal, and the short check runs it (and reads the
      checker from main).
   7. readings (D45, the race in PDMFactory::Supports): a row that is a reading with the log lines of the launch; a difference is excused
      only with the leaf, both values and the lines consecutive on one thread (the real lines of Firefox 74's burst run), and every
@@ -34,7 +34,7 @@ pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "ci_mozilla_defects.py"
-WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+WORKFLOW = ROOT / ".github" / "workflows" / "short.yml"  # the first job of every round (ci.yml calls it)
 REAL_FILE = ROOT / "ci" / "mozilla-defects.json"
 SEAL = ROOT / "src" / "invisible_core" / "seal.json"
 
@@ -444,7 +444,7 @@ def test_the_verdict_names_the_file_it_was_given():
     assert red is True and "tools/mozilla-defects.json" in lines[0]
 
 
-# --------------------------------------------------------------------------------------------- 6. the real file and ci.yml
+# --------------------------------------------------------------------------------------------- 6. the real file and short.yml
 
 
 def seal_engine_version():
@@ -469,7 +469,7 @@ def _defects_step(workflow_text):
 def _step_problems(workflow_text):
     steps = _defects_step(workflow_text)
     if len(steps) != 1:
-        return ["ci.yml has %d step(s) that run ci_mozilla_defects.py; it must have exactly one" % len(steps)]
+        return ["short.yml has %d step(s) that run ci_mozilla_defects.py; it must have exactly one" % len(steps)]
     run_text = steps[0]["run"]
     out = []
     if "git show origin/main:scripts/ci_mozilla_defects.py" not in run_text:
@@ -483,12 +483,12 @@ def _step_problems(workflow_text):
     return out
 
 
-def test_ci_yml_runs_check_on_the_list_with_the_checker_of_main():
+def test_the_short_check_runs_check_on_the_list_with_the_checker_of_main():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert _step_problems(text) == []
     (step,) = _defects_step(text)
-    assert step.get("if") == "matrix.os == 'ubuntu-latest' && matrix.python == '3.12'"   # one leg, like the registry step
-    # the old ci.yml (the step is gone, or it reads the checker from the branch) is red
+    assert step.get("if") is None                                                        # never skipped: once per round, in the short check
+    # a workflow without the step, or one that reads the checker from the branch, is red
     assert _step_problems(text.replace("ci_mozilla_defects.py", "nothing.py")) != []
     assert _step_problems(text.replace("git show origin/main:scripts/ci_mozilla_defects.py", "cat scripts/ci_mozilla_defects.py")) != []
     assert _step_problems(text.replace("check --file ci/mozilla-defects.json", "check --file ci/other.json")) != []

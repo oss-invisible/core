@@ -1,0 +1,11 @@
+# Input of the release lock; `python scripts/release_lock.py write` writes it and release.txt.
+# The tools of a publication (build>=1, editables>=0.3, hatchling>=1, twine>=5) and the dependencies of pyproject.toml.
+build>=1
+editables>=0.3
+hatchling>=1
+maxminddb>=2.2
+platformdirs>=4
+psutil>=5.9
+requests[socks]>=2.31
+twine>=5
+tzdata>=2024.1

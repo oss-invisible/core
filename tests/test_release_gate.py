@@ -75,12 +75,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+# The gate builds the artifact it digests, offline: without the front end and the
+# backend this module fails to import, which is a red, never a skip.
+import build  # noqa: F401
+import hatchling  # noqa: F401
 import pytest
 
-pytest.importorskip("build", reason="the gate builds the artifact it digests")
-pytest.importorskip("hatchling", reason="offline build needs the backend installed")
-
-import invisible_core  # noqa: E402
+import invisible_core
 
 # The repo, taken from THIS FILE rather than from where the module happens to
 # be installed. `Path(invisible_core.__file__).parents[2]` is the repo under an
@@ -216,7 +217,7 @@ def touch_content(root: Path) -> None:
 
     Every fail-open case below carries one of these, because "the gate said
     nothing" is only damning if there was something to say."""
-    p = root / "src" / "invisible_core" / "prefs.py"
+    p = root / "src" / "invisible_core" / "prefs" / "__init__.py"
     p.write_text("# a change nobody would ever receive\n" + p.read_text(encoding="utf-8"),
                  encoding="utf-8")
 
@@ -312,14 +313,14 @@ def test_kb1_seal_changed_without_the_tag_moving_is_refused(core):
 
 
 def test_kb2_a_python_docstring_change_is_refused(core):
-    p = core / "src" / "invisible_core" / "prefs.py"
+    p = core / "src" / "invisible_core" / "prefs" / "__init__.py"
     p.write_text("# a change nobody would ever receive\n" + p.read_text(encoding="utf-8"),
                  encoding="utf-8")
 
     r = run_gate(core)
     text = out_of(r)
     assert r.returncode == 1, text
-    assert "changed  wheel: invisible_core/prefs.py" in text
+    assert "changed  wheel: invisible_core/prefs/__init__.py" in text
     assert "bump CORE_REVISION" in text
 
 
@@ -416,7 +417,7 @@ def test_ok1_moving_only_the_seal_tag_is_allowed(core):
 
 
 def test_ok2_a_code_change_with_a_core_revision_bump_is_allowed(core):
-    p = core / "src" / "invisible_core" / "prefs.py"
+    p = core / "src" / "invisible_core" / "prefs" / "__init__.py"
     p.write_text("# a core-only fix\n" + p.read_text(encoding="utf-8"), encoding="utf-8")
     set_core_revision(core, 1)
 
@@ -635,7 +636,7 @@ def test_cw2b_a_real_change_still_survives_the_line_ending_normalisation(core):
     """The other half of CW2: folding line endings must not fold away content.
     A one-character edit inside a file whose endings also flipped is still a
     content change."""
-    p = core / "src" / "invisible_core" / "prefs.py"
+    p = core / "src" / "invisible_core" / "prefs" / "__init__.py"
     blob = p.read_bytes().replace(b"\r\n", b"\n")
     p.write_bytes(b"# a real change\r\n" + blob.replace(b"\n", b"\r\n"))
 
@@ -643,7 +644,7 @@ def test_cw2b_a_real_change_still_survives_the_line_ending_normalisation(core):
     text = out_of(r)
     assert r.returncode == 1, text
     assert "the content changed but the version did not" in text
-    assert "changed  wheel: invisible_core/prefs.py" in text
+    assert "changed  wheel: invisible_core/prefs/__init__.py" in text
 
 
 def test_cw3_a_structurally_broken_ledger_entry_is_gate_broken(core):
@@ -669,7 +670,7 @@ def test_cw3_a_structurally_broken_ledger_entry_is_gate_broken(core):
     (lambda e: e.pop("version"), "no 'version' string"),
     (lambda e: e["wheel"].pop("files"), "'wheel.files' is missing or empty"),
     (lambda e: e["wheel"].pop("digest"), "'wheel.digest' is missing"),
-    (lambda e: e["wheel"]["files"].update({"invisible_core/prefs.py": 7}),
+    (lambda e: e["wheel"]["files"].update({"invisible_core/prefs/__init__.py": 7}),
      "non-string hashes"),
 ])
 def test_cw3b_every_shape_of_corrupt_entry_is_gate_broken(core, mangle, marker):
@@ -714,7 +715,7 @@ def test_publish_does_not_reach_twine_when_the_ledger_is_missing(core):
 
 def test_publish_authorises_the_upload_only_after_a_green_gate(core):
     set_core_revision(core, 1)
-    p = core / "src" / "invisible_core" / "prefs.py"
+    p = core / "src" / "invisible_core" / "prefs" / "__init__.py"
     p.write_text("# a core-only fix\n" + p.read_text(encoding="utf-8"), encoding="utf-8")
 
     r = run_gate(core, "publish", "--dry-run")
@@ -857,7 +858,7 @@ def test_d3_record_refuses_to_overwrite_an_entry_whose_digests_differ(core):
     text = out_of(r)
     assert r.returncode == 1, text
     assert "already in the ledger with DIFFERENT digests" in text
-    assert "invisible_core/prefs.py" in text, "the refusal must name what differs"
+    assert "invisible_core/prefs/__init__.py" in text, "the refusal must name what differs"
     assert (core / "PUBLISHED.json").read_text(encoding="utf-8") == before, \
         "the ledger was rewritten by a run that refused"
 
@@ -888,7 +889,7 @@ def _reindent(src: str) -> str:
 
 
 def test_d4_a_whitespace_only_change_that_is_semantic_is_still_refused(core):
-    p = core / "src" / "invisible_core" / "prefs.py"
+    p = core / "src" / "invisible_core" / "prefs" / "__init__.py"
     src = p.read_text(encoding="utf-8")
     out = _reindent(src)
     assert out != src
@@ -900,7 +901,7 @@ def test_d4_a_whitespace_only_change_that_is_semantic_is_still_refused(core):
     text = out_of(r)
     assert r.returncode == 1, text
     assert "the content changed but the version did not" in text
-    assert "changed  wheel: invisible_core/prefs.py" in text
+    assert "changed  wheel: invisible_core/prefs/__init__.py" in text
 
 
 def test_d4b_normalise_folds_line_endings_and_nothing_else(core):
@@ -974,7 +975,7 @@ def test_d6b_a_build_whose_only_change_is_a_content_cr_reads_as_identical(core):
     release made on the other side of a CRLF checkout, which is the failure that
     gets gates switched off. A file that really needs a bare CR should spell it
     \\r in the source rather than embed the byte."""
-    p = core / "src" / "invisible_core" / "prefs.py"
+    p = core / "src" / "invisible_core" / "prefs" / "__init__.py"
     p.write_bytes(p.read_bytes() + b'\n_LINESEP = "a\rb"\n')
     set_core_revision(core, 1)
     assert run_gate(core, "record").returncode == 0

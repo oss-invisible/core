@@ -1,12 +1,17 @@
-"""The default selection runs on two runners (ci.yml, `default-selection-stays-inside` and `-windows`, `tests`): which tests each one runs.
+"""The unit suite runs in parts (ci.yml: `tests` and the two jobs of the default selection): which tests each part runs.
 
-A test file goes to one runner, whole, and the files take the runners in turn in the order of their names. The exception is the file
-whose tests are most of the time of one worker (``SPLIT_BY_TEST``): its tests take the runners in turn. Together the runners run every
-test once, whatever the number of parts; tests/test_the_default_selection_of_windows_runs_on_two_runners.py holds it.
+A test file goes to one part, whole, and the files take the parts in turn in the order of their names. The exceptions are the files
+whose tests are most of the time of one worker (``SPLIT_BY_TEST``): their tests take the parts in turn. Together the parts run every
+test once, whatever their number; tests/test_the_default_selection_of_windows_runs_on_two_runners.py holds it.
 """
 from __future__ import annotations
 
-SPLIT_BY_TEST = frozenset({"tests/test_every_value_of_a_seed_is_held.py"})
+SPLIT_BY_TEST = frozenset({
+    "tests/test_every_rule_holds_on_every_combination.py",
+    "tests/test_every_value_of_a_seed_is_held.py",
+    "tests/test_no_seed_gives_an_impossible_value.py",
+    "tests/test_the_machine_digest.py",
+})
 
 
 def parse(shard: str) -> "tuple[int, int]":

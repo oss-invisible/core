@@ -107,6 +107,17 @@ def test_a_push_needs_it_and_a_merge_group_is_decided_as_a_pull_request(tmp_path
     assert _decide(tmp_path / "queue-docs", ["docs/a.md"], "merge_group")[:2] == (0, "run=false")
 
 
+def test_a_push_of_a_commit_the_queue_judged_is_not_needed_and_nothing_else_is_reused(tmp_path, monkeypatch):
+    monkeypatch.setenv("REUSED", "true")
+    code, out, summary = _decide(tmp_path / "reused", ["src/invisible_core/x.py"], "push")
+    assert (code, out) == (0, "run=false") and "reuses it" in summary, summary
+    # a pull request and a merge group are decided from their files whatever the variable says
+    for event in ("pull_request", "merge_group"):
+        assert _decide(tmp_path / event, ["src/invisible_core/x.py"], event)[:2] == (0, "run=true"), event
+    monkeypatch.setenv("REUSED", "false")
+    assert _decide(tmp_path / "not-reused", ["docs/a.md"], "push")[:2] == (0, "run=true")
+
+
 def test_an_event_the_rule_does_not_know_is_red(tmp_path):
     mod = _mod()
     with pytest.raises(mod.UnknownEvent):
@@ -135,6 +146,10 @@ JUDGES = {"wide": ("tests/_every_value_of_a_seed.py wide-piece wide",
                              "tests/_every_value_of_a_seed.py wide-verdict wide-as-before pieces/wide-as-before")}
 
 
+#: Where the decide step takes `REUSED` from: the reuse verdict itself, or the output of the pieces that carries it.
+REUSE_SOURCES = ("${{needs.wrapper-job-needed.outputs.reuse-core}}", "${{needs.wide-judge-piece.outputs.reused}}")
+
+
 def _decides(job: dict) -> list[str]:
     """What keeps a job from running its steps exactly where scripts/wide_judge_needed.py says so."""
     steps = job.get("steps") or []
@@ -150,6 +165,8 @@ def _decides(job: dict) -> list[str]:
                 out.append(f"{key} is not the pull request's or the merge group's")
         if "github.event_name" not in env.get("EVENT", ""):
             out.append("EVENT is not the event's name")
+        if env.get("REUSED", "") not in REUSE_SOURCES:
+            out.append("REUSED is not the reuse verdict")
     out += [f"the step {s.get('name') or s.get('run') or s.get('uses')!r} runs whatever the decision"
             for s in steps if s.get("id") != "decide" and "actions/checkout" not in str(s.get("uses", ""))
             and str(s.get("if", "")).strip() != DECIDED]
@@ -178,6 +195,8 @@ def _problems(spec: dict) -> list[str]:
     for name, (_, command) in JUDGES.items():
         if not [s for s in verdict.get("steps") or [] if str(s.get("run", "")).strip() == "python " + command]:
             out.append(f"no step runs {command}")
+    if "".join(str((piece.get("outputs") or {}).get("reused", "")).split()) != REUSE_SOURCES[0]:
+        out.append("the pieces do not hand the reuse verdict to the verdict job")
     gate = jobs.get("gate") or {}
     for job in ("wide-judge-piece", "wide-judge"):
         if job not in (gate.get("needs") or []):
@@ -216,7 +235,10 @@ def test_the_check_of_the_workflow_can_fail():
         assert f"{job}: BASE_SHA is not the pull request's or the merge group's" in broken(
             lambda j: next(s for s in steps(j, job) if s.get("id") == "decide")["env"].update(
                 BASE_SHA="${{ github.event.pull_request.base.sha }}"))
+        assert f"{job}: REUSED is not the reuse verdict" in broken(
+            lambda j: next(s for s in steps(j, job) if s.get("id") == "decide")["env"].update(REUSED="true"))
         assert broken(lambda j: j.pop(job)) == [f"ci.yml has no job {job}"]
+    assert "the pieces do not hand the reuse verdict to the verdict job" in broken(lambda j: j["wide-judge-piece"].pop("outputs"))
     for kept in (lambda j: j["wide-judge-piece"]["strategy"]["matrix"]["piece"].pop(),
                  lambda j: j["wide-judge-piece"]["strategy"]["matrix"].update(exclude=[{"piece": 0}])):
         assert broken(kept) == ["the pieces of the matrix are not the pieces the command cuts"]

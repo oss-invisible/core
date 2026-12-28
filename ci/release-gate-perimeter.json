@@ -530,6 +530,57 @@
       ]
     },
     {
+      "id": "ci-gate-user-install-is-green",
+      "source": "ci.yml:gate",
+      "check": "user-install=success",
+      "kind": "positive",
+      "covers": "the wheel of a change does not install in a clean environment",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-user-install-did-not-run-on-a-push",
+      "source": "ci.yml:gate",
+      "check": "user-install=skipped",
+      "kind": "negative",
+      "covers": "job user-install is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-user-install-is-green"
+    },
+    {
+      "id": "ci-gate-package-round-is-green",
+      "source": "ci.yml:gate",
+      "check": "package-round=success",
+      "kind": "positive",
+      "covers": "job package-round succeeded (positive): a pull request that raises the number has a round of the package behind it",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "publish-gate-package-round",
+      "source": "publish.yml:gate",
+      "check": "a round of the package proved this core",
+      "kind": "positive",
+      "covers": "a core that no round of the package proved on its very tree (positive: one did)",
+      "proved_by": [
+        "test_the_promotion_passes_with_a_round_of_the_package_on_the_commit_that_goes_out"
+      ]
+    },
+    {
+      "id": "ci-gate-images-is-green",
+      "source": "ci.yml:gate",
+      "check": "images=success",
+      "kind": "positive",
+      "covers": "job images succeeded (positive): the image of every machine the round runs on was read for its key",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "ci-gate-tests-is-green",
       "source": "ci.yml:gate",
       "check": "tests=success",
@@ -730,9 +781,71 @@
       "twin": "ci-gate-wrapper-unit-on-this-core-is-green"
     },
     {
+      "id": "ci-gate-tests-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "tests=skipped",
+      "kind": "negative",
+      "covers": "job tests is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-tests-is-green"
+    },
+    {
+      "id": "ci-gate-default-selection-stays-inside-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "default-selection-stays-inside=skipped",
+      "kind": "negative",
+      "covers": "job default-selection-stays-inside is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-default-selection-stays-inside-is-green"
+    },
+    {
+      "id": "ci-gate-default-selection-stays-inside-windows-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "default-selection-stays-inside-windows=skipped",
+      "kind": "negative",
+      "covers": "job default-selection-stays-inside-windows is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-default-selection-stays-inside-windows-is-green"
+    },
+    {
+      "id": "ci-gate-branding-is-retail-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "branding-is-retail=skipped",
+      "kind": "negative",
+      "covers": "job branding-is-retail is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-branding-is-retail-is-green"
+    },
+    {
+      "id": "ci-gate-zone-names-are-the-ones-of-windows-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "zone-names-are-the-ones-of-windows=skipped",
+      "kind": "negative",
+      "covers": "job zone-names-are-the-ones-of-windows is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-zone-names-are-the-ones-of-windows-is-green"
+    },
+    {
+      "id": "publish-gate-commit-of-the-road",
+      "source": "publish.yml:gate",
+      "check": "the tree of the commit the road named",
+      "kind": "positive",
+      "covers": "the tree the gate judges is the commit the first job named, without a ref another job printed",
+      "proved_by": [
+        "test_every_job_ends_on_the_commit_the_first_job_named",
+        "test_no_checkout_takes_its_ref_from_another_job"
+      ]
+    },
+    {
+      "id": "publish-gate-replay-overlay",
+      "source": "publish.yml:gate",
+      "check": "in a replay, the scripts of this change over the released tree",
+      "kind": "positive",
+      "covers": "a replay runs the scripts and the lock of the change and names what it does not prove; a publication is left as it is",
+      "proved_by": [
+        "test_in_a_replay_the_lock_and_the_scripts_are_those_of_the_change",
+        "test_a_replay_says_which_touched_files_it_does_not_prove"
+      ]
+    },
+    {
       "id": "publish-gate-asked",
       "source": "publish.yml:gate",
-      "check": "if [ \"$PRESENT\" = \"yes\" ]; then echo \"asked=yes\" >> \"$GITHUB_OUTPUT\"; exit 0; fi",
+      "check": "does this commit ask for a release",
       "kind": "positive",
       "covers": "a commit that asks for a release is taken as one, and a re-run of a published version asks again",
       "proved_by": [
@@ -792,6 +905,17 @@
       ]
     },
     {
+      "id": "publish-gate-replay-reports-the-open-defect",
+      "source": "publish.yml:gate",
+      "check": "a replay reports the known defects and goes past an open one",
+      "kind": "positive",
+      "covers": "a replay goes past an open defect only, and says so; a list that cannot be read or is wrong stays red",
+      "proved_by": [
+        "test_an_open_defect_stops_every_road_but_a_replay",
+        "test_the_known_defects_judged_on_fewer_roads_are_red"
+      ]
+    },
+    {
       "id": "publish-gate-no-known-defect",
       "source": "publish.yml:gate",
       "check": "no known defect is open",
@@ -800,6 +924,17 @@
       "proved_by": [
         "test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate",
         "test_the_promotion_asks_the_known_defects_of_the_engine_that_goes_out"
+      ]
+    },
+    {
+      "id": "publish-gate-no-pending-row",
+      "source": "publish.yml:gate",
+      "check": "no regression row is pending",
+      "kind": "positive",
+      "covers": "a release while a row of ci/regressions.json still waits for its red run on the old code",
+      "proved_by": [
+        "test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate",
+        "test_the_promotion_stops_while_a_regression_row_is_pending"
       ]
     },
     {
@@ -813,11 +948,42 @@
       ]
     },
     {
-      "id": "ci-gate-docs-match-workflows-is-green",
-      "source": "ci.yml:gate",
-      "check": "docs-match-workflows=success",
+      "id": "publish-gate-signed-digests",
+      "source": "publish.yml:gate",
+      "check": "the sha256 the signed verdict lists, and dist/ holds exactly those files",
       "kind": "positive",
-      "covers": "documents that do not say what the workflows do",
+      "covers": "a dist that is not what the signed verdict lists: other bytes, a missing or an extra file, no file listed",
+      "proved_by": [
+        "test_the_digests_are_those_the_signed_verdict_lists"
+      ]
+    },
+    {
+      "id": "publish-gate-locked-tools",
+      "source": "publish.yml:gate",
+      "check": "the tools of the publication, from the lock",
+      "kind": "positive",
+      "covers": "a tool of the publication that is not the one the lock names by hash",
+      "proved_by": [
+        "test_the_lock_is_installed_with_hashes_and_the_tree_with_nothing_fetched",
+        "test_the_release_lock_is_what_its_sources_say"
+      ]
+    },
+    {
+      "id": "publish-gate-files-still-signed",
+      "source": "publish.yml:gate",
+      "check": "the files are still the signed ones",
+      "kind": "positive",
+      "covers": "a file that changed after its sha256 was taken from the signed verdict",
+      "proved_by": [
+        "test_the_digests_are_those_the_signed_verdict_lists"
+      ]
+    },
+    {
+      "id": "ci-gate-short-is-green",
+      "source": "ci.yml:gate",
+      "check": "short=success",
+      "kind": "positive",
+      "covers": "lint, the registry of regressions, the language of the repository, the list of known Mozilla defects, the rules of the workflows, documents that do not say what the workflows do, the suite of every test file",
       "proved_by": [
         "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
         "test_the_ci_gate_is_red_for_each_job_that_is_not_green"

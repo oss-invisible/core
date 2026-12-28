@@ -1,16 +1,17 @@
-"""The default selection with nothing outside the process runs on two runners on each system, and the two together run every test once.
+"""The unit suite runs in parts, and the parts together run every test once: `tests` and the default selection with nothing outside the
+process, on Linux and on Windows. The name of this file is the one of the first of these cases.
 
 On one runner the step ran out of its 40 minutes on a windows-2025 runner 1.7 times slower than the usual one (run 52051075426): the
 job was red with no test at fault. Two things took the time back: the job runs on two runners, each with its part of the tests
 (tests/_shards.py), and a hermetic test no longer reads the certificate authorities for a request that conftest.py refuses.
-The Linux job runs in the same two parts: its step took 34.5 of its 40 minutes (run 52072791087) and was cut at 99% (run 52078492896).
+The Linux job runs in parts too: in one piece its step took 34.5 of its 40 minutes (run 52072791087) and was cut at 99% (run 52078492896).
 There the step starts pytest through `sudo`, which gives its command an environment of its own: the part is a word of the command.
-The legs of the suite (`tests`, every OS and Python) run in the same parts: 7 of 8 ran out of the 35 minutes of the job (run
-52055391908), with no test at fault.
+And so do the legs of the suite (`tests`, every OS and Python): in two parts 7 of 8 ran out of the 35 minutes of the job (run 52055391908),
+with no test at fault.
 
-WHAT THE CASES JUDGE: each of the two jobs has a leg for every part and gives the step the part of its leg; the parts of one collection share no test
-and miss none; the part reaches the pytest that `sudo` starts; the file split by test is a file that exists; a refused measurement reads no
-certificate authority.
+WHAT THE CASES JUDGE: each job has a leg for every part and gives pytest the part of its leg, across `sudo` where the job changes user; the
+parts of one collection share no test and miss none; a file split by test is a file that exists; a refused measurement reads no certificate
+authority.
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ CI = ROOT / ".github" / "workflows" / "ci.yml"
 JOB = "default-selection-stays-inside-windows"
 LINUX_JOB = "default-selection-stays-inside"
 SUITE = "tests"
+OTHER_JOBS = (SUITE, LINUX_JOB)
 VARIABLE = "CORE_TEST_SHARD"
 
 
@@ -59,9 +61,9 @@ def problems(workflow: dict, name: str = JOB) -> list[str]:
         handed = script.rsplit("' _ ", 1)
         words = shlex.split(handed[1].split(" 2>&1")[0]) if len(handed) == 2 else []
         if words[3:4] != ["$" + VARIABLE] or not all(VARIABLE + '="$4"' in line for line in started):
-            found.append("sudo drops the environment of the step, and the part does not reach the pytest it starts")
+            found.append("sudo drops the environment of the step, and the part does not reach the pytest it starts under another user")
     names = [str((s.get("with") or {}).get("name") or "") for s in steps if str(s.get("uses") or "").startswith("actions/upload-artifact@")]
-    if not all("${{ matrix.part }}" in name for name in names):
+    if not all("${{ matrix.part }}" in artifact for artifact in names):
         found.append("two legs keep their report under one name: %r" % (names,))
     return found
 
@@ -77,6 +79,30 @@ def test_the_windows_job_of_the_default_selection_runs_every_part(workflow):
 
 def _step(workflow: dict, name: str = JOB) -> dict:
     return next(s for s in workflow["jobs"][name]["steps"] if "python -m pytest" in str(s.get("run") or ""))
+
+
+@pytest.mark.parametrize("name", OTHER_JOBS)
+def test_the_legs_of_the_other_jobs_run_every_part(workflow, name):
+    assert problems(workflow, name) == []
+
+
+@pytest.mark.parametrize("name", OTHER_JOBS)
+@pytest.mark.parametrize("edit, needle", [
+    (lambda w, name: w["jobs"][name]["strategy"]["matrix"].update(part=[1, 2, 3, 4]), "out of 4"),
+    (lambda w, name: w["jobs"][name]["strategy"]["matrix"].pop("part"), "not 1..N"),
+    (lambda w, name: _step(w, name).pop("env"), "not the part of its leg"),
+], ids=["a-divisor-that-is-not-the-number-of-legs", "no-parts", "no-part-given"])
+def test_a_job_of_the_other_two_that_would_leave_a_part_out_is_found(workflow, name, edit, needle):
+    changed = copy.deepcopy(workflow)
+    edit(changed, name)
+    assert any(needle in line for line in problems(changed, name)), problems(changed, name)
+
+
+def test_a_part_that_sudo_drops_is_found(workflow):
+    changed = copy.deepcopy(workflow)
+    step = _step(changed, "default-selection-stays-inside")
+    step["run"] = step["run"].replace('CORE_TEST_SHARD="$4" ', "")
+    assert any("another user" in line for line in problems(changed, "default-selection-stays-inside"))
 
 
 @pytest.mark.parametrize("edit, needle", [
@@ -120,7 +146,7 @@ NODEIDS = (["tests/test_b.py::test_%d" % n for n in range(3)] + [SPLIT + "::test
            + ["tests/test_a.py::test_0", "tests/test_c.py::test_x[1::2]", "tests/test_d.py::TestD::test_0"])
 
 
-@pytest.mark.parametrize("of", [1, 2, 3])
+@pytest.mark.parametrize("of", [1, 2, 3, 5])
 def test_the_parts_run_every_test_once(of):
     parts = [_shards.mine(NODEIDS, number, of) for number in range(1, of + 1)]
     assert [sum(of_the_parts) for of_the_parts in zip(*parts)] == [1] * len(NODEIDS)

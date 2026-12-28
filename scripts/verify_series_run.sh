@@ -18,7 +18,9 @@ PY="${PYTHON:-python3}"
 # The version of the proof is judged where a release is (a tag, a merge group, a push to main, a pull request from release/*): the scope is
 # decided by `proof-scope` from the variables every step has, so the text of this step is the same on every path and no `if:` can skip it.
 # Skipped only when `proof-scope` prints exactly `not-judged`: a script that dies or prints nothing leaves the check to run.
-if [ "$("$PY" scripts/wrapper_on_this_core.py proof-scope)" = "not-judged" ]; then exit 0; fi
+# SERIES_RUN_ALWAYS_JUDGED, set to anything at all, only tightens: nothing is skipped (the `gate` of publish.yml, where every road,
+# a dry run too, asks for the answer a publication gets). No value of it can skip the check.
+if [ -z "${SERIES_RUN_ALWAYS_JUDGED+set}" ] && [ "$("$PY" scripts/wrapper_on_this_core.py proof-scope)" = "not-judged" ]; then exit 0; fi
 if [ "${FORK_PR:-false}" = "true" ]; then
   if [ "${BASE_REF:-}" = "main" ]; then
     echo "NOT CHECKED: this pull request comes from a fork and cannot read the engine; the merge queue runs this check before anything is merged"
@@ -28,6 +30,19 @@ if [ "${FORK_PR:-false}" = "true" ]; then
   exit 1
 fi
 SERIES=oss-invisible/engine
+# A release published before the series had a repository of its own was proved in the public one, and a replay walks that release
+# again. The repository is read off the seal of the PUBLISHED TAG the run stands on, never off the tree of the change, and only where
+# the run is both a dry run and a replay (publish.yml). A publication asks the engine's repository, whatever its seal says.
+if [ "${DRY_RUN:-}" = "true" ] && [ "${REPLAY:-}" = "true" ]; then
+  LAST="$(git tag --list 'v[0-9]*' --sort=-v:refname | sed -n 1p)"
+  if [ -n "$LAST" ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse "$LAST^{commit}")" ]; then
+    MAJOR="$(git show "$LAST:src/invisible_core/seal.json" | sed -n 's/.*"tag": *"firefox-\([0-9]*\)".*/\1/p')"
+    if [ -n "$MAJOR" ] && [ "$MAJOR" -lt 80 ]; then
+      SERIES=oss-invisible/firefox_antidetect_patch
+      export GH_TOKEN="${GITHUB_TOKEN:-}"   # the token of the engine's repository reads that repository alone
+    fi
+  fi
+fi
 D="$RUNNER_TEMP/release-plan"
 mkdir -p "$D"
 RUN="$("$PY" scripts/wrapper_on_this_core.py read-series-run --file ci/wrapper-proof.json)"

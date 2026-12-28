@@ -236,9 +236,10 @@ def test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_versio
     line = at(lambda s: s.get("id") == "line")
     verified = at(lambda s: s.get("uses") == "./.github/actions/verify-verdict")
     defects = at(lambda s: s.get("name") == "no known defect is open")
+    pending = at(lambda s: s.get("name") == "no regression row is pending")
     engine = at(lambda s: s.get("name") == "the engine is published")
     version = at(lambda s: s.get("name") == "version gate")
-    assert line < verified < defects < engine < version
+    assert line < verified < defects < pending < engine < version
     assert steps[verified]["with"]["tree"] == "${{ steps.line.outputs.tree }}" and steps[verified]["with"]["files"].split() == ["dist/*"]
     assert "python -m build" not in " ".join(str(s.get("run", "")) for s in steps), "a promotion builds nothing"
 
@@ -255,6 +256,23 @@ def test_the_promotion_asks_the_known_defects_of_the_engine_that_goes_out(tmp_pa
     r = _run_step('python() { echo "$@" > asked; }\n' + step["run"], {"TAG": "firefox-79"}, tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
     assert (tmp_path / "asked").read_text().split()[-4:] == ["--kind", "release", "--release", "79"]
+
+
+@pytest.mark.parametrize("red_on_old, passes", [("o/core/actions/runs/1", True), ("pending", False)])
+def test_the_promotion_stops_while_a_regression_row_is_pending(tmp_path, red_on_old, passes):
+    # The step as it runs, with the judge of this tree on a registry of one gtest row; `python` is this interpreter.
+    root = ROOT
+    for name in ("scripts", "ci"):
+        (tmp_path / name).mkdir()
+    for name in ("ci_regressions.py", "ci_skips.py"):
+        shutil.copy(root / "scripts" / name, tmp_path / "scripts" / name)
+    row = {"test": "gtest:Suite.Name", "defect": "d", "fix": "o/core@" + "a" * 40, "pr": "o/core#1", "added": "2026-01-01",
+           "red_on_old": red_on_old, "red_kind": "test-on-base"}
+    (tmp_path / "ci" / "regressions.json").write_text(json.dumps([row]), encoding="utf-8")
+    fake = 'python() { "%s" "$@"; }\n' % Path(sys.executable).as_posix()
+    r = _run_step(fake + _publish_step(name="no regression row is pending")["run"], {}, tmp_path)
+    assert (r.returncode == 0) is passes, r.stdout + r.stderr
+    assert ("none pending" if passes else "still pending, so nothing is published") in r.stdout
 
 
 def test_a_version_already_on_the_index_asks_again_without_deciding(tmp_path):

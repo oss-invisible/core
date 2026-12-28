@@ -24,6 +24,12 @@
 # `uv init` made) against the index, and runs the result the way somebody's
 # first script would.
 #
+# THE ONE EXCEPTION IS A CHANGE THAT IS NOT PUBLISHED YET. ci.yml calls this
+# workflow in its rounds with `source: git`: the
+# same lines, with the wheel built from that checkout in place of the name the
+# index serves (tests/test_user_install_e2e.py, `install_lines`). A change that
+# breaks the install is red before it is merged, not after it is published.
+#
 # WHY IT MUST NOT BE MADE TOLERANT.
 # There is a real window in which this cannot pass: between publishing the core
 # and publishing the consumers. The tempting fixes - `|| true`, `--no-deps`, a
@@ -45,12 +51,19 @@
 name: user-install
 
 on:
-  # publish.yml runs it on what it has just uploaded.
+  # publish.yml runs it on what it has just uploaded (`version`); ci.yml on the
+  # wheel of a change (`source: git`).
   workflow_call:
     inputs:
       version:
-        description: "the version to install, exactly"
-        required: true
+        description: "the version to install, exactly (after an upload)"
+        required: false
+        default: ""
+        type: string
+      source:
+        description: "index (what users get) or git (the wheel of this checkout)"
+        required: false
+        default: index
         type: string
   workflow_dispatch:
     inputs:
@@ -60,12 +73,6 @@ on:
         default: index
         type: choice
         options: [index, git]
-  schedule:
-    # Daily. The published artifacts do not change on their own, but everything
-    # around them does: pip resolves a new Playwright, GitHub moves a release
-    # asset, an index mirror lags. Those break users without any commit here,
-    # so a run triggered only by pushes would never see them.
-    - cron: "05 6 * * *"   # first of the two (three until invisible_firefox was deleted 2026-08-18): the consumer pins this package, so if it is broken on the index its run is noise
   # ⛔ THE LEDGER PULL REQUEST, not `release: published` ([B347]). The Release
   # is created by the publish workflow with GITHUB_TOKEN, and an event that
   # token causes starts no other workflow: on `release:` this job had never run
@@ -80,10 +87,12 @@ on:
 permissions:
   contents: read
 
-# Only a new push to a ledger pull request cancels the run it supersedes. The
-# daily schedule and a manual run (both on main) never cancel each other.
+# Only a new push to a pull request cancels the run it supersedes. The group is
+# named after this workflow and its source: called by another workflow,
+# `github.workflow` is the caller's name, and a group equal to the caller's
+# would make the two wait for each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: user-install-${{ inputs.source || 'own' }}-${{ inputs.version || 'tree' }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'merge_group' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -94,7 +103,7 @@ env:
 
 jobs:
   install:
-    name: ${{ matrix.os }} - install from ${{ github.event.inputs.source || 'index' }} and launch
+    name: ${{ matrix.os }} - install from ${{ inputs.source || 'index' }} and launch
     runs-on: ${{ matrix.os }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -128,10 +137,10 @@ jobs:
       # named firefox-18.
       #
       # Escaping by luck is not a property. This asks the question directly, on
-      # every version the index still serves, every day: does the engine release
+      # every version the index still serves, at every run: does the engine release
       # this wheel is sealed to still exist? Retiring an engine that a published
-      # package needs becomes something we find out about within 24 hours rather
-      # than from a user.
+      # package needs becomes something we find out about at the next pull request
+      # or publication, rather than from a user.
       #
       # Deliberately NOT part of the unit suite: it needs the network and the
       # GitHub API, and a unit suite that fails when a CDN hiccups is a suite
@@ -223,10 +232,11 @@ jobs:
       # could never end and the PR could never merge; and an index that already serves a newer one made the install check another release. The
       # versions are compared as data: the ledger at the base of the pull request against the ledger at its head. Nothing added is an error (there
       # is no release to check). A line of releases that comes to main with its records adds more than one, and every one of them is proved:
-      # INVCORE_E2E_VERSIONS carries the list to the wait, which waits for each, and to the user path, which runs once for each. A scheduled or
-      # dispatched run has no pull request and no such list: it installs the latest, as before.
+      # INVCORE_E2E_VERSIONS carries the list to the wait, which waits for each, and to the user path, which runs once for each. A
+      # dispatched run has no pull request and no such list: it installs the latest. With `source: git` (the wheel of a change) there
+      # is no published version to name, on a pull request either.
       - name: the version this ledger pull request records
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && inputs.source != 'git' && inputs.version == ''
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -265,11 +275,10 @@ jobs:
       # fails HERE, saying that the index does not have the version, instead of a step
       # later as a test that compares two versions.
       #
-      # Only on the ledger pull request. A scheduled or dispatched run is not
-      # racing anything, and a wait there would hide a real absence behind ten
-      # minutes of polling.
+      # Only on the ledger pull request. A dispatched run is not racing anything,
+      # and a wait there would hide a real absence behind ten minutes of polling.
       - name: wait for the index to serve this version
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && inputs.source != 'git' && inputs.version == ''
         shell: bash
         run: |
           python - <<'PY'
@@ -325,7 +334,7 @@ jobs:
           # walk hit 403 on its eleventh call when measured by hand. A
           # rate-limited walk SKIPS, and a skip is not a check.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INVPW_E2E_SOURCE: ${{ github.event.inputs.source || 'index' }}
+          INVPW_E2E_SOURCE: ${{ inputs.source || 'index' }}
           # INVCORE_E2E_VERSION, one version at a time (set by the loop below on a ledger pull request, by the step above after an upload, absent
           # otherwise), is read by the install test: it adds exactly that version (`uv add invisible-core==X`) and compares what the index serves
           # with it, not with the version of the tree.
@@ -343,7 +352,8 @@ jobs:
           # pytest process and of no child: under its dotted name it would
           # import invisible_core first.
           # A ledger pull request: one run of the user path for each version it records, each with its own report. Every one runs even when an
-          # earlier one failed, and the step fails if any did. A run with no list (after an upload, a dispatch, the schedule) runs once.
+          # earlier one failed, and the step fails if any did. A run with no list (after an upload, a dispatch, the wheel of a change)
+          # runs once.
           status=0
           for version in ${INVCORE_E2E_VERSIONS:-${INVCORE_E2E_VERSION:-latest}}; do
             if [ "$version" != latest ]; then export INVCORE_E2E_VERSION="$version"; fi

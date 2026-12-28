@@ -58,6 +58,8 @@ SCRIPT = ROOT / "scripts" / "wrapper_on_this_core.py"
 NEEDED = ROOT / "scripts" / "wrapper_job_needed.py"
 JOB = "wrapper-on-this-core"
 UNIT_JOB = "wrapper-unit-on-this-core"
+#: The job of the same file that runs the unit suite in parts; `wrapper-unit-on-this-core` judges their junit.
+PART_JOB = "wrapper-unit-part"
 CALLED = {"wrapper-on-this-core": ROOT / ".github" / "workflows" / "wrapper-on-this-core.yml",
           "wrapper-unit-on-this-core": ROOT / ".github" / "workflows" / "wrapper-unit-on-this-core.yml"}
 JOB_FILES = (".github/workflows/ci.yml", ".github/workflows/wrapper-on-this-core.yml",
@@ -96,8 +98,10 @@ def _spec() -> dict:
     for name, path in CALLED.items():
         caller = (spec.get("jobs") or {}).get(name) or {}
         if caller.get("uses") == f"./.github/workflows/{path.name}":
-            called = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"][name]
-            spec["jobs"][name] = {**called, "needs": caller.get("needs"), "if": caller.get("if"), "with": caller.get("with")}
+            jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+            spec["jobs"][name] = {**jobs[name], "needs": caller.get("needs"), "if": caller.get("if"), "with": caller.get("with")}
+            if PART_JOB in jobs:
+                spec["jobs"][PART_JOB] = {**jobs[PART_JOB], "needs": caller.get("needs"), "if": caller.get("if"), "with": caller.get("with")}
     return spec
 
 
@@ -205,35 +209,64 @@ def job_problems(spec: dict) -> list[str]:
 UNIT_WORKERS = "-n 4 --dist loadfile --max-worker-restart 0"
 
 
+def fetch_problems(part, job):
+    """The suite of a part reads the wrapper's origin/main, as the whole suite did when one job ran it and judged it: a part fetches it, and the
+    previous release on a tag, before its suite, with the very step of the job that judges (run 52231928393, Windows part 4 of 4: "origin/main
+    cannot be read")."""
+    def fetches(one):
+        return [s for s in one.get("steps") or [] if "ci_git_network.py git fetch" in str(s.get("run", ""))]
+
+    def same(s):
+        return s.get("run"), s.get("env"), s.get("working-directory"), s.get("if")
+
+    steps = part.get("steps") or []
+    suite = next((i for i, s in enumerate(steps) if "-m pytest" in str(s.get("run", ""))), -1)
+    ours, theirs = fetches(part), fetches(job)
+    if len(ours) != 1 or len(theirs) != 1 or same(ours[0]) != same(theirs[0]) or steps.index(ours[0]) > suite:
+        return ["a part does not fetch the wrapper's main before its suite with the step of the job that judges"]
+    return []
+
+
 def unit_job_problems(spec: dict) -> list[str]:
-    """`wrapper-unit-on-this-core`: the wrapper's required unit suite, run as the wrapper's own unit job runs it, judged by the wrapper's main."""
+    """`wrapper-unit-on-this-core`: the wrapper's required unit suite, run in parts as the wrapper's own unit job runs it, and judged as one by
+    the wrapper's main."""
     jobs = spec.get("jobs") or {}
-    job = jobs.get(UNIT_JOB)
+    job, part = jobs.get(UNIT_JOB), jobs.get(PART_JOB)
     if not isinstance(job, dict):
         return [f"ci.yml has no job `{UNIT_JOB}`"]
+    if not isinstance(part, dict):
+        return [f"the called workflow has no job `{PART_JOB}`"]
     out = []
     other = jobs.get(JOB) or {}
     if _flat(job.get("if")) != _flat(other.get("if")) or job.get("needs") != other.get("needs"):
         out.append(f"`{UNIT_JOB}` does not run under the `if:` and the `needs:` of `{JOB}`")
-    legs = sorted((m.get("os"), m.get("runner")) for m in ((job.get("strategy") or {}).get("matrix") or {}).get("include") or [])
+    judged = ((job.get("strategy") or {}).get("matrix") or {}).get("include") or []
+    legs = sorted((m.get("os"), m.get("runner")) for m in judged)
     if legs != [("linux", "ubuntu-24.04"), ("windows", "windows-2025")]:
         out.append(f"the legs are {legs}, not one on Linux and one on Windows")
-    env = job.get("env") or {}
-    if str(env.get("INVISIBLE_CORE_PIN")) != "allow" or str(env.get("INVISIBLE_CORE_AUTOFIX")) != "off":
-        out.append("the pin is not left alone (INVISIBLE_CORE_PIN=allow, INVISIBLE_CORE_AUTOFIX=off)")
-    if env.get("TEMP") != other.get("env", {}).get("TEMP") or env.get("TMP") != other.get("env", {}).get("TMP"):
-        out.append("TEMP and TMP are not those of the other wrapper job (D:\\a\\_temp on Windows)")
-    steps = job.get("steps") or []
-    chooser = [s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", ""))]
-    checkouts = [s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]
-    if (len(checkouts) != 1 or len(chooser) != 1 or not chooser[0].get("id")
-            or _bare(checkouts[0]["with"].get("ref")) != f"steps.{chooser[0]['id']}.outputs.sha"
-            or steps.index(chooser[0]) > steps.index(checkouts[0])):
-        out.append("the wrapper is not checked out once, at the ref the `leg-sha` step takes from the caller")
-    # (the body of the pull request reaches the one step that resolves the commit, in `wrapper-job-needed`: `resolver_problems`; a leg has none)
-    for s in steps:
-        if re.search(r"\$\{\{[^}]*pull_request\.body", str(s.get("run", ""))):
-            out.append("the body of the pull request is interpolated in a `run:`")
+    ran = sorted((m.get("os"), m.get("runner"), m.get("part"), m.get("of"))
+                 for m in ((part.get("strategy") or {}).get("matrix") or {}).get("include") or [])
+    due = sorted((m.get("os"), m.get("runner"), number, m.get("parts")) for m in judged for number in range(1, (m.get("parts") or 0) + 1))
+    if ran != due or not due:
+        out.append(f"the parts are {ran}, not every part 1..parts of each judged leg")
+    for one in (part, job):
+        env = one.get("env") or {}
+        if str(env.get("INVISIBLE_CORE_PIN")) != "allow" or str(env.get("INVISIBLE_CORE_AUTOFIX")) != "off":
+            out.append("the pin is not left alone (INVISIBLE_CORE_PIN=allow, INVISIBLE_CORE_AUTOFIX=off)")
+        if env.get("TEMP") != other.get("env", {}).get("TEMP") or env.get("TMP") != other.get("env", {}).get("TMP"):
+            out.append("TEMP and TMP are not those of the other wrapper job (D:\\a\\_temp on Windows)")
+        steps = one.get("steps") or []
+        chooser = [s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", ""))]
+        checkouts = [s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]
+        if (len(checkouts) != 1 or len(chooser) != 1 or not chooser[0].get("id")
+                or _bare(checkouts[0]["with"].get("ref")) != f"steps.{chooser[0]['id']}.outputs.sha"
+                or steps.index(chooser[0]) > steps.index(checkouts[0])):
+            out.append("the wrapper is not checked out once, at the ref the `leg-sha` step takes from the caller")
+        # (the body of the pull request reaches the one step that resolves the commit, in `wrapper-job-needed`: `resolver_problems`; a leg has none)
+        for s in steps:
+            if re.search(r"\$\{\{[^}]*pull_request\.body", str(s.get("run", ""))):
+                out.append("the body of the pull request is interpolated in a `run:`")
+    steps = part.get("steps") or []
     text = "\n".join(str(s.get("run", "")) for s in steps)
     install = next((str(s.get("run", "")) for s in steps if 'pip install -e ".[dev]"' in str(s.get("run", ""))), "")
     lines = [line.strip() for line in install.splitlines()]
@@ -249,6 +282,8 @@ def unit_job_problems(spec: dict) -> list[str]:
         out.append("the selection is not the one the wrapper's `ci_verdict.py args` prints for wrapper.unit.all.<os>")
     run_step = next((s for s in steps if "-m pytest" in str(s.get("run", ""))), {})
     for needle, what in (("-p no:rerunfailures", "pytest does not run with -p no:rerunfailures"),
+                         ('ci_unit_part.py select --args "$RUNNER_TEMP/unit_args_all.txt" --part "$PART" --out "$RUNNER_TEMP/unit_args.txt"',
+                          "a part does not take its share of the selection"),
                          ("--junitxml=", "pytest writes no junit"), ('pytest "@$RUNNER_TEMP/unit_args.txt" ', "pytest does not take the selection of `args` from its file, and only from there"),
                          ("-o addopts=''", "pytest keeps the addopts of the wrapper"),
                          (UNIT_WORKERS, "pytest does not run on four workers, one file to a worker, as in the wrapper's own leg")):
@@ -256,8 +291,23 @@ def unit_job_problems(spec: dict) -> list[str]:
             out.append(what)
     if (run_step.get("env") or {}).get("SUITE_OS") is None or _bare(run_step["env"]["SUITE_OS"]) != "matrix.os":
         out.append("the suite of a leg is not named by its os (SUITE_OS from the matrix)")
+    if _flat((run_step.get("env") or {}).get("PART")) != "${{matrix.part}}/${{matrix.of}}":
+        out.append("the part of a leg is not the one of its matrix (PART)")
     if run_step.get("working-directory") != "wrapper":
         out.append("pytest does not run in the wrapper's checkout")
+    out += fetch_problems(part, job)
+    upload = next((s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")), {})
+    if (_flat((upload.get("with") or {}).get("name")) != "wrapper-unit-part-${{matrix.os}}-${{matrix.part}}-${{github.run_attempt}}"
+            or (upload.get("with") or {}).get("if-no-files-found") != "error" or "!cancelled()" not in str(upload.get("if", ""))):
+        out.append("a part does not upload its junit under its own name (also when its suite is red)")
+    steps = job.get("steps") or []
+    download = next((s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact@")), {})
+    if _flat((download.get("with") or {}).get("pattern")) != "wrapper-unit-part-${{matrix.os}}-*":
+        out.append("the judging job does not download the junit of its parts")
+    merge = next((s for s in steps if "ci_unit_part.py merge" in str(s.get("run", ""))), {})
+    if (_bare((merge.get("env") or {}).get("PARTS", "")) != "matrix.parts" or '--of "$PARTS"' not in str(merge.get("run", ""))
+            or '--out "$RUNNER_TEMP/unit-junit.xml"' not in str(merge.get("run", ""))):
+        out.append("the junit of the parts are not put in one, every part of the matrix counted")
     judge = next((s for s in steps if "ci_verdict.py\" judge" in str(s.get("run", ""))), None)
     if judge is None:
         out.append("nothing judges the junit with ci_verdict.py")
@@ -394,29 +444,37 @@ def test_the_core_ci_runs_the_wrappers_unit_suite_on_this_core():
 
 def test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg():
     """One process took 26 minutes on Windows, and a slower runner was cut at the 30 of the job (run 50995512958, 80% of the suite done)."""
-    runs = [line.strip() for s in _spec()["jobs"][UNIT_JOB]["steps"] for line in str(s.get("run", "")).splitlines() if "-m pytest" in line]
+    runs = [line.strip() for s in _spec()["jobs"][PART_JOB]["steps"] for line in str(s.get("run", "")).splitlines() if "-m pytest" in line]
     assert len(runs) == 1 and f'python -m pytest "@$RUNNER_TEMP/unit_args.txt" {UNIT_WORKERS} ' in runs[0], runs
 
 
+def test_a_part_fetches_the_wrappers_main_before_its_suite():
+    spec = _spec()
+    assert fetch_problems(spec["jobs"][PART_JOB], spec["jobs"][UNIT_JOB]) == []
+
+
 def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
-    def broken(edit):
+    def broken(edit, name=UNIT_JOB):
         spec = _spec()
-        edit(spec["jobs"][UNIT_JOB])
+        edit(spec["jobs"][name])
         return unit_job_problems(spec)
+
+    def part(edit):
+        return broken(edit, PART_JOB)
 
     def step(job, needle):
         return next(s for s in job["steps"] if needle in str(s.get("run", "")))
 
-    assert any("-p no:rerunfailures" in p for p in broken(lambda j: step(j, "-m pytest").update(
+    assert any("-p no:rerunfailures" in p for p in part(lambda j: step(j, "-m pytest").update(
         run=step(j, "-m pytest")["run"].replace("-p no:rerunfailures", ""))))
-    assert any("junit" in p for p in broken(lambda j: step(j, "-m pytest").update(
+    assert any("junit" in p for p in part(lambda j: step(j, "-m pytest").update(
         run=step(j, "-m pytest")["run"].replace("--junitxml=", "--junit-prefix="))))
-    assert any("four workers" in p for p in broken(lambda j: step(j, "-m pytest").update(
+    assert any("four workers" in p for p in part(lambda j: step(j, "-m pytest").update(
         run=step(j, "-m pytest")["run"].replace("--max-worker-restart 0", ""))))
-    assert any("selection" in p for p in broken(lambda j: step(j, "ci_verdict.py args").update(
+    assert any("selection" in p for p in part(lambda j: step(j, "ci_verdict.py args").update(
         run=step(j, "ci_verdict.py args")["run"].replace("wrapper.unit.all.", "wrapper.unit.udp."))))
     # The selection grows with every test file: on the command line Windows refuses it past 32767 characters.
-    assert any("from its file" in p for p in broken(lambda j: step(j, "-m pytest").update(
+    assert any("from its file" in p for p in part(lambda j: step(j, "-m pytest").update(
         run=step(j, "-m pytest")["run"].replace('"@$RUNNER_TEMP/unit_args.txt"', '"${ARGS[@]}"'))))
     assert any("main's ci_verdict" in p for p in broken(lambda j: step(j, 'ci_verdict.py" judge').update(
         run=step(j, 'ci_verdict.py" judge')["run"].replace('git show "$MAIN_PIN:scripts/ci_verdict.py"', "cat scripts/ci_verdict.py"))))
@@ -427,6 +485,21 @@ def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
     assert any("pin" in p for p in broken(lambda j: j["env"].update(INVISIBLE_CORE_AUTOFIX="on")))
     assert any("ref" in p for p in broken(lambda j: next(
         s for s in j["steps"] if (s.get("with") or {}).get("repository") == "oss-invisible/playwright")["with"].update(ref="main")))
+    # a part whose suite reads the wrapper's main must have it: the step gone, changed, or after the suite
+    fetch = "ci_git_network.py git fetch"
+    assert any("fetch the wrapper's main" in p for p in part(lambda j: j["steps"].remove(step(j, fetch))))
+    assert any("fetch the wrapper's main" in p for p in part(lambda j: step(j, fetch).update(run=step(j, fetch)["run"].replace("--depth=1", "--depth=2"))))
+    assert any("fetch the wrapper's main" in p for p in part(lambda j: j["steps"].append(j["steps"].pop(j["steps"].index(step(j, fetch))))))
+    # the split: a part that is not run, runs a share that is not its own, keeps its junit to itself, or a judge that counts fewer parts
+    assert any("the parts are" in p for p in part(lambda j: j["strategy"]["matrix"]["include"].pop()))
+    assert any("share of the selection" in p for p in part(lambda j: step(j, "-m pytest").update(
+        run=step(j, "-m pytest")["run"].replace('--part "$PART"', '--part "1/1"'))))
+    assert any("upload its junit" in p for p in part(lambda j: next(
+        s for s in j["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")).update({"if": "success()"})))
+    assert any("put in one" in p for p in broken(lambda j: step(j, "ci_unit_part.py merge").update(
+        run=step(j, "ci_unit_part.py merge")["run"].replace('--of "$PARTS"', "--of 1"))))
+    assert any("download the junit" in p for p in broken(lambda j: next(
+        s for s in j["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact@"))["with"].update(pattern="x-*")))
 
 
 def test_the_gate_reads_a_required_skip_of_the_unit_job_as_red():
@@ -1106,11 +1179,15 @@ def test_the_wrapper_checkout_takes_the_commit_from_the_step_that_reads_what_the
     checkout = next(s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright")
     assert _bare(checkout["with"]["ref"]) == f"steps.{chooser[0]['id']}.outputs.sha"
     assert steps.index(chooser[0]) < steps.index(checkout)
-    # the wrapper is checked out in these two jobs, and by `wrapper-job-needed` at the commit ci/wrapper-proof.json declares (to check it, with the
-    # job's token); nowhere else in the workflow
-    others = [name for name, j in spec["jobs"].items() for s in j.get("steps") or []
-              if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]
-    assert others == ["wrapper-job-needed", JOB, UNIT_JOB]
+    # the wrapper is checked out in the legs' job, in the unit suite's parts and in the job that judges them, and by `wrapper-job-needed` at the
+    # commit ci/wrapper-proof.json declares (to check it, with the job's token); `package-round` reads the list and the judge of the package's
+    # main, which it takes as it is now; nowhere else in the workflow
+    checkouts = {name: s["with"] for name, j in spec["jobs"].items() for s in j.get("steps") or []
+                 if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"}
+    assert sorted(checkouts) == sorted(["wrapper-job-needed", JOB, UNIT_JOB, PART_JOB, "package-round"])
+    assert len([1 for j in spec["jobs"].values() for s in j.get("steps") or []
+                if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]) == len(checkouts), "one checkout a job"
+    assert (checkouts["package-round"]["ref"], checkouts["package-round"]["path"]) == ("main", "package-main")
     assert job_problems(spec) == []
 
 

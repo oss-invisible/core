@@ -86,7 +86,8 @@ def test_the_limit_names_are_the_engines():
     body = body[:body.index("\n}\n")]
     engine = set(re.findall(r'return "(\w+)";', body))
     assert len(engine) >= 30, f"ToJsKey moved: {sorted(engine)}"
-    assert engine == set(limits(prefs_for("x")))
+    # the limits are the same for every card: any renderer of the pool declares them
+    assert engine == set(limits(prefs_for(windows_renderers()[0])))
 
 
 @pytest.mark.skipif(_SOURCE.unavailable() is not None, reason=_SOURCE.unavailable() or "")

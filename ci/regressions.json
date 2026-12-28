@@ -1020,6 +1020,17 @@
   "added": "2026-12-14"
  },
  {
+  "test": "tests/test_the_dry_run_walks_the_whole_road.py::test_no_checkout_takes_its_ref_from_another_job",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the publication jobs checked out a ref another job had printed and then ran scripts from that tree, where nothing proved which commit it was (code scanning: poisonable step)",
+  "fix": "oss-invisible/core@aeda9d7888b23d272982128b02f785941dd58561",
+  "pr": "oss-invisible/core#555",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive[no-assets]",
   "os": [
    "linux",
@@ -1957,6 +1968,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_publication_installs_only_a_hashed_lock.py::test_the_publication_and_its_build_install_nothing_but_the_lock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tools of a release were installed by name, not from a locked list with hashes",
+  "fix": "oss-invisible/core@88462af5db4d4502fcd62f8b5bdadeb8cdcb9728",
+  "pr": "oss-invisible/core#554",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_reader_says_where_a_wait_was_decided.py::test_it_is_decided_after_every_listener_of_its_message_and_before_the_next",
   "os": [
    "linux",
@@ -2651,6 +2673,28 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_the_workflow_rules_refuse_what_they_forbid.py::test_a_job_that_runs_when_the_short_check_fails_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the workflow rules accepted a job whose `if:` (always(), !cancelled(), failure()) runs it although the short check failed, as long as the short check was among its ancestors",
+  "fix": "oss-invisible/core@a84452857b601f1c913da3e2c4d7b297aa212391",
+  "pr": "oss-invisible/core#554",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_workflow_rules_refuse_what_they_forbid.py::test_an_event_that_is_neither_a_change_nor_a_request_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the workflow rules accepted a workflow started by an event that is neither a change nor a request (create, issues, issue_comment, delete, fork, watch)",
+  "fix": "oss-invisible/core@a84452857b601f1c913da3e2c4d7b297aa212391",
+  "pr": "oss-invisible/core#554",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1600x1200]",
   "os": [
    "linux",
@@ -3069,6 +3113,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_the_two_commits_are_counted_in_a_real_repository",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a wrapper branch merged and never deleted was still the twin of a core branch of the same name, so the run tried an old wrapper (run 52266809967: 0 ahead of main, 46 behind)",
+  "fix": "oss-invisible/core@37189bb5121f7e07f68f5ba004442a24e96ba41d",
+  "pr": "oss-invisible/core#555",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg",
   "os": [
    "linux",
@@ -3133,6 +3188,17 @@
   "fix": "oss-invisible/core@2df1c521bf764b5c403425caf846475bb4518187",
   "pr": "oss-invisible/core#493",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_the_try_after_an_ended_one_does_not_stop_at_the_lock_it_left",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a git fetch ended after 120 s left shallow.lock behind and every new try stopped at that file, so the retry retried nothing (job 161659522241)",
+  "fix": "oss-invisible/core@bafac9160bb4a0348700b3ab1e827656c4685778",
+  "pr": "oss-invisible/core#555",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
@@ -3972,6 +4038,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_allowed_skips_judge.py::test_a_module_skipped_as_a_whole_everywhere_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test file skipped as a whole in every job left the round green: the release gate's own tests ran in no job, because their build backend was not installed, and the paths in them had gone stale",
+  "fix": "oss-invisible/core@f07123f5c34bbbf2889b66195080dd9455c63117",
+  "pr": "oss-invisible/core#553",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_an_empty_error_answer_is_a_response.py::test_goto_answers_the_navigation_of_an_error_status_with_no_body",
   "os": [
    "linux",
@@ -4167,6 +4244,17 @@
   "defect": "the table of seconds had no row for the newer test files of the wrapper, so the plan counted 30 seconds each and put two long ones in one Windows leg, which passed the time limit of its step",
   "fix": "oss-invisible/core@a2d70f0674eb3e27c2c715e854d16b88da3f96d6",
   "pr": "oss-invisible/core#0",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_a_part_fetches_the_wrappers_main_before_its_suite",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper's unit suite, split into parts, ran without the wrapper's main: the step that fetches it had stayed in the job that judges, so the test of the wrapper that compares with origin/main could not run and the part that held it was red",
+  "fix": "oss-invisible/core@79c3c0686dd42d99bb472274aae6a684b8049ed9",
+  "pr": "oss-invisible/core#553",
   "added": "2026-12-28"
  },
  {

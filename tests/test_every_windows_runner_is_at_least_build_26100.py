@@ -83,7 +83,7 @@ def test_the_scan_sees_the_windows_legs():
     """A scan that finds no Windows leg would say fine to everything."""
     assert _windows_legs(WORKFLOWS / "ci.yml") > 0
     assert _windows_legs(WORKFLOWS / "wrapper-on-this-core.yml") == 4
-    assert _windows_legs(WORKFLOWS / "wrapper-unit-on-this-core.yml") == 1
+    assert _windows_legs(WORKFLOWS / "wrapper-unit-on-this-core.yml") == 5  # four parts of the suite and the job that judges them
 
 
 def _job(runs_on, strategy=None):

@@ -115,7 +115,8 @@ def test_the_tag_is_cut_last_on_the_commit_that_was_verified_and_uploaded():
     assert workflow["on"]["push"] == {"branches": ["release/**"]}
     job = workflow["jobs"]["release"]
     assert job["needs"] == ["already-published", "gate", "on-index"]
-    assert job["if"] == "${{ !cancelled() && needs.on-index.result == 'success' }}", "the tag can be cut before the index serves the signed files"
+    assert job["if"] == "${{ !cancelled() && !inputs.dry_run && needs.on-index.result == 'success' }}", \
+        "the tag can be cut before the index serves the signed files, or by a dry run"
     assert job["permissions"] == {"contents": "write"}
     step = job["steps"][-1]
     assert step["env"]["SHA"] == "${{ needs.already-published.outputs.sha }}"

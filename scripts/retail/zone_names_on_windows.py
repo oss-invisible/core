@@ -1,6 +1,6 @@
 """The zone a retail Firefox shows on a Windows PC of a country, against the name the core declares for it.
 
-    python scripts/retail/zone_names_on_windows.py --install DIR --out DIR
+    python scripts/retail/zone_names_on_windows.py --install DIR --out DIR [--part i/N]
 
 For each case it sets the time zone (``tzutil``) and the region (``Set-WinHomeLocation``) of the machine to the ones the
 core's name belongs to, starts the official build plain (scripts/retail/run_retail_capture.py) and reads the zone from a
@@ -41,6 +41,14 @@ CASES = (
 )
 
 
+def share(part: str) -> list[tuple[int, tuple]]:
+    """The cases of part ``i/N``, each with its index in CASES: every N-th case from the i-th, so the N parts hold every case once."""
+    number, of = (int(x) for x in part.split("/"))
+    if not 1 <= number <= of <= len(CASES):
+        raise SystemExit(f"no part {part} of {len(CASES)} cases")
+    return list(enumerate(CASES))[number - 1::of]
+
+
 def windows_zone_of(name: str, country: str) -> str:
     """The Windows time zone a PC of ``country`` is in when its first name is ``name``."""
     for windows, entries in WINDOWS_ZONES.items():
@@ -56,11 +64,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--install", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--part", default="1/1", help="i/N: run one share of the cases")
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("this changes the time zone and the region of the machine: a GitHub runner only")
     wrong = []
-    for index, (zone, country, geoid) in enumerate(CASES):
+    for index, (zone, country, geoid) in share(args.part):
         declared = _zone_name.windows_zone_name(zone, country)
         windows = windows_zone_of(declared, country)
         subprocess.run(["tzutil", "/s", windows], check=True, timeout=60)

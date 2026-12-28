@@ -110,7 +110,13 @@ def test_a_pull_request_from_a_fork_never_reads_the_key(name):
 
 def test_the_token_is_made_in_one_place_and_the_key_is_never_printed():
     makers = [p for p in sorted(GITHUB.rglob("*.yml")) if "create-github-app-token" in p.read_text(encoding="utf-8")]
-    assert makers == [GITHUB / "actions" / "engine-token" / "action.yml"], makers
+    assert makers == [GITHUB / "actions" / "engine-token" / "action.yml", WORKFLOWS / "publish.yml"], makers
+    # publish.yml makes one other token, of another app, for the packages that pin the core: it reaches no engine
+    others = [(job_name, step["with"]) for job_name, job in FILES["publish.yml"]["jobs"].items() for step in job.get("steps", [])
+              if "create-github-app-token" in step.get("uses", "")]
+    assert others == [("follow", {"client-id": "${{ vars.FOLLOW_CLIENT_ID }}", "private-key": "${{ secrets.FOLLOW_APP_KEY }}",
+                                  "owner": "oss-invisible", "repositories": "playwright,selenium,puppeteer",
+                                  "permission-actions": "write"})], others
     action = _load(makers[0])
     for step in action["runs"]["steps"]:
         assert "inputs.private-key" not in str(step.get("run", "")) and "inputs.private-key" not in str(step.get("env", {}).get("KEY", ""))
@@ -145,6 +151,7 @@ def test_the_series_is_read_from_the_engine_and_the_public_repository_only_for_r
     ("ci.yml", "branding-is-retail", "the engine's page-surface gate"),
     ("ci.yml", "branding-is-retail", "closed list of persona-file prefs"),
     ("publish.yml", "gate", "no known defect is open"),
+    ("publish.yml", "gate", "a replay reports the known defects"),
 ])
 def test_what_is_read_from_the_engine_prints_a_verdict_only(name, job_name, step_name):
     steps = [s for s in FILES[name]["jobs"][job_name]["steps"] if step_name in str(s.get("name", ""))]
@@ -215,6 +222,8 @@ def test_the_gate_accepts_the_skip_of_a_fork_into_main_only():
     assert 'test "${{ needs.wrapper-job-needed.result }}" = "success"' in lines
     skips = next(s for s in job["steps"] if s.get("id") == "verdict")["with"]["declared-skips"].splitlines()
     named = [line for line in skips if "branding-is-retail" in line]
-    assert named == ["${{ needs.wrapper-job-needed.outputs.engine == 'no' && needs.branding-is-retail.result == 'skipped' && 'branding-is-retail' || '' }}"]
-    assert _flat(FILES["ci.yml"]["jobs"]["branding-is-retail"]["if"]) == _flat(TRUSTED)
+    assert named == ["${{ needs.wrapper-job-needed.outputs.engine == 'no' && needs.branding-is-retail.result == 'skipped' && 'branding-is-retail' || '' }}",
+                     "${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' && 'tests, default-selection-stays-inside, default-selection-stays-inside-windows, branding-is-retail, zone-names-are-the-ones-of-windows, user-install' || '' }}"]
+    # trusted code, and a tree the merge queue has not judged already (test_ci_reuse_verdict.py): nothing else skips the job
+    assert _flat(FILES["ci.yml"]["jobs"]["branding-is-retail"]["if"]) == _flat("(%s) && needs.wrapper-job-needed.outputs.reuse-core != 'true'" % TRUSTED)
     assert "merge_group" in _events(FILES["ci.yml"]["on"])

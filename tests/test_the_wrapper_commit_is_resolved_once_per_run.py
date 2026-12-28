@@ -33,6 +33,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 SCRIPT = ROOT / "scripts" / "wrapper_on_this_core.py"
 E2E = "wrapper-on-this-core"
 UNIT = "wrapper-unit-on-this-core"
+PARTS = "wrapper-unit-part"
 LEGS = (E2E, UNIT)
 FILES = {E2E: "wrapper-on-this-core.yml", UNIT: "wrapper-unit-on-this-core.yml"}
 #: The inputs each reusable workflow declares.
@@ -137,8 +138,8 @@ def inputs_problems(specs: dict) -> list[str]:
 def checkout_problems(specs: dict) -> list[str]:
     """(iii) One checkout of the wrapper per leg, at `steps.<id>.outputs.sha` of an earlier step that runs `leg-sha --input wrapper-sha` on the input."""
     out = []
-    for name in LEGS:
-        steps = _steps(_leg(specs, name))
+    for name, job in [(n, n) for n in LEGS] + [(UNIT, PARTS)]:  # the unit suite runs in the parts job of the same file
+        steps = _steps(_jobs(specs[name]).get(job) or {})
         at = [i for i, s in enumerate(steps) if (s.get("with") or {}).get("repository") == WRAPPER]
         if len(at) != 1:
             out.append(f"{FILES[name]}: {len(at)} checkouts of {WRAPPER}, exactly one is expected")

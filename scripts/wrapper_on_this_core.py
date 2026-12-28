@@ -29,11 +29,12 @@ the run the day it is written; nobody keeps a list.
         `wrapper-job-needed` (never by a leg): the head of the wrapper's `main`, except on a
         pull request whose body DECLARES another branch with one line, `wrapper-ref: <branch>`
         (see `choose_wrapper_ref`): the branch must exist in the wrapper's repository. With `--head-ref` and `--line-file` the
-        order is declared, then the TWIN (the wrapper's branch named like the core's), then the wrapper line (ci/wrapper-line), then main. Prints
+        order is declared, then the TWIN (the wrapper's branch named like the core's, with a commit its main lacks), then the wrapper
+        line (ci/wrapper-line), then main. Prints
         the sha (40 lower-case hex); writes `sha=`, `main_sha=` (the head of the wrapper's main,
         the judge of the unit suite) and `branch=` to $GITHUB_OUTPUT, and the reason to
         $GITHUB_STEP_SUMMARY. A malformed line, two lines, a missing branch, a `git ls-remote` that
-        answers none of its 3 attempts of 20 s or a sha that is not 40 hex is exit 1 with the reason and no
+        answers none of its 3 attempts of 20 s, a distance of the twin from main that cannot be read or a sha that is not 40 hex is exit 1 with the reason and no
         output. Not for a release (a tag, a manual run): each leg reads ci/wrapper-proof.json.
     wrapper_on_this_core.py leg-sha --input {wrapper-sha,wrapper-main-sha} --given VALUE --event NAME [--ref-type TYPE] [--proof-file PATH]
         what a leg of a reusable workflow checks out: the commit its caller handed it (`--given`),
@@ -100,6 +101,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -463,18 +465,17 @@ def _branch_name_problem(name: str) -> str | None:
 
 
 #: One question to the wrapper's repository is asked up to LS_REMOTE_ATTEMPTS times, each one bounded by LS_REMOTE_TIMEOUT_SECONDS (20 s: a call that answers takes about one). The
-#: worst case of `wrapper-sha` (three branches: the twin, the wrapper line and main, every attempt without an answer) stays inside the 5 minutes of `wrapper-job-needed`, so the
+#: worst case of `wrapper-sha` (four questions: the twin, the wrapper line, main and how far the twin is from main, every attempt without an answer) stays inside the 5 minutes of `wrapper-job-needed`, so the
 #: declared red below comes before the job's own limit (tests/test_the_wrapper_commit_is_resolved_once_per_run.py).
 LS_REMOTE_ATTEMPTS = 3
 LS_REMOTE_TIMEOUT_SECONDS = 20
 
 
-def _ls_remote_heads(branch: str) -> str:
-    """What `git ls-remote --heads` of the wrapper's repository says about ``branch``: the only call to the network that chooses
-    the wrapper commit of a run. A call that does not answer within LS_REMOTE_TIMEOUT_SECONDS, or that exits with an error, is
-    asked again at once (no wait), up to LS_REMOTE_ATTEMPTS calls in all. An exit 0 is an answer, an empty one too (the branch
-    does not exist), and is never asked again. When no attempt answered the red is declared ("blocked"), never a traceback."""
-    cmd = ["git", "ls-remote", "--heads", WRAPPER_REPO_URL, f"refs/heads/{branch}"]
+def _asked(cmd: list[str]) -> tuple[str | None, list[str]]:
+    """(stdout, []) of a git command that asks the wrapper's repository, or (None, what each attempt said). A call that does not answer
+    within LS_REMOTE_TIMEOUT_SECONDS, or that exits with an error, is asked again at once (no wait), up to LS_REMOTE_ATTEMPTS calls in all.
+    An exit 0 is an answer, an empty one too, and is never asked again."""
+    verb = "fetch" if "fetch" in cmd else cmd[1]
     failed = []
     for attempt in range(1, LS_REMOTE_ATTEMPTS + 1):
         try:
@@ -483,8 +484,38 @@ def _ls_remote_heads(branch: str) -> str:
             failed.append(f"attempt {attempt}: did not answer within {LS_REMOTE_TIMEOUT_SECONDS} s")
             continue
         if done.returncode == 0:
-            return done.stdout
-        failed.append(f"attempt {attempt}: git ls-remote exit {done.returncode}: {done.stderr.strip()}")
+            return done.stdout, []
+        failed.append(f"attempt {attempt}: git {verb} exit {done.returncode}: {done.stderr.strip()}")
+    return None, failed
+
+
+def _behind_ahead(main_sha: str, twin_sha: str) -> tuple[int, int]:
+    """(behind, ahead): the commits of the wrapper's main that ``twin_sha`` lacks, and those of ``twin_sha`` that main lacks.
+    `git ls-remote` cannot say it, so the two commits are fetched, with their history and no tree or file, into a bare repository of
+    their own. No answer, or one that is not two numbers, is a declared red: main is never taken in silence."""
+    unread = (f"blocked: how far {twin_sha} is from the {WRAPPER_DEFAULT_REF} of {WRAPPER_REPO_URL} ({main_sha}) cannot be read, so "
+              "it is not known whether the branch of the same name is the twin of this run; no leg runs on a guess")
+    with tempfile.TemporaryDirectory(prefix="wrapper-twin-", ignore_cleanup_errors=True) as repo:
+        out, failed = _asked(["git", "init", "--bare", "--quiet", repo])
+        if out is not None:
+            out, failed = _asked(["git", "-C", repo, "fetch", "--quiet", "--no-tags", "--filter=tree:0", WRAPPER_REPO_URL,
+                                  main_sha, twin_sha])
+        if out is not None:
+            out, failed = _asked(["git", "-C", repo, "rev-list", "--left-right", "--count", f"{main_sha}...{twin_sha}"])
+    if out is None:
+        raise WrapperRefError(f"{unread} ({'; '.join(failed)})")
+    counted = re.fullmatch(r"([0-9]+)\s+([0-9]+)", out.strip())
+    if not counted:
+        raise WrapperRefError(f"{unread} (git rev-list answered {out!r})")
+    return int(counted.group(1)), int(counted.group(2))
+
+
+def _ls_remote_heads(branch: str) -> str:
+    """What `git ls-remote --heads` of the wrapper's repository says about ``branch`` (empty: the branch does not exist), asked as
+    `_asked` asks. When no attempt answered the red is declared ("blocked"), never a traceback."""
+    out, failed = _asked(["git", "ls-remote", "--heads", WRAPPER_REPO_URL, f"refs/heads/{branch}"])
+    if out is not None:
+        return out
     raise WrapperRefError(f"blocked: cannot ask {WRAPPER_REPO_URL} for its branches (refs/heads/{branch}): no answer in "
                           f"{LS_REMOTE_ATTEMPTS} attempts of at most {LS_REMOTE_TIMEOUT_SECONDS} s each ({'; '.join(failed)}). "
                           "The network between the runner and the wrapper's repository gave no answer: the wrapper commit of this "
@@ -518,18 +549,20 @@ def _exists_in(out: str, branch: str) -> bool:
 
 
 def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: str | None = None,
-                       proof_file=None, head_ref: str = "", line_file=None) -> tuple[str, str]:
+                       proof_file=None, head_ref: str = "", line_file=None, compare=None) -> tuple[str, str]:
     """(ref, why): the branch (for a release, the commit) of the wrapper to check out. Raises ``WrapperRefError``.
 
     Outside a release, in this order: (1) the branch a pull request DECLARES (`wrapper-ref:`); (2) the TWIN, the wrapper's branch with the
-    name of the branch of the core being tried (``head_ref``), when it exists; (3) the wrapper LINE of the release, the branch ``line_file``
+    name of the branch of the core being tried (``head_ref``), when it exists AND has a commit the wrapper's main lacks (a branch that was
+    merged and not deleted is not a twin, where main holds its commits: one merged by a squash keeps commits main lacks, so it is still taken
+    for the twin until it is deleted); (3) the wrapper LINE of the release, the branch ``line_file``
     (ci/wrapper-line) names, which must exist; (4) the wrapper's main. ``line_file`` None skips (3). A merge group has no branch or body of its
     own: (3), then (4). So a line that is named and does not exist is red in EVERY run but a push to main, also in one that tries a declared
     branch or a twin: that run alone would be green, and the queue red (run 50992338883). A line that ended has no file: it is deleted, with
     ci/engine-candidate.json, when its branch is merged into the wrapper's main.
 
-    ``ls_remote(branch)`` returns the text of `git ls-remote --heads <wrapper> refs/heads/<branch>`
-    (injected by the tests). A tag or a manual run (``is_release_event``) reads ``proof_file``."""
+    ``ls_remote(branch)`` returns the text of `git ls-remote --heads <wrapper> refs/heads/<branch>` and ``compare(main_sha, sha)``
+    returns (behind, ahead) of that commit against main (both injected by the tests). A tag or a manual run (``is_release_event``) reads ``proof_file``."""
     if is_release_event(event, ref_type):
         sha = read_wrapper_proof(proof_file or PROOF_FILE)
         return sha, f"event `{event}`: the commit {PROOF_FILE} declares, the wrapper release that pins this core (a `wrapper-ref:` line is not read)"
@@ -561,20 +594,31 @@ def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: s
             return branch, f"declared by the pull request (`wrapper-ref: {branch}`), found in the wrapper's repository"
     elif event not in ("merge_group", "push"):
         return WRAPPER_DEFAULT_REF, f"event `{event}`: always the wrapper's {WRAPPER_DEFAULT_REF}, a `wrapper-ref:` line is not read"
+    no_twin, stale = f"no twin of `{twin or 'the push'}` in the wrapper", ""
     if (event in ("pull_request", "push") and twin and twin != WRAPPER_DEFAULT_REF and re.fullmatch(r"[A-Za-z0-9._/-]+", twin)
-            and not _branch_name_problem(twin) and _exists_in(ask(twin), twin)):
-        return twin, f"the twin: the wrapper has a branch named `{twin}`, like the branch of the core being tried"
+            and not _branch_name_problem(twin)):
+        heads = ask(twin)
+        if _exists_in(heads, twin):
+            twin_sha = _head_sha(heads, twin)
+            main_sha = _head_sha(ask(WRAPPER_DEFAULT_REF), WRAPPER_DEFAULT_REF)
+            behind, ahead = (0, 0) if twin_sha == main_sha else (compare or _behind_ahead)(main_sha, twin_sha)
+            if ahead > 0:
+                return twin, (f"the twin: the wrapper has a branch named `{twin}`, like the branch of the core being tried, "
+                              f"{ahead} ahead of its {WRAPPER_DEFAULT_REF} and {behind} behind")
+            no_twin = (f"the wrapper's branch `{twin}` is no twin: it has no commit its {WRAPPER_DEFAULT_REF} lacks "
+                       f"(0 ahead, {behind} behind)")
+            stale = f"; {no_twin}"
     if line is not None:
         if event == "merge_group":
             return line, (f"event `merge_group`: a queue run has no pull request body and no branch of its own, so the wrapper line of the release: "
                           f"`{line}`, the branch {line_file} names (a declared branch was tried on the pull request's own run)")
-        return line, f"the wrapper line of the release: `{line}`, the branch {line_file} names (no twin of `{twin or 'the push'}` in the wrapper)"
+        return line, f"the wrapper line of the release: `{line}`, the branch {line_file} names ({no_twin})"
     if event == "merge_group":
         return WRAPPER_DEFAULT_REF, (f"event `merge_group`: a queue run has no pull request body, so the wrapper's {WRAPPER_DEFAULT_REF} "
                                      "(a declared branch was tried on the pull request's own run)")
     if event == "pull_request":
-        return WRAPPER_DEFAULT_REF, f"no `wrapper-ref:` line in the body of the pull request: the wrapper's {WRAPPER_DEFAULT_REF}"
-    return WRAPPER_DEFAULT_REF, f"event `{event}`: always the wrapper's {WRAPPER_DEFAULT_REF}, a `wrapper-ref:` line is not read"
+        return WRAPPER_DEFAULT_REF, f"no `wrapper-ref:` line in the body of the pull request: the wrapper's {WRAPPER_DEFAULT_REF}{stale}"
+    return WRAPPER_DEFAULT_REF, f"event `{event}`: always the wrapper's {WRAPPER_DEFAULT_REF}, a `wrapper-ref:` line is not read{stale}"
 
 
 def _head_sha(text: str, branch: str) -> str:
@@ -599,12 +643,12 @@ def _head_sha(text: str, branch: str) -> str:
 
 
 def resolve_wrapper_shas(event: str, body: str | None, ls_remote=None, ref_type: str | None = None, head_ref: str = "",
-                         line_file=None) -> tuple[str, str, str, str]:
+                         line_file=None, compare=None) -> tuple[str, str, str, str]:
     """(branch, sha, main_sha, why): the wrapper commit a run tries, resolved ONCE, by `wrapper-job-needed`, and the
     commit of the wrapper's main (the judge of the unit suite is read from it). Raises ``WrapperRefError``.
 
-    The branch is the one `choose_wrapper_ref` chooses (main, or the one a pull request declares). One call to the
-    network without a declaration, two with one; ``ls_remote(branch)`` is injected by the tests. A release reads
+    The branch is the one `choose_wrapper_ref` chooses. Each branch is asked once; ``ls_remote(branch)`` and ``compare``
+    are injected by the tests. A release reads
     ci/wrapper-proof.json in each leg: nothing is resolved here."""
     if is_release_event(event, ref_type):
         raise WrapperRefError("a release reads ci/wrapper-proof.json in each leg: nothing is resolved for a "
@@ -617,7 +661,8 @@ def resolve_wrapper_shas(event: str, body: str | None, ls_remote=None, ref_type:
             seen[branch] = ask(branch)
         return seen[branch]
 
-    branch, why = choose_wrapper_ref(event, body, ls_remote=ls, ref_type=ref_type, head_ref=head_ref, line_file=line_file)
+    branch, why = choose_wrapper_ref(event, body, ls_remote=ls, ref_type=ref_type, head_ref=head_ref, line_file=line_file,
+                                     compare=compare)
     main_sha = _head_sha(ls(WRAPPER_DEFAULT_REF), WRAPPER_DEFAULT_REF)
     sha = main_sha if branch == WRAPPER_DEFAULT_REF else _head_sha(ls(branch), branch)
     return branch, sha, main_sha, why
