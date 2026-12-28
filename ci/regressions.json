@@ -2673,7 +2673,7 @@
   "added": "2026-12-22"
  },
  {
-  "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_a_branch_of_the_same_name_with_nothing_main_lacks_is_no_twin",
+  "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_the_two_commits_are_counted_in_a_real_repository",
   "os": [
    "linux",
    "windows"
@@ -2748,6 +2748,17 @@
   "fix": "oss-invisible/core@2df1c521bf764b5c403425caf846475bb4518187",
   "pr": "oss-invisible/core#493",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_the_try_after_an_ended_one_does_not_stop_at_the_lock_it_left",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a git fetch ended after 120 s left shallow.lock behind and every new try stopped at that file, so the retry retried nothing (job 161659522241)",
+  "fix": "oss-invisible/core@bafac9160bb4a0348700b3ab1e827656c4685778",
+  "pr": "oss-invisible/core#555",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
