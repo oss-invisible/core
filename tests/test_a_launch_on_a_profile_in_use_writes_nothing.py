@@ -22,7 +22,7 @@ import pytest
 from _exit_support import an_exit
 from _owner_process import kill, start
 
-from invisible_core import SessionGeo, generate_profile, translate_profile_to_prefs
+from invisible_core import SessionGeo, generate_profile, record_session_seed, translate_profile_to_prefs
 from invisible_core._locale import SessionLocale, decide_session_locale
 from invisible_core.juggler import instance
 from invisible_core.launch import build_launch_plan, write_user_js
@@ -129,6 +129,22 @@ def test_the_client_that_drives_the_browser_leaves_the_persona_file_of_a_profile
         instance.launch("x", prefs=prefs, profile_dir=str(profile), env={}, exit=None, seed=SEED)
     assert _files(profile) == before, "the second launch wrote in the profile of the browser that runs"
     assert "already running on the profile" in str(refusal.value)
+
+
+def test_the_seed_record_of_a_profile_in_use_is_not_written(tmp_path, monkeypatch):
+    """KNOWN-BAD: a client records the seed before it launches, so a refused launch left `invisible-seed.json` in the profile a browser ran on.
+    The profile has no record yet: a browser this package did not start. The record does not wait for the browser, since a client may call
+    it on its event loop: the launch that follows waits once and refuses."""
+    monkeypatch.setattr(launch_module.time, "sleep", lambda _: pytest.fail("the record waited for the browser"))
+    directory = tmp_path / "profile"
+    directory.mkdir()
+    browser = Running(directory)
+    try:
+        before = _files(directory)
+        record_session_seed(directory, SEED)
+        assert _files(directory) == before
+    finally:
+        browser.end()
 
 
 def test_the_direct_launch_makes_no_plan_on_a_profile_in_use(profile, running, no_wait, monkeypatch):

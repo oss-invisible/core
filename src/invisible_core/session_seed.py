@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Optional, Union
 
 from ._fpforge.draw import check_seed
+from ._profile_lock import held_by_a_browser
 
 #: The file, inside a profile directory, that records its seed. Outside
 #: `chrome/`, so no content process can read it, and read by nothing in the
@@ -88,12 +89,17 @@ def record_session_seed(profile_dir: "Union[str, os.PathLike[str]]", seed: int) 
     Called where a client creates the profile directory. A profile that already
     has a record keeps it, and a different seed is refused here too: between
     `resolve_session_seed` and the launch another session may have recorded one.
+    A profile a running browser holds is not written.
     """
     seed = check_seed(seed)
     recorded = _recorded(profile_dir)
     if recorded is not None:
         if recorded != seed:
             _refuse_another(profile_dir, recorded, seed)
+        return
+    # A client records before it launches, on its own thread or event loop: nothing waits here. A profile a running browser holds is left
+    # as it is, and the launch that follows waits for it once and refuses it (``launch.ProfileInUse``).
+    if held_by_a_browser(profile_dir):
         return
     record = Path(profile_dir) / SEED_FILE
     record.parent.mkdir(parents=True, exist_ok=True)
