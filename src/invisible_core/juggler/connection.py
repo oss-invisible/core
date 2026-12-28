@@ -696,15 +696,21 @@ class Connection(EventListeners):
 
     # ── reading ─────────────────────────────────────────────────────────────
     def _read_loop(self) -> None:
-        buffer = b""
+        # What has been read of the message whose NUL has not come, joined once, when it does.
+        pieces: list = []
         try:
             while not self._closed:
                 chunk = os.read(self._from_browser, 65536)
                 if not chunk:
                     break
-                buffer += chunk
-                while NUL in buffer:
-                    raw, buffer = buffer.split(NUL, 1)
+                # One split per read: cutting one message at a time from the front copied all the rest again for each.
+                messages = chunk.split(NUL)
+                pieces.append(messages[0])
+                if len(messages) == 1:
+                    continue
+                messages[0] = b"".join(pieces)
+                pieces = [messages.pop()]
+                for raw in messages:
                     if raw:
                         self._deliver(raw)
         except OSError as e:
