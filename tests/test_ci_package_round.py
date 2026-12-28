@@ -17,7 +17,6 @@ import ci_package_round as judged  # noqa: E402
 pytestmark = pytest.mark.unit
 
 REPO = "oss-invisible/playwright"
-LISTS = {"ci/required-suites.json": "a" * 40, "scripts/ci_verdict.py": "b" * 40}
 SEAL = {"tag": "firefox-80", "assets": {"one.zip": {"sha256": "1" * 64}, "two.tar.xz": {"sha256": "2" * 64}}}
 
 
@@ -55,17 +54,55 @@ def core(tmp_path):
     return root, head
 
 
+#: The reader of the fake package, with the shape of the real one: the git object of each listed file at the commit asked.
+READER = """import subprocess
+
+def lists_of(commit, root):
+    return {p: subprocess.run(["git", "-C", str(root), "rev-parse", "%s:%s" % (commit, p)], check=True, capture_output=True,
+                              text=True).stdout.strip() for p in ("ci/required-suites.json", "scripts/ci_verdict.py")}
+"""
+
+
+def _package_files(root, judge):
+    for path, text in (("scripts/ci_round.py", READER), ("scripts/ci_verdict.py", judge), ("ci/required-suites.json", "[]\n")):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding="utf-8")
+
+
 @pytest.fixture
 def package(tmp_path):
-    """A checkout of the package's main: its ci_round.py says the list and judge."""
+    """A shallow checkout of the package's main, whose origin is the repository of the package."""
+    origin = tmp_path / "package-origin"
+    origin.mkdir()
+    _git(origin, "init", "--quiet", "-b", "main")
+    _package_files(origin, "# the judge of main\n")
+    _commit(origin, "main")
     root = tmp_path / "package"
-    (root / "scripts").mkdir(parents=True)
-    (root / "scripts" / "ci_round.py").write_text("def lists_of(commit, root):\n    return %r\n" % LISTS, encoding="utf-8")
+    subprocess.run(["git", "clone", "--quiet", "--depth=1", origin.as_uri(), str(root)], check=True, capture_output=True)
     return root
 
 
-def _round(tree, **changes):
-    recorded = {"format": 1, "package_tree": "c" * 40, "core_sha": "d" * 40, "core_tree": tree, "lists": LISTS,
+def _at(root, commit):
+    """(the tree of a commit of the package, the list and judge it holds)."""
+    return (_git(root, "rev-parse", commit + "^{tree}"),
+            {p: _git(root, "rev-parse", "%s:%s" % (commit, p)) for p in ("ci/required-suites.json", "scripts/ci_verdict.py")})
+
+
+def _line(package, name, judge="# the judge of the line\n"):
+    """A branch of the package's origin that the checkout has not fetched: (its tree, its list and judge)."""
+    origin = package.parent / "package-origin"
+    _git(origin, "checkout", "--quiet", "-b", name, "main")
+    _package_files(origin, judge)
+    (origin / "LINE").write_text(name + "\n", encoding="utf-8")
+    _commit(origin, name)
+    found = _at(origin, "HEAD")
+    _git(origin, "checkout", "--quiet", "main")
+    return found
+
+
+def _round(tree, package, **changes):
+    package_tree, lists = _at(package, "HEAD")
+    recorded = {"format": 1, "package_tree": package_tree, "core_sha": "d" * 40, "core_tree": tree, "lists": lists,
                 "engine": {"tag": "firefox-80", "source": "published", "assets": {"one.zip": "1" * 64, "two.tar.xz": "2" * 64}}}
     recorded.update(changes)
     return recorded
@@ -97,7 +134,7 @@ def _ask(core, package, artifact=None, run=None, recorded=None):
         return run or _run()
 
     def download(repo, run_id, name):
-        return recorded if recorded is not None else _round(tree)
+        return recorded if recorded is not None else _round(tree, package)
 
     return judged.pull_request(root, package, api=api, download=download), head, asked
 
@@ -132,7 +169,7 @@ def test_without_a_round_the_pull_request_is_red_and_prints_the_command(core, pa
 def test_a_round_that_does_not_prove_this_core_is_refused_and_says_why(core, package, capsys, why, artifact, run, changes):
     root, head = core
     tree = _git(root, "rev-parse", "%s^{tree}" % head)
-    code, _, _ = _ask(core, package, artifact=artifact, run=run, recorded=_round(tree, **changes))
+    code, _, _ = _ask(core, package, artifact=artifact, run=run, recorded=_round(tree, package, **changes))
     assert code == 1
     assert why in capsys.readouterr().out
 
@@ -181,8 +218,61 @@ def test_the_promotion_passes_with_a_round_of_the_package_on_the_commit_that_goe
     root, head = core
     tree = _git(root, "rev-parse", "%s^{tree}" % head)
     assert judged.ask(head, root, package, api=lambda path: {"artifacts": [_artifact()]} if "artifacts?name=" in path else _run(),
-                      download=lambda *a: _round(tree)) == 0
+                      download=lambda *a: _round(tree, package)) == 0
     assert "https://run/7" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- the tree of the package the round ran on
+
+def _tree(core):
+    root, head = core
+    return _git(root, "rev-parse", "%s^{tree}" % head)
+
+
+def test_a_green_round_of_a_package_pull_request_that_was_never_merged_is_refused(core, package, capsys):
+    code, head, _ = _ask(core, package, run=_run(event="pull_request"), recorded=_round(_tree(core), package, package_tree="c" * 40))
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "it ran on the package tree %s, which is not main of the package (%s)" % ("c" * 40, _at(package, "HEAD")[0]) in out
+    assert "gh workflow run tests.yml -R %s --ref main -f core_ref=%s" % (REPO, head) in out
+    assert "--ref release/80.x" not in out
+
+
+def test_a_round_on_the_head_of_the_release_line_of_the_engine_proves_it_with_the_lists_of_that_line(core, package, capsys):
+    tree, lists = _line(package, "release/80.x")
+    code, _, _ = _ask(core, package, recorded=_round(_tree(core), package, package_tree=tree, lists=lists))
+    assert code == 0
+    assert "https://run/7" in capsys.readouterr().out
+
+
+def test_a_round_on_the_release_line_judged_with_the_lists_of_main_is_refused(core, package, capsys):
+    tree, _ = _line(package, "release/80.x")
+    code, _, _ = _ask(core, package, recorded=_round(_tree(core), package, package_tree=tree))
+    assert code == 1
+    assert "another list or judge than release/80.x of the package has now" in capsys.readouterr().out
+
+
+def test_a_round_on_the_line_of_another_engine_is_refused_and_both_commands_are_printed(core, package, capsys):
+    other, lists = _line(package, "release/79.x")
+    _line(package, "release/80.x", judge="# the judge of 80\n")
+    code, head, _ = _ask(core, package, recorded=_round(_tree(core), package, package_tree=other, lists=lists))
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "which is not main of the package" in out and "nor release/80.x" in out
+    for ref in ("main", "release/80.x"):
+        assert "gh workflow run tests.yml -R %s --ref %s -f core_ref=%s" % (REPO, ref, head) in out
+
+
+def test_the_head_of_the_line_is_read_when_it_is_asked(core, package, capsys):
+    before, lists = _line(package, "release/80.x")
+    origin = package.parent / "package-origin"
+    _git(origin, "checkout", "--quiet", "release/80.x")
+    (origin / "LINE").write_text("moved\n", encoding="utf-8")
+    _commit(origin, "the line moved")
+    _git(origin, "checkout", "--quiet", "main")
+    code, _, _ = _ask(core, package, recorded=_round(_tree(core), package, package_tree=before, lists=lists))
+    assert code == 1
+    assert "it ran on the package tree %s" % before in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------- where the two workflows ask

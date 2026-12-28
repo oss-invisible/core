@@ -1,14 +1,16 @@
 """THE ROUND OF THE PACKAGE THAT PROVED THIS CORE. The browser rows of the core run once, in the package (oss-invisible/playwright,
 tests.yml), not a second time here. A full green round of the package on a core built from a commit uploads `round-core-<tree of
-that core>` with `round.json`: the tree of the core, the engine with the sha256 of its archives, and the git objects of the list and
-of the judge it was read with. A core is published, and a pull request raises its number, only when such a round exists for that
-very tree, ran on the published engine the seal of the core names, and was judged with the list and the judge the package's main
-has now.
+that core>` with `round.json`: the tree of the package, the tree of the core, the engine with the sha256 of its archives, and the git
+objects of the list and of the judge it was read with. A core is published, and a pull request raises its number, only when such a
+round exists for that very tree of the core, ran on the published engine the seal of the core names, and ran on the tree the package
+has at this moment on its main or on `release/<N>.x`, N the engine of the core, judged with the list and the judge of that place. A
+round of a change of the package that was never merged proves nothing.
 
     python scripts/ci_package_round.py pull-request --package DIR              the checkout is the merge commit of the pull request
     python scripts/ci_package_round.py publish --sha SHA --package DIR
 
 `--package` is a checkout of the package's main: its scripts/ci_round.py says which files are the list and the judge (`lists_of`).
+The head of the release line is fetched into it from its origin.
 
 Exit 0: a round proved the core (its run is printed), or nothing is asked. Exit 1: none does; why, and the command that starts
 one, are printed.
@@ -47,15 +49,21 @@ def tree_of(commit, root):
     return _git(root, "rev-parse", "%s^{tree}" % commit).strip()
 
 
-def lists_of_the_main(package):
-    """{path: git object} of the list and the judge, as the package's main reads them itself."""
+def places_of(package, engine):
+    """{name of the branch: (its tree, {path: git object} of its list and judge)} where a round of the package may have run, read now:
+    main, and the line of the engine when the package has it."""
     script = Path(package) / "scripts" / "ci_round.py"
     if not script.is_file():
         raise SystemExit("::error::the package's main has no scripts/ci_round.py: its rounds cannot be read")
     spec = importlib.util.spec_from_file_location("package_ci_round", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.lists_of("HEAD", root=Path(package))
+    commits = {"main": _git(package, "rev-parse", "HEAD").strip()}
+    line = "release/%s.x" % engine
+    if _git(package, "ls-remote", "origin", "refs/heads/%s" % line).strip():
+        _git(package, "fetch", "--quiet", "--depth=1", "origin", "refs/heads/%s" % line)
+        commits[line] = _git(package, "rev-parse", "FETCH_HEAD").strip()
+    return {name: (tree_of(commit, package), module.lists_of(commit, root=Path(package))) for name, commit in commits.items()}
 
 
 def gh_api(path):
@@ -84,7 +92,7 @@ def run_faults(run, repo):
     return found
 
 
-def round_faults(recorded, tree, seal, lists):
+def round_faults(recorded, tree, seal, places):
     """Why what a round says it proved is not what this core needs, or []."""
     found = []
     if recorded.get("format") != 1:
@@ -97,12 +105,16 @@ def round_faults(recorded, tree, seal, lists):
         found.append("it ran on an engine %r, not on the published one" % (engine.get("source"),))
     elif engine.get("tag") != seal["tag"] or engine.get("assets") != named:
         found.append("it ran on the engine %s with other archives than the seal of this core names (%s)" % (engine.get("tag"), seal["tag"]))
-    if recorded.get("lists") != lists:
-        found.append("it was judged with another list or judge than the package's main has now")
+    ran_on = [name for name, (there, _) in places.items() if there == recorded.get("package_tree")]
+    if not ran_on:
+        found.append("it ran on the package tree %s, which is %s" % (recorded.get("package_tree"), " nor ".join(
+            "not %s of the package (%s)" % (name, there) if name == "main" else "%s (%s)" % (name, there) for name, (there, _) in places.items())))
+    elif all(recorded.get("lists") != places[name][1] for name in ran_on):
+        found.append("it was judged with another list or judge than %s of the package has now" % " and ".join(ran_on))
     return found
 
 
-def prove(tree, seal, lists, repo=PACKAGE, api=gh_api, download=gh_download):
+def prove(tree, seal, places, repo=PACKAGE, api=gh_api, download=gh_download):
     """(the URL of the first round that proves `tree`, []) or (None, why each candidate does not)."""
     name = ARTIFACT + tree
     listed = api("repos/%s/actions/artifacts?name=%s&per_page=100" % (repo, name))
@@ -118,7 +130,7 @@ def prove(tree, seal, lists, repo=PACKAGE, api=gh_api, download=gh_download):
             why.append("run %s: it ran the code of another repository (a fork)" % run_id)
             continue
         run = api("repos/%s/actions/runs/%d" % (repo, run_id))
-        faults = run_faults(run, repo) or round_faults(download(repo, run_id, name), tree, seal, lists)
+        faults = run_faults(run, repo) or round_faults(download(repo, run_id, name), tree, seal, places)
         if not faults:
             return run.get("html_url") or str(run_id), []
         why += ["run %s: %s" % (run_id, fault) for fault in faults]
@@ -127,22 +139,23 @@ def prove(tree, seal, lists, repo=PACKAGE, api=gh_api, download=gh_download):
     return None, why
 
 
-def command(sha, repo=PACKAGE):
-    return "gh workflow run tests.yml -R %s --ref main -f core_ref=%s" % (repo, sha)
+def command(sha, ref="main", repo=PACKAGE):
+    return "gh workflow run tests.yml -R %s --ref %s -f core_ref=%s" % (repo, ref, sha)
 
 
 def ask(sha, root, package, api=gh_api, download=gh_download):
     """Demand the round for the core at `sha`: 0 found, 1 not."""
     tree = tree_of(sha, root)
     seal = json.loads(_git(root, "show", "%s:%s" % (sha, SEAL)))
-    url, why = prove(tree, seal, lists_of_the_main(package), api=api, download=download)
+    places = places_of(package, seal["tag"].split("-")[1])
+    url, why = prove(tree, seal, places, api=api, download=download)
     if url:
         print("the package round that proved this core (tree %s): %s" % (tree, url))
         return 0
     for line in why:
         print(line)
-    print("::error::no round of the package proved this core. Run it, wait for it to be green, then run this job again:\n"
-          "  %s" % command(sha))
+    print("::error::no round of the package proved this core. Run it on %s, wait for it to be green, then run this job again:\n"
+          "%s" % (" or on ".join(places), "\n".join("  " + command(sha, ref) for ref in places)))
     return 1
 
 
