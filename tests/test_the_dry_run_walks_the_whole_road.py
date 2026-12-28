@@ -47,13 +47,12 @@ ONLY_IN_THE_DRY_RUN = {
     ("rehearse", "the rules of GitHub that will judge the tag and the environment"),
     ("rehearse", "what a dry run cannot try"),
     ("gate", REPORT),
+    ("gate", "a replay walks the question of the round and reports its answer"),
 }
 
 # Steps a replay does not reach (the version is already out): only the dry run of a pull request that asks for a release runs them.
 ONLY_ON_A_RELEASE_PULL_REQUEST = {
-    ("gate", "actions/checkout", "package-main"),
-    ("gate", "a round of the package proved this core", ""),
-    ("gate", "the packages that pin the core followed the release before this one", ""),
+    ("gate", "a round of the package proved this core", ""),   # a replay walks it with --report
     ("gate", "the tools of the publication, from the lock", ""),
     ("gate", "version gate", ""),
     ("gate", DEFECTS, ""),   # a replay runs REPORT in its place

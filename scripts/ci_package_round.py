@@ -9,10 +9,13 @@ does a round started by a pull request. A line whose tests.yml uploads no record
 command is printed for it.
 
     python scripts/ci_package_round.py pull-request --package DIR              the checkout is the merge commit of the pull request
-    python scripts/ci_package_round.py publish --sha SHA --package DIR
+    python scripts/ci_package_round.py publish --sha SHA --package DIR [--report]
 
 `--package` is a checkout of the package's main: its scripts/ci_round.py says which files are the list and the judge (`lists_of`).
 The head of the release line is fetched into it from its origin.
+
+`--report` is the replay of the publication (publish.yml), which walks a version already out: the answer is printed and does
+not stop it.
 
 Exit 0: a round proved the core (its run is printed), or nothing is asked. Exit 1: none does; why, and the command that starts
 one, are printed.
@@ -204,12 +207,19 @@ def main(argv=None):
     parser.add_argument("--package", required=True)
     parser.add_argument("--sha")
     parser.add_argument("--root", default=".")
+    parser.add_argument("--report", action="store_true", help="publish, in a replay: the answer is printed and does not stop it")
     args = parser.parse_args(argv)
     if args.mode == "pull-request":
+        if args.report:
+            parser.error("--report is for publish: a number that rises waits for its round")
         return pull_request(args.root, args.package)
     if not args.sha:
         parser.error("publish needs --sha")
-    return ask(args.sha, args.root, args.package)
+    code = ask(args.sha, args.root, args.package)
+    if code and args.report:
+        print("::notice::a replay walks a version already out: the answer above is reported, not judged")
+        return 0
+    return code
 
 
 if __name__ == "__main__":

@@ -305,15 +305,19 @@ CI_ASKS = '''case "$EVENT" in
 esac'''
 
 
+REPLAY_ONLY = "steps.asked.outputs.asked == 'yes' && inputs.dry_run && inputs.replay"
+
+
 def wiring_problems(ci, publish) -> list[str]:
     """Why a number could rise, or a core go out, without the round having been asked, or []."""
     out = []
-    for where, job, run, mode, only in (
-            ("ci.yml", ci.get("package-round"), CI_ASKS, "pull-request --package package-main", None),
+    for where, job, run, mode, only, walked in (
+            ("ci.yml", ci.get("package-round"), CI_ASKS, "pull-request --package package-main", None, None),
             ("publish.yml", publish.get("gate"),
              'python scripts/ci_package_round.py publish --sha "${{ needs.already-published.outputs.sha }}" --package package-main',
              'publish --sha "${{ needs.already-published.outputs.sha }}" --package package-main',
-             "steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'")):
+             "steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'",
+             "steps.asked.outputs.asked == 'yes' && (needs.already-published.outputs.present != 'yes' || (inputs.dry_run && inputs.replay))")):
         steps = (job or {}).get("steps") or []
         asked = [s for s in steps if str(s.get("run", "")).strip() == run]
         if len(asked) != 1:
@@ -326,8 +330,12 @@ def wiring_problems(ci, publish) -> list[str]:
             out.append(f"{where}: the step has no token to read the runs of the package, or not the event")
         mains = [s for s in steps if (s.get("with") or {}).get("path") == "package-main"]
         if (len(mains) != 1 or (mains[0].get("with") or {}).get("repository") != "oss-invisible/playwright"
-                or (mains[0].get("with") or {}).get("ref") != "main" or mains[0].get("if") != only or steps.index(mains[0]) > steps.index(asked[0])):
+                or (mains[0].get("with") or {}).get("ref") != "main" or mains[0].get("if") != walked or steps.index(mains[0]) > steps.index(asked[0])):
             out.append(f"{where}: the list and the judge are not read from the package's main")
+        if where == "publish.yml":
+            replayed = [s for s in steps if str(s.get("run", "")).strip() == run + " --report"]
+            if len(replayed) != 1 or replayed[0].get("if") != REPLAY_ONLY:
+                out.append(f"{where}: a replay does not walk the question, or the answer that does not stop runs outside a replay")
     return out
 
 
@@ -354,6 +362,36 @@ def test_a_workflow_that_does_not_ask_the_round_is_caught():
     ci, publish = _jobs("ci.yml"), _jobs("publish.yml")
     next(s for s in ci["package-round"]["steps"] if (s.get("with") or {}).get("path") == "package-main")["with"]["ref"] = "${{ github.head_ref }}"
     assert any("from the package's main" in p for p in wiring_problems(ci, publish))
+    ci, publish = _jobs("ci.yml"), _jobs("publish.yml")
+    next(s for s in publish["gate"]["steps"] if str(s.get("run", "")).endswith("--report"))["if"] = "steps.asked.outputs.asked == 'yes'"
+    assert any("outside a replay" in p for p in wiring_problems(ci, publish))
+    ci, publish = _jobs("ci.yml"), _jobs("publish.yml")
+    step(publish, "gate")["run"] += " --report"
+    assert any("publish.yml does not ask" in p for p in wiring_problems(ci, publish))
+
+
+@pytest.mark.parametrize("flags,answer,code", [
+    ([], 1, 1), (["--report"], 1, 0), (["--report"], 0, 0), ([], 0, 0),
+])
+def test_only_a_replay_goes_on_without_a_round(monkeypatch, capsys, flags, answer, code):
+    monkeypatch.setattr(judged, "ask", lambda sha, root, package: answer)
+    assert judged.main(["publish", "--sha", "a" * 40, "--package", "package-main", *flags]) == code
+    assert ("reported, not judged" in capsys.readouterr().out) == (flags == ["--report"] and answer == 1)
+
+
+def test_a_replay_is_still_red_when_the_question_cannot_be_walked(monkeypatch):
+    def broken(sha, root, package):
+        raise SystemExit("::error::the package's main has no scripts/ci_round.py")
+
+    monkeypatch.setattr(judged, "ask", broken)
+    with pytest.raises(SystemExit):
+        judged.main(["publish", "--sha", "a" * 40, "--package", "package-main", "--report"])
+
+
+def test_the_round_of_a_pull_request_cannot_be_only_reported(capsys):
+    with pytest.raises(SystemExit) as stop:
+        judged.main(["pull-request", "--package", "package-main", "--report"])
+    assert stop.value.code == 2
 
 
 # ---------------------------------------------------------------- the ways past the question

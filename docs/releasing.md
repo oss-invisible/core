@@ -52,6 +52,7 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
    round of the package proved a core of this very tree on that engine, judged with the list of the package's main
    (`scripts/ci_package_round.py`: without one the upload does not start and the command that starts a round is printed),
    the three packages that pin the core followed the release before this one (`scripts/release_line.py followed`: red until
+   the list of the three is what the `project.dependencies` of the organization's public repositories write, and until
    the newest version an install takes of each of them, on the line of the engine, pins with one plain `==` a core the index
    serves that is not older; the command that starts its core-follow is printed, and a yanked core version does not have to
    be followed), and the ledger admits the version.
@@ -89,7 +90,8 @@ publication is made of, the number included, and by hand.
 - A pull request to a release line that asks for a release is judged as that release.
 - Every other run is a **replay**: the tree of the newest `v*` tag, with `scripts/`, `.github/` and `ci/py-lock/` of the
   change laid over it (the step prints which files are whose). It is how a change of the road is run before it is needed.
-  An open known defect is reported in a replay and does not stop it; every other road stops on it.
+  An open known defect is reported in a replay and does not stop it, and so is the answer about the round of the package (the
+  record of a version already out may be gone); every other road stops on both.
 
 A replay needs the artifacts of the last release (GitHub keeps the series' `release-plan` and this repository's
 `package-dist` for a limited time): after they expire it is red until a new version is out.

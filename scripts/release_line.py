@@ -14,8 +14,9 @@ but PUBLISHED.json and the number of the next version in _version.py.
 `covered` runs in the job package-dist of ci.yml, on the round of a line: the ledger of the line records every version the
 index serves. publish.yml refuses the same gap, when the browser of the release is already public.
 
-`followed` runs in the `gate` of publish.yml before the upload. It is red until every package that pins the core
-(PINNING) has, on the line of the engine being released, a newest version an install takes that pins with one plain `==`
+`followed` runs in the `gate` of publish.yml before the upload. It is red until PINNING is what the public repositories
+of the organization write (the `project.dependencies` of each pyproject.toml), so a package nobody added to the list
+stops the release, and until every package of the list has, on the line of the engine being released, a newest version an install takes that pins with one plain `==`
 a core the index serves on that line, not older than the one released before this: whoever forgot to release a package
 after a release of the core finds out before the next one goes out. A core version that was yanked is not one that has to
 be followed. The first core of a line has nothing to follow.
@@ -42,7 +43,8 @@ VERSION_FILE = "src/invisible_core/_version.py"
 CHANGELOG = "CHANGELOG.md"  # `record` realigns its date when the project has one
 PROOF_FILE = "ci/wrapper-proof.json"
 PROJECT = "invisible-core"
-#: The packages that pin the core, each with its repository.
+ORG = "oss-invisible"
+#: The packages that pin the core, each with its repository. `followed` compares it with what the repositories write.
 PINNING = {"invisible-playwright": "playwright", "invisible-selenium": "selenium", "invisible-puppeteer": "puppeteer"}
 #: A version an install takes without asking for it: no pre-release, and a post release counts.
 _RELEASED = re.compile(r"^\d+\.\d+\.\d+(?:\.post\d+)?$")
@@ -174,9 +176,45 @@ def live_versions(releases: dict, major: str) -> list:
                   key=number)
 
 
+def gh_api(*args: str) -> str | None:
+    """What `gh api` answers; None where GitHub says there is no such thing. Any other failure is a refusal."""
+    done = subprocess.run(["gh", "api", *args], capture_output=True, text=True, encoding="utf-8", check=False)
+    if not done.returncode:
+        return done.stdout
+    if "HTTP 404" in done.stderr:
+        return None
+    raise Refused(f"GitHub did not answer `gh api {' '.join(args)}`: {done.stderr.strip()}")
+
+
+def repositories_that_pin() -> dict:
+    """{package: repository} of every public repository of the organization whose pyproject.toml requires the core to run
+    (an extra is not a requirement of the package)."""
+    listed = gh_api("--paginate", f"orgs/{ORG}/repos?type=public&per_page=100", "-q", ".[] | select(.archived | not) | .name")
+    if not (listed or "").split():
+        raise Refused(f"the repositories of {ORG} were not read: which packages require {PROJECT} is not known")
+    found = {}
+    for repo in listed.split():
+        written = gh_api("-H", "Accept: application/vnd.github.raw+json", f"repos/{ORG}/{repo}/contents/pyproject.toml")
+        if written is None:
+            continue
+        project = tomllib.loads(written).get("project") or {}
+        if "dependencies" in project.get("dynamic", []):
+            raise Refused(f"the pyproject.toml of {ORG}/{repo} does not write its dependencies: whether it requires "
+                          f"{PROJECT} is not known")
+        if any(project_of(one) == PROJECT for one in project.get("dependencies", [])):
+            found[project_of(project["name"])] = repo
+    return found
+
+
 def cmd_followed(args) -> None:
     if not _RELEASED.fullmatch(args.version):
         raise Refused(f"{args.version!r} is not a version of {PROJECT}: who followed it cannot be asked")
+    requiring = repositories_that_pin()
+    if requiring != PINNING:
+        differing = sorted(name for name in {*requiring, *PINNING} if requiring.get(name) != PINNING.get(name))
+        raise Refused(f"PINNING of scripts/release_line.py is not what the public repositories of {ORG} write, for "
+                      f"{', '.join(differing)}: the repositories that require {PROJECT} are {requiring}. A package that is "
+                      "not asked is not followed: make the list say what the repositories say.")
     major = args.version.split(".")[0]
     releases = index_answer(PROJECT, "releases")
     before = [v for v in live_versions(releases, major) if number(v) < number(args.version)]

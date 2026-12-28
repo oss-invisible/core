@@ -6,6 +6,7 @@ import io
 import json
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -186,8 +187,49 @@ def _files(*yanked):
     return [{"yanked": y} for y in (yanked or (False,))]
 
 
-def _index(monkeypatch, core, packages):
+def _pyproject(name, *requires, extra=()):
+    return '[project]\nname = "%s"\ndependencies = %s\n[project.optional-dependencies]\ntest = %s\n' % (
+        name, json.dumps(list(requires)), json.dumps(list(extra)))
+
+
+#: The public repositories of the organization as `followed` reads them: the pyproject.toml of each, None where there is none.
+REPOSITORIES = {
+    "playwright": _pyproject("invisible-playwright", "invisible-core==79.2.0"),
+    "selenium": _pyproject("invisible-selenium", "selenium>=4", "invisible_core==79.2.0"),
+    "puppeteer": _pyproject("invisible-puppeteer", "invisible-core==79.2.0"),
+    "core": '[project]\nname = "invisible-core"\ndynamic = ["version"]\ndependencies = ["requests"]\n',
+    "playwright_mcp": _pyproject("invisible-playwright-mcp", "invisible-playwright", extra=["invisible-core==79.2.0"]),
+    "dots": '[tool.ruff]\nline-length = 1\n',
+    "firefox_antidetect_patch": None,
+}
+
+
+def _github(monkeypatch, repositories):
+    """`gh api` answers for the organization from `repositories` ({name: pyproject.toml, None, or an Exception that is the
+    error GitHub gives}); `None` for the whole table is a listing that fails. Every other program runs."""
+    real = rl.subprocess.run
+
+    def run(command, *args, **kwargs):
+        if command[:2] != ["gh", "api"]:
+            return real(command, *args, **kwargs)
+        path = next(word for word in command if word.startswith(("orgs/", "repos/")))
+        if path.startswith("orgs/oss-invisible/repos?"):
+            if repositories is None:
+                return SimpleNamespace(returncode=1, stdout="", stderr="gh: Server Error (HTTP 500)")
+            return SimpleNamespace(returncode=0, stdout="".join(name + "\n" for name in repositories), stderr="")
+        said = repositories[path.split("/")[2]]
+        if said is None:
+            return SimpleNamespace(returncode=1, stdout="", stderr="gh: Not Found (HTTP 404)")
+        if isinstance(said, Exception):
+            return SimpleNamespace(returncode=1, stdout="", stderr=str(said))
+        return SimpleNamespace(returncode=0, stdout=said, stderr="")
+
+    monkeypatch.setattr(rl.subprocess, "run", run)
+
+
+def _index(monkeypatch, core, packages, repositories=REPOSITORIES):
     """core: {version: files}. packages: {name: {version: (files, requires_dist)}}."""
+    _github(monkeypatch, repositories)
     served = {"invisible-core": {"releases": core}}
     for name, versions in packages.items():
         served[name] = {"releases": {v: files for v, (files, _) in versions.items()}}
@@ -214,10 +256,10 @@ def _pinning(core_version, version="79.5.0"):
 CORE = {"79.1.0": _files(), "79.2.0": _files(), "80.1.0": _files()}
 
 
-def _followed(monkeypatch, capsys, core=CORE, version="79.3.0", **changed):
+def _followed(monkeypatch, capsys, core=CORE, version="79.3.0", repositories=REPOSITORIES, **changed):
     packages = {name: _pinning("79.2.0") for name in PACKAGES}
     packages.update({"invisible-" + short: value for short, value in changed.items()})
-    asked = _index(monkeypatch, core, packages)
+    asked = _index(monkeypatch, core, packages, repositories)
     code = rl.main(["followed", "--version", version])
     return code, capsys.readouterr().out, asked
 
@@ -293,11 +335,39 @@ def test_the_gate_of_a_publication_asks_it_before_the_upload_and_no_job_starts_t
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8"))
     asking = [s for s in workflow["jobs"]["gate"]["steps"] if "release_line.py followed" in str(s.get("run", ""))]
     assert len(asking) == 1
-    assert asking[0]["if"] == "steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'"
+    assert asking[0]["if"] == ("steps.asked.outputs.asked == 'yes' && "
+                               "(needs.already-published.outputs.present != 'yes' || (inputs.dry_run && inputs.replay))")
     assert asking[0]["run"] == 'python scripts/release_line.py followed --version "${{ needs.already-published.outputs.version }}"'
+    assert asking[0]["env"] == {"GH_TOKEN": "${{ github.token }}"}   # it asks GitHub which repositories require the core
     assert "continue-on-error" not in asking[0]
     assert "follow" not in workflow["jobs"]
     assert not (ROOT / "scripts" / "ci_follow.py").exists()
+
+
+# ---------------------------------------------------------------- the list of the packages is the one the repositories write
+
+@pytest.mark.parametrize("version", ["79.3.0", "81.1.0"])   # any release, and the first of a line
+@pytest.mark.parametrize("repositories,named", [
+    ({**REPOSITORIES, "scrapy": _pyproject("invisible-scrapy", "Invisible_Core>=1")}, "invisible-scrapy"),
+    ({**REPOSITORIES, "selenium": _pyproject("invisible-selenium", "selenium>=4")}, "invisible-selenium"),
+    ({**REPOSITORIES, "puppeteer": None}, "invisible-puppeteer"),
+], ids=["a package nobody listed", "a listed package that no longer requires it", "a listed repository with no pyproject"])
+def test_a_list_of_packages_that_is_not_what_the_repositories_say_stops_the_release(monkeypatch, capsys, version, repositories, named):
+    code, said, _ = _followed(monkeypatch, capsys, version=version, repositories=repositories)
+    assert code == 1
+    assert "PINNING" in said and named in said
+
+
+@pytest.mark.parametrize("repositories", [
+    None,
+    {},
+    {**REPOSITORIES, "dots": OSError("gh: Server Error (HTTP 500)")},
+    {**REPOSITORIES, "dots": '[project]\nname = "dots"\ndynamic = ["dependencies"]\n'},
+], ids=["the listing fails", "no repository listed", "one file is not read", "a list of dependencies that is not written"])
+def test_repositories_that_were_not_read_stop_the_release(monkeypatch, capsys, repositories):
+    code, said, _ = _followed(monkeypatch, capsys, repositories=repositories)
+    assert code == 1
+    assert "::error::" in said and "packages followed" not in said
 
 
 # ---------------------------------------------------------------- the ways past the question of who followed

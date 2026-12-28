@@ -306,11 +306,13 @@ jobs:
       # Whoever did not release a package after the last release of the core finds out here, before this one goes out: red while a
       # package that pins the core is left, on the line of this engine, on a core older than the one before this.
       - name: the packages that pin the core followed the release before this one
-        if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        if: steps.asked.outputs.asked == 'yes' && (needs.already-published.outputs.present != 'yes' || (inputs.dry_run && inputs.replay))
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python scripts/release_line.py followed --version "${{ needs.already-published.outputs.version }}"
       # The browser rows ran once, in the package: a green round on a core of this very tree, on the published engine and judged by the
       # list of the package's main. Without one the publication stops here, before the upload, and prints the command that starts it.
-      - if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+      - if: steps.asked.outputs.asked == 'yes' && (needs.already-published.outputs.present != 'yes' || (inputs.dry_run && inputs.replay))
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           repository: oss-invisible/playwright
@@ -321,6 +323,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ci_package_round.py publish --sha "${{ needs.already-published.outputs.sha }}" --package package-main
+      # A replay walks a version already out: the question is walked and its answer printed, and a script that breaks is red.
+      - name: a replay walks the question of the round and reports its answer
+        if: steps.asked.outputs.asked == 'yes' && inputs.dry_run && inputs.replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_package_round.py publish --sha "${{ needs.already-published.outputs.sha }}" --package package-main --report
       # The tools of a publication and nothing else (ci/py-lock/release.txt, --require-hashes), as late as the job needs them.
       - name: the tools of the publication, from the lock
         if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
