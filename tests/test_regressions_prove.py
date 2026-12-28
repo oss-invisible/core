@@ -1446,3 +1446,120 @@ def test_a_compile_on_base_row_is_judged_on_the_linux_leg(toy, tmp_path):
     lines, problems = prove_against(repo, fake, [row(GT, c["fix"], **UNCOMPILED)], [], tmp_path, os_name="windows")
     assert problems == [] and fake.calls == [], (lines, problems)
     assert lines == ["%s: its compile proof is judged on the linux leg" % GT, NONE_HERE]
+
+
+# -------------------------------------------------------------------- red-run: the same proof for a test that no registry row holds
+
+
+def red_run_cli(monkeypatch, capsys, fake, toy_repo, test, *extra, run=RUN):
+    monkeypatch.setattr(reg, "_run_cmd", fake)
+    code = reg.main(["red-run", "--run", run, "--test", test, "--root", str(toy_repo), *extra])
+    return code, capsys.readouterr().out.splitlines()
+
+
+def one_case_run(c, classname, name, outcome="failed", *, artifact="junitpart-linux", rel="a/junit.xml", plan=True, **kw):
+    files = {**(plan_files(c["parent"]) if plan else {}), artifact: {rel: junit_xml((classname, name, outcome))}}
+    return FakeGh(list(files), files, **kw)
+
+
+def test_red_run_proves_a_hook_test_with_one_system_and_prints_the_series_commit(toy, monkeypatch, capsys):
+    repo, c = toy
+    fake = gtest_run(c)
+    code, out = red_run_cli(monkeypatch, capsys, fake, repo, GT, "--fix", c["fix"])
+    assert code == 0 and out[0].startswith("OK ci_regressions red-run %s: it failed in run 777 (artifact junitpart-linux)" % GT), out
+    assert out[-1] == "series_commit=%s" % c["parent"]
+    assert [call[7] for call in fake.calls if call[:3] == ["gh", "run", "download"]] == ["release-plan", "junitpart-linux"]
+
+
+@pytest.mark.parametrize("run", [RUN, "https://github.com/" + RUN, "777"])
+def test_red_run_takes_the_run_as_written_in_a_hooks_list(toy, monkeypatch, capsys, run):
+    repo, c = toy
+    code, out = red_run_cli(monkeypatch, capsys, gtest_run(c), repo, GT, "--fix", c["fix"], "--repo", SERIES_REPO, run=run)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("make,why", [
+    (lambda c: gtest_run(c, junit=junit_xml(("Suite", "Name", "passed"))), "its case did not fail (passed)"),
+    (lambda c: gtest_run(c, junit=junit_xml(("Suite", "Other", "failed"))), "no case of this id"),
+    (lambda c: gtest_run(c, plan=c["fix"]), "contains the fix"),
+    (lambda c: gtest_run(c, fail=("gh",)), "gh could not list the artifacts of run 777"),
+    (lambda c: one_case_run(c, "Suite", "Name", plan=False), "no release-plan artifact"),
+    (lambda c: FakeGh(["release-plan"], plan_files(c["parent"])), "has no junit artifact"),
+])
+def test_red_run_is_red_unless_the_run_holds_the_failed_case_on_the_old_code(toy, monkeypatch, capsys, make, why):
+    repo, c = toy
+    code, out = red_run_cli(monkeypatch, capsys, make(c), repo, GT, "--fix", c["fix"])
+    assert code == 1 and out[0].startswith("FAIL %s (%s): " % (RUN, GT)) and why in out[0], out
+    assert out[-1].startswith("series_commit=")
+
+
+def test_red_run_wants_a_junit_of_each_system_it_was_asked_for(toy, monkeypatch, capsys):
+    repo, c = toy
+    fake = one_case_run(c, "Suite", "Name")
+    code, out = red_run_cli(monkeypatch, capsys, fake, repo, GT, "--fix", c["fix"], "--os", "windows")
+    assert code == 1 and "no junit artifact names windows" in out[0], out
+    code, out = red_run_cli(monkeypatch, capsys, one_case_run(c, "Suite", "Name"), repo, GT, "--fix", c["fix"], "--os", "linux")
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("test,found", [
+    ("xpcshell:js/unit/test_a.js#run_test", True),
+    ("xpcshell:js/unit/test_a.js", True),
+    ("xpcshell:js/unit/test_a.js#other_task", False),
+    ("xpcshell:js/unit/test_b.js#run_test", False),
+])
+def test_red_run_reads_an_xpcshell_id_as_the_path_and_the_task_of_the_junit(toy, monkeypatch, capsys, test, found):
+    repo, c = toy
+    code, out = red_run_cli(monkeypatch, capsys, one_case_run(c, "js/unit/test_a.js", "run_test"), repo, test, "--fix", c["fix"])
+    assert code == (0 if found else 1), out
+
+
+@pytest.mark.parametrize("test,found", [
+    ("wrapper:tests/test_a_e2e.py::test_x", True),
+    ("wrapper:tests/test_a_e2e.py::test_x[two]", True),
+    ("tests/test_a_e2e.py::test_x", True),
+    ("wrapper:tests/test_a_e2e.py", True),
+    ("wrapper:tests/test_a_e2e.py::test_y", False),
+])
+def test_red_run_reads_a_wrapper_id_as_the_pytest_id_of_the_junit(toy, monkeypatch, capsys, test, found):
+    repo, c = toy
+    fake = one_case_run(c, "tests.test_a_e2e", "test_x[two]", artifact="junit-e2e")
+    code, out = red_run_cli(monkeypatch, capsys, fake, repo, test, "--fix", c["fix"])
+    assert code == (0 if found else 1), out
+
+
+def test_red_run_reads_a_node_id_from_the_junit_file_of_its_path(toy, monkeypatch, capsys):
+    repo, c = toy
+    fake = one_case_run(c, "x", "does it", rel="junit-node/juggler/test/a.mjs.xml")
+    code, out = red_run_cli(monkeypatch, capsys, fake, repo, "node:juggler/test/a.mjs#does it", "--fix", c["fix"])
+    assert code == 0, out
+
+
+def test_red_run_refuses_an_id_no_junit_case_is_of(toy, monkeypatch, capsys):
+    repo, c = toy
+    fake = gtest_run(c)
+    code, out = red_run_cli(monkeypatch, capsys, fake, repo, "cargo:crate::a_test", "--fix", c["fix"])
+    assert code == 1 and "no junit case is of the id" in out[0] and fake.calls == [], out
+
+
+def test_red_run_left_to_the_caller_checks_no_commit_and_says_so(toy, monkeypatch, capsys):
+    repo, c = toy
+    code, out = red_run_cli(monkeypatch, capsys, gtest_run(c, plan=c["fix"]), repo, GT, "--caller-judges-series")
+    assert code == 0 and "for the caller to judge" in out[0] and out[-1] == "series_commit=%s" % c["fix"], out
+    fake = one_case_run(c, "tests.test_a_e2e", "test_x", artifact="junit-e2e", plan=False)
+    code, out = red_run_cli(monkeypatch, capsys, fake, repo, "wrapper:tests/test_a_e2e.py::test_x", "--caller-judges-series")
+    assert code == 0 and out[-1] == "series_commit=unknown", out
+
+
+@pytest.mark.parametrize("extra", [[], ["--fix", "a" * 40, "--caller-judges-series"]])
+def test_red_run_wants_exactly_one_word_on_the_old_code(capsys, extra):
+    with pytest.raises(SystemExit) as stop:
+        reg.main(["red-run", "--run", RUN, "--test", GT, *extra])
+    assert stop.value.code == 2
+
+
+def test_red_run_refuses_a_correction_that_is_not_a_commit(toy, monkeypatch, capsys):
+    repo, c = toy
+    fake = gtest_run(c)
+    code, out = red_run_cli(monkeypatch, capsys, fake, repo, GT, "--fix", "main")
+    assert code == 1 and "40 digit commit sha" in out[0] and fake.calls == [], out

@@ -181,6 +181,15 @@ one test in it; without a title every test of the file counts).
         what a publication requires of the registries: red (exit 1) while any row holds `red_on_old` "pending", one line per such row, and red
         when a registry is missing or fails its schema.
 
+    ci_regressions.py red-run --run RUN --test ID (--fix SHA | --caller-judges-series) [--root DIR] [--os linux|windows ...] [--repo OWNER/REPO]
+        the proof `prove` makes of a gtest: or xpcshell: row, for a test that no registry row holds (a hook of the series, which names the run
+        where its test is red without it). RUN is <owner>/<repo>/actions/runs/<id>[/job/<id>], its https://github.com/ address, or a bare id
+        with --repo; ID is gtest:Suite.Name, xpcshell:<path>[#<task>], node:..., wrapper:<pytest id> or a pytest id (a cargo: or any other id
+        has no junit case). Red unless the run exists, a junit artifact (junitpart-* or junit-*, not expired) holds a failed case of ID (one
+        per --os, else one of any system) and, with --fix, the `series_commit` of its release-plan artifact lacks SHA (--root is a clone of
+        that repository). --caller-judges-series checks no commit: the caller reads `series_commit=<sha|unknown>`, the last line of the
+        output, and judges it. Exit 0 proved, 1 not proved, 2 bad usage.
+
 Every problem prints one line and the exit is 1; one `OK` line and exit 0 otherwise; a bad usage exits 2:
 
     FAIL <where>: <what>. Fix: <how>. Rule: ci-14 regression registry
@@ -1827,6 +1836,38 @@ def _artifact_os(name: str) -> str | None:
     return None
 
 
+def _failed_cases(run, repo: str, run_id: str, names: list[str], systems: list, work: Path, pick) -> tuple[list[str] | None, str]:
+    """(one "artifact <name>" per system, "") when, for each system of `systems` (None stands for any system), a junit artifact of that
+    system holds a case that `pick(cases, folder)` names and that failed; else (None, why)."""
+    parts = [n for n in names if n.startswith(JUNIT_PREFIXES)]
+    if not parts:
+        return None, "run %s has no junit artifact (a name that starts with junitpart- or junit-)" % run_id
+    downloaded: dict[str, list[ci_skips.Case]] = {}
+    proofs: list[str] = []
+    for system in systems:
+        mine = [n for n in parts if system is None or _artifact_os(n) == system]
+        of_system = "" if system is None else " of %s" % system
+        seen: list[ci_skips.Case] = []
+        for name in mine:
+            if name not in downloaded:
+                why = _download(run, repo, run_id, name, work / name)
+                if why:
+                    return None, why
+                downloaded[name] = _read_cases(work / name)[0]
+            hits = pick(downloaded[name], work / name)
+            if any(c.failed for c in hits):
+                proofs.append("artifact " + name)
+                break
+            seen += hits
+        else:
+            read = ", ".join(mine) if mine else "no junit artifact names %s; the junit artifacts of run %s are %s" % (system, run_id, ", ".join(parts))
+            if seen:
+                return None, ("no failed case in an artifact%s in run %s: this test does not prove the defect, its case did not fail (%s) (artifacts read: %s)"
+                              % (of_system, run_id, seen[0].outcome, read))
+            return None, "no failed case in an artifact%s in run %s: no case of this id (artifacts read: %s)" % (of_system, run_id, read)
+    return proofs, ""
+
+
 def _prove_test_on_base(row: dict, root: Path, run, os_name: str | None = None) -> tuple[bool, str]:
     """A gtest: or xpcshell: row: for each system proved (--os, else each of the row's `os`) a junit artifact of that system holds a case of the
     row's id that failed, and the run's series commit lacks the fix."""
@@ -1850,31 +1891,10 @@ def _prove_test_on_base(row: dict, root: Path, run, os_name: str | None = None) 
         absent, why = _fix_is_absent(run, root, fix, series)
         if not absent:
             return False, why
-        parts = [n for n in names if n.startswith(JUNIT_PREFIXES)]
-        if not parts:
-            return False, "run %s has no junit artifact (a name that starts with junitpart- or junit-)" % run_id
-        downloaded: dict[str, list[ci_skips.Case]] = {}
-        proofs: list[str] = []
-        for system in ([os_name] if os_name is not None else _oses(row)):
-            mine = [n for n in parts if _artifact_os(n) == system]
-            seen: list[ci_skips.Case] = []
-            for name in mine:
-                if name not in downloaded:
-                    why = _download(run, repo, run_id, name, work / name)
-                    if why:
-                        return False, why
-                    downloaded[name] = _read_cases(work / name)[0]
-                hits = _named_cases(row["test"], downloaded[name])
-                if any(c.failed for c in hits):
-                    proofs.append("artifact " + name)
-                    break
-                seen += hits
-            else:
-                read = ", ".join(mine) if mine else "no junit artifact names %s; the junit artifacts of run %s are %s" % (system, run_id, ", ".join(parts))
-                if seen:
-                    return False, ("no failed case in an artifact of %s in run %s: this test does not prove the defect, its case did not fail (%s) (artifacts read: %s)"
-                                   % (system, run_id, seen[0].outcome, read))
-                return False, "no failed case in an artifact of %s in run %s: no case of this id (artifacts read: %s)" % (system, run_id, read)
+        systems = [os_name] if os_name is not None else _oses(row)
+        proofs, why = _failed_cases(run, repo, run_id, names, systems, work, lambda cases, _: _named_cases(row["test"], cases))
+        if proofs is None:
+            return False, why
         return True, "it failed in run %s (%s) on the series %s, which lacks the fix %s" % (run_id, ", ".join(proofs), series[:12], fix[:12])
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -1962,6 +1982,80 @@ def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | 
     if kind == "compile":
         return _prove_compile(row, root, run, os_name)
     return False, "a %s id cannot be proved here: only a pytest, node:, gtest:, xpcshell: or compile: id can" % kind
+
+
+# ---------------------------------------------------------------- red-run: the same proof for a test that no registry row holds
+
+
+def _case_picker(test: str):
+    """The function `pick(cases, folder)` that returns the cases of `test` in one junit artifact, or None when no junit case is of its kind.
+    `xpcshell:<path>#<task>` is one task and `xpcshell:<path>` every task of the file; `wrapper:<pytest id>` is that pytest id."""
+    if test.startswith("xpcshell:"):
+        path, _, task = test[len("xpcshell:"):].partition("#")
+        if not path:
+            return None
+        wanted = "%s.%s" % (path, task) if task else path
+        return lambda cases, _: [c for c in cases if wanted in ("%s.%s" % (c.classname, c.name), c.name, c.classname)]
+    nodeid = test[len("wrapper:"):] if test.startswith("wrapper:") else _split(test)
+    kind = kind_of(test) or kind_of(nodeid)
+    if kind == "gtest":
+        return lambda cases, _: _named_cases(test, cases)
+    if kind == "node":
+        return lambda cases, folder: _node_cases(test, cases, folder)
+    if kind == "pytest" or (test.startswith("wrapper:") and nodeid.endswith(".py")):
+        def pick(cases, _):
+            groups = ci_skips.group_by_nodeid(cases)
+            found = list(groups.get(nodeid, []))
+            opening = ["::"] if "::" not in nodeid else [] if "[" in nodeid else ["["]
+            return found + [c for name, g in groups.items() if any(name.startswith(nodeid + o) for o in opening) for c in g]
+        return pick
+    return None
+
+
+def red_run_proof(url: str, test: str, root: Path | None, fix: str | None, os_names: list[str], run=_run_cmd,
+                  repo: str | None = None) -> tuple[bool, str, str | None]:
+    """(proved, what happened, the series commit of the run or None) for `test` in the run `url` (owner/repo/actions/runs/<id>[/job/<id>],
+    also as the https://github.com/ address, or a bare run id with `repo`). Proved: the run exists, a junit artifact of each system of
+    `os_names` (empty: of any system) holds a failed case of `test`, and, with `fix`, the commit the run built lacks it. Without `fix`
+    nothing is said about the commit: the caller judges it from the returned sha."""
+    text = re.sub(r"^https://github\.com/", "", url.strip())
+    if text.isdigit() and repo:
+        text = "%s/actions/runs/%s" % (repo, text)
+    m = _RUN_URL.match(text)
+    if m is None:
+        return False, "%r is not a run: <owner>/<repo>/actions/runs/<digits>[/job/<digits>]" % url, None
+    pick = _case_picker(test)
+    if pick is None:
+        return False, "no junit case is of the id %r: it takes a gtest:, xpcshell:, node:, wrapper: or pytest id" % test, None
+    sha = None
+    if fix is not None:
+        sha = fix.rpartition("@")[2]
+        if not _SHA.match(sha) or root is None:
+            return False, "the correction is a 40 digit commit sha (or <owner>/<repo>@<sha>) and is judged in the clone given as root", None
+    repo_name, run_id = m.group(1), m.group(2)
+    if m.group(3):
+        why, _ = _job_belongs(run, repo_name, run_id, m.group(3))
+        if why:
+            return False, why, None
+    work = Path(tempfile.mkdtemp(prefix="prove-run-"))
+    try:
+        names, why = _artifact_names(run, repo_name, run_id)
+        if names is None:
+            return False, why, None
+        series, why = _series_commit(run, repo_name, run_id, names, work)
+        if sha is not None:
+            if series is None:
+                return False, why, None
+            absent, why = _fix_is_absent(run, root, sha, series)
+            if not absent:
+                return False, why, series
+        proofs, why = _failed_cases(run, repo_name, run_id, names, list(os_names) or [None], work, pick)
+        if proofs is None:
+            return False, why, series
+        lacks = ", which lacks %s" % sha[:12] if sha is not None else " (whether that commit is the old code is for the caller to judge)"
+        return True, "it failed in run %s (%s) on the series %s%s" % (run_id, ", ".join(proofs), series[:12] if series else "unknown", lacks), series
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def new_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], list[str]]:
@@ -2130,7 +2224,26 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--kind", default="pytest", choices=["pytest"])
     u = sub.add_parser("publishable")
     u.add_argument("--registry", action="append", required=True)
+    r = sub.add_parser("red-run", help="is this run a red run of this test on the old code? For a proof that no registry row holds")
+    r.add_argument("--run", required=True, help="owner/repo/actions/runs/ID[/job/ID], its https address, or a bare ID with --repo")
+    r.add_argument("--repo", default=None, metavar="OWNER/REPO", help="the repository of a bare run ID")
+    r.add_argument("--test", required=True, help="gtest:Suite.Name, xpcshell:path[#task], node:..., wrapper:<pytest id> or a pytest id")
+    r.add_argument("--os", dest="os_names", action="append", default=[], choices=OSES,
+                   help="a system whose junit artifact must hold the failed case (repeatable); without it one system is enough")
+    r.add_argument("--root", type=Path, default=None, help="a clone of the repository the run built, for --fix (default: the current folder)")
+    old = r.add_mutually_exclusive_group(required=True)
+    old.add_argument("--fix", default=None, metavar="SHA", help="the commit of the correction: the commit the run built must lack it")
+    old.add_argument("--caller-judges-series", action="store_true",
+                     help="check no commit: read series_commit= in the output and judge that the run is on the old code")
     args = ap.parse_args(argv)
+    if args.mode == "red-run":
+        ok, what, series = red_run_proof(args.run, args.test, (args.root or Path.cwd()).resolve(), args.fix, args.os_names,
+                                        run=_run_cmd, repo=args.repo)
+        print("OK ci_regressions red-run %s: %s" % (args.test, what) if ok else
+              _line("%s (%s)" % (args.run, args.test), what, "give a run of the code from before the correction whose junit artifact holds "
+                    "the failed case; an artifact expires, so judge a run when the change that names it is made"))
+        print("series_commit=%s" % (series or "unknown"))
+        return 0 if ok else 1
     if args.mode == "publishable":
         problems, summary = publishable(args.registry)
         for line in problems:
