@@ -26,6 +26,17 @@
   "added": "2026-11-26"
  },
  {
+  "test": "tests/test_wrapper_job_needed.py::test_one_file_outside_the_closed_list_needs_the_job",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper jobs of a change were decided by a list of what starts them: a change of the retail fetch script, of the capture runner, of the regression checker the wrapper runs, or of a file nobody had classified skipped them, and the change merged without the wrapper having run on it",
+  "fix": "oss-invisible/core@39cca99de4df46bd41a4169d65d77474fe32ccd4",
+  "pr": "oss-invisible/core#556",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_on_a_tag_the_retired_tests_are_mains_so_a_test_retired_after_the_previous_release_is_excused",
   "os": [
    "linux",
