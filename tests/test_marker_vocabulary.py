@@ -276,6 +276,12 @@ _DEFAULT_SUITE_WORKFLOW = {
     "invisible_playwright": ".github/workflows/tests.yml",
 }
 
+#: The workflow in each repo whose ruff step lints it. The core lints in its short check, the first job of every round.
+_LINT_WORKFLOW = {
+    "invisible_core": ".github/workflows/short.yml",
+    "invisible_playwright": ".github/workflows/tests.yml",
+}
+
 
 def test_a_repo_whose_suite_demands_armed_hooks_arms_them_in_ci():
     """The assertion is shared; the thing that satisfies it was not.
@@ -486,7 +492,7 @@ def test_every_repo_runs_the_undefined_name_check():
     import re
 
     missing = []
-    for repo, rel in _DEFAULT_SUITE_WORKFLOW.items():
+    for repo, rel in _LINT_WORKFLOW.items():
         path = _RELEASE / repo / rel
         if not path.is_file():
             pytest.skip("not the workbench - the sibling repos are not here")

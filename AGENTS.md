@@ -17,7 +17,7 @@ python -m invisible_core doctor [--deep]  # every cached engine and the core pin
 python -m invisible_core seal --binary <dir> [--tag <tag>] [-o <file>]   # a local seal from an unpacked build
 python -m invisible_core.release check --verify-index   # the version gate: wheel and sdist against PUBLISHED.json (`publish.yml` runs it before an upload; the path to a release is `docs/releasing.md`)
 python -m invisible_core.release show     # the digests, no verdict
-git config core.hooksPath .githooks       # the pre-push hook: name scan, disclosure scan and identity check, no test and no lint (the job `tests` of `ci.yml` runs those; policy in src/invisible_core/hooks.py)
+git config core.hooksPath .githooks       # the pre-push hook: name scan, disclosure scan and identity check, no test and no lint (the job `tests` of `ci.yml` runs the suite, the job `short` of `.github/workflows/short.yml` the lint; policy in src/invisible_core/hooks.py)
 ```
 
 `python -m pytest -m unit` alone is not the default suite and passes on less than it covers: the verdict is the default selection, which the job `tests` of `ci.yml` runs.
@@ -28,5 +28,8 @@ git config core.hooksPath .githooks       # the pre-push hook: name scan, disclo
    with a row in `ci/regressions.json`.
 2. Push the branch and open a pull request: the `gate` job of `.github/workflows/ci.yml` decides. Pull requests to
    `main` go through the merge queue. While writing, `python -m pytest <test file>` runs the file you changed.
+   Every round starts with the short check (`.github/workflows/short.yml`, one to two minutes: lint, the registry of
+   regressions, the language of the repository, the rules of the workflows, the documents against the workflows) and
+   nothing else starts until it is green. A push of a branch without a pull request runs the short check only.
 3. A value a page can read is declared here and read by the engine; it never comes from the machine the session runs
    on. The decisions under `docs/decisions/page-*` say which value, and the engine side is in the series.

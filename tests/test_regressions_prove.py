@@ -19,6 +19,7 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "ci_regressions.py"
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+SHORT = ROOT / ".github" / "workflows" / "short.yml"
 REPO = "oss-invisible/core"
 
 
@@ -475,11 +476,11 @@ def test_main_with_prove_decides_and_the_branch_checker_is_never_run(judged):
     assert "THE BRANCH CHECKER RAN" not in green.stdout
 
 
-# -------------------------------------------------------------------- the registry check of the `tests` job reads its judge from main too
+# -------------------------------------------------------------------- the registry check of the short check reads its judge from main too
 
 
 def _check_step():
-    job = _spec()["jobs"]["tests"]
+    job = yaml.safe_load(SHORT.read_text(encoding="utf-8"))["jobs"]["short"]
     return next(s for s in job["steps"] if s.get("name") == "regression registry (ci-14)")
 
 
@@ -487,7 +488,7 @@ def test_the_registry_check_step_holds_no_copy_of_the_branchs_judge():
     step = _check_step()["run"]
     assert "cp scripts/" not in step and "falling back" not in step and "copy of this branch" not in step
     assert "scripts/ci_regressions.py" not in step.replace("origin/main:scripts/ci_regressions.py", ""), "no other reading of the checker"
-    comment = WORKFLOW.read_text(encoding="utf-8").split("# RULE ci-14: THE REGISTRY OF REGRESSION TESTS", 1)[1].split("- name: regression registry", 1)[0]
+    comment = SHORT.read_text(encoding="utf-8").split("# RULE ci-14: THE REGISTRY OF REGRESSION TESTS", 1)[1].split("- name: regression registry", 1)[0]
     assert "never from the branch" in comment and "RED" in comment and "no --suites" in comment and "gate" in comment
 
 

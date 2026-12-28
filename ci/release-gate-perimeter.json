@@ -816,11 +816,11 @@
       ]
     },
     {
-      "id": "ci-gate-docs-match-workflows-is-green",
+      "id": "ci-gate-short-is-green",
       "source": "ci.yml:gate",
-      "check": "docs-match-workflows=success",
+      "check": "short=success",
       "kind": "positive",
-      "covers": "documents that do not say what the workflows do",
+      "covers": "lint, the registry of regressions, the language of the repository, the list of known Mozilla defects, the rules of the workflows, documents that do not say what the workflows do, the suite of every test file",
       "proved_by": [
         "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
         "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
