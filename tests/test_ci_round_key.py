@@ -118,13 +118,13 @@ def test_what_is_resolved_is_what_the_steps_install(tmp_path):
     assert world.asked == [*core.values(), *wrapper.values()]
     assert len(core) == len(rk.INSTALLS) and len(wrapper) == len(rk.WRAPPER_INSTALLS)
     assert core["."] == ["requests[socks]>=2"] and core[".[dev]"] == ["requests[socks]>=2", "pytest>=8"]
-    assert core["build-system"] == ["hatchling", rk.EDITABLE] and core["pip build hatchling"] == ["pip", "build", "hatchling"]
+    assert core["build-system"] == ["hatchling", rk.EDITABLE] and core["pip pytest packaging"] == ["pip", "pytest", "packaging"]
     assert wrapper["wrapper/.[dev]"] == ["greenlet", "playwright==1.60.0", "h2"], "the core is the tree, not a package of the index"
     assert wrapper["playwright==pin"] == ["playwright==1.61.0"]
 
 
 def test_a_constraint_of_one_install_does_not_hide_what_another_gets(tmp_path):
-    """The dev extra can hold a package back that `pip install pip build hatchling` gets at its newest: resolved as one set, only the held
+    """The dev extra can hold a package back that `pip install pip pytest packaging` gets at its newest: resolved as one set, only the held
     version would be in the key, and a new newest one would change nothing."""
     world, newest = World(), ["2.8.1"]
     git = world.run

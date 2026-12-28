@@ -57,7 +57,6 @@ INSTALLS = (
     (".[dev]",),
     (".[dev]", "hatchling"),
     ("build-system",),
-    ("pip", "build", "hatchling"),
     ("pip", "pytest", "packaging"),     # user-install.yml
     (UV,),
     ("pyyaml==6.0.3",),                 # the actions workflow-rules and workflow-map
