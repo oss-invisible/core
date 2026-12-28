@@ -209,6 +209,24 @@ def job_problems(spec: dict) -> list[str]:
 UNIT_WORKERS = "-n 4 --dist loadfile --max-worker-restart 0"
 
 
+def fetch_problems(part, job):
+    """The suite of a part reads the wrapper's origin/main, as the whole suite did when one job ran it and judged it: a part fetches it, and the
+    previous release on a tag, before its suite, with the very step of the job that judges (run 52231928393, Windows part 4 of 4: "origin/main
+    cannot be read")."""
+    def fetches(one):
+        return [s for s in one.get("steps") or [] if "ci_git_network.py git fetch" in str(s.get("run", ""))]
+
+    def same(s):
+        return s.get("run"), s.get("env"), s.get("working-directory"), s.get("if")
+
+    steps = part.get("steps") or []
+    suite = next((i for i, s in enumerate(steps) if "-m pytest" in str(s.get("run", ""))), -1)
+    ours, theirs = fetches(part), fetches(job)
+    if len(ours) != 1 or len(theirs) != 1 or same(ours[0]) != same(theirs[0]) or steps.index(ours[0]) > suite:
+        return ["a part does not fetch the wrapper's main before its suite with the step of the job that judges"]
+    return []
+
+
 def unit_job_problems(spec: dict) -> list[str]:
     """`wrapper-unit-on-this-core`: the wrapper's required unit suite, run in parts as the wrapper's own unit job runs it, and judged as one by
     the wrapper's main."""
@@ -277,6 +295,7 @@ def unit_job_problems(spec: dict) -> list[str]:
         out.append("the part of a leg is not the one of its matrix (PART)")
     if run_step.get("working-directory") != "wrapper":
         out.append("pytest does not run in the wrapper's checkout")
+    out += fetch_problems(part, job)
     upload = next((s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")), {})
     if (_flat((upload.get("with") or {}).get("name")) != "wrapper-unit-part-${{matrix.os}}-${{matrix.part}}-${{github.run_attempt}}"
             or (upload.get("with") or {}).get("if-no-files-found") != "error" or "!cancelled()" not in str(upload.get("if", ""))):
@@ -429,6 +448,11 @@ def test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers
     assert len(runs) == 1 and f'python -m pytest "@$RUNNER_TEMP/unit_args.txt" {UNIT_WORKERS} ' in runs[0], runs
 
 
+def test_a_part_fetches_the_wrappers_main_before_its_suite():
+    spec = _spec()
+    assert fetch_problems(spec["jobs"][PART_JOB], spec["jobs"][UNIT_JOB]) == []
+
+
 def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
     def broken(edit, name=UNIT_JOB):
         spec = _spec()
@@ -461,6 +485,11 @@ def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
     assert any("pin" in p for p in broken(lambda j: j["env"].update(INVISIBLE_CORE_AUTOFIX="on")))
     assert any("ref" in p for p in broken(lambda j: next(
         s for s in j["steps"] if (s.get("with") or {}).get("repository") == "oss-invisible/playwright")["with"].update(ref="main")))
+    # a part whose suite reads the wrapper's main must have it: the step gone, changed, or after the suite
+    fetch = "ci_git_network.py git fetch"
+    assert any("fetch the wrapper's main" in p for p in part(lambda j: j["steps"].remove(step(j, fetch))))
+    assert any("fetch the wrapper's main" in p for p in part(lambda j: step(j, fetch).update(run=step(j, fetch)["run"].replace("--depth=1", "--depth=2"))))
+    assert any("fetch the wrapper's main" in p for p in part(lambda j: j["steps"].append(j["steps"].pop(j["steps"].index(step(j, fetch))))))
     # the split: a part that is not run, runs a share that is not its own, keeps its junit to itself, or a judge that counts fewer parts
     assert any("the parts are" in p for p in part(lambda j: j["strategy"]["matrix"]["include"].pop()))
     assert any("share of the selection" in p for p in part(lambda j: step(j, "-m pytest").update(

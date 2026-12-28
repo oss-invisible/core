@@ -93,6 +93,35 @@ jobs:
         run: |
           VERSION="$(python scripts/wrapper_on_this_core.py proof-version --event "$EVENT" --ref-type "$REF_TYPE" --ref-name "$REF_NAME")"
           python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper --version "$VERSION"
+      # The suite itself reads the wrapper's main (a test of the wrapper compares with origin/main), and on a release its previous tag:
+      # a part fetches them before its suite with the very step of the job that judges (tests/test_the_wrapper_job_runs_on_the_core.py
+      # holds the two equal).
+      - name: the wrapper's judge from main, its list from main or from its previous release on a tag
+        working-directory: wrapper
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          MAIN_GIVEN: ${{ inputs.wrapper-main-sha }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ] || [ "$REF_TYPE" = "tag" ]; then
+            # A release: no job before the legs hands them main's commit: the judge's main is fetched by name here.
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+            TAG="$(python ../scripts/wrapper_on_this_core.py previous-release --published PUBLISHED.json --pyproject pyproject.toml)"
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+            JUDGE_REF="refs/tags/$TAG"
+          else
+            # The commit of the wrapper's main the caller resolved with the commit under test: a main that moved in the middle of the run is not read.
+            MAIN="$(python ../scripts/wrapper_on_this_core.py leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN" --event "$EVENT" --ref-type "$REF_TYPE")"
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"
+            JUDGE_REF="$MAIN"
+          fi
+          # main is read ONCE, here, and by sha from now on: the suite below runs for minutes inside this checkout and whatever fetches main
+          # there moves origin/main, so a judge step that read it by name compared this run with a main that did not exist when it started
+          # (job 157501500053: a wrapper pull request merged during the suite raised two floors, red with 0 failed tests).
+          MAIN_PIN="$(git rev-parse --verify origin/main)"
+          echo "the judge is read from main at $MAIN_PIN, the list from $JUDGE_REF"
+          echo "JUDGE_REF=$JUDGE_REF" >> "$GITHUB_ENV"
+          echo "MAIN_PIN=$MAIN_PIN" >> "$GITHUB_ENV"
       - name: the wrapper with its dev extra, then THIS core over its pin
         run: |
           python -m pip install --upgrade pip
