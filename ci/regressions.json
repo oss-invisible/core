@@ -33,7 +33,7 @@
   ],
   "defect": "the wrapper jobs of a change were decided by a list of what starts them: a change of the retail fetch script, of the capture runner, of the regression checker the wrapper runs, or of a file nobody had classified skipped them, and the change merged without the wrapper having run on it",
   "fix": "oss-invisible/core@39cca99de4df46bd41a4169d65d77474fe32ccd4",
-  "pr": "oss-invisible/core#556",
+  "pr": "oss-invisible/core#557",
   "added": "2026-12-28"
  },
  {
@@ -1228,7 +1228,7 @@
   ],
   "defect": "the merge queue ran the whole round again on the very tree the pull request's run had just judged: only a push to main reused a verdict, so every pull request up to date with main was tested twice before the merge",
   "fix": "oss-invisible/core@ef12ab9e6fe65787b73d4abf9c90b19b7c0762ae",
-  "pr": "oss-invisible/core#556",
+  "pr": "oss-invisible/core#557",
   "added": "2026-12-28"
  },
  {
@@ -3017,7 +3017,7 @@
   ],
   "defect": "the tests that scan every test file, workflow or script ran only with the whole suite, and a change does not name them: a new test that counted seconds passed its own files and the short check, and ten jobs of the round were red on the census that refuses it (run 52277156658)",
   "fix": "oss-invisible/core@73f00faf156b9458ba218f7855990ec3a11e814f",
-  "pr": "oss-invisible/core#556",
+  "pr": "oss-invisible/core#557",
   "added": "2026-12-28"
  },
  {
@@ -3028,7 +3028,7 @@
   ],
   "defect": "the tests of the key of the round, of the release with its wrapper and of the release gate, and the proof of the new rows of the ledger, ran only after the legs: their red was met a whole round late",
   "fix": "oss-invisible/core@dc48ac2182b7445d071502c626456307229a6555",
-  "pr": "oss-invisible/core#556",
+  "pr": "oss-invisible/core#557",
   "added": "2026-12-28"
  },
  {
@@ -3237,7 +3237,7 @@
   ],
   "defect": "the reader of the round's installs did not see an install written in capitals, run as -Impip or -mpipx, or made by get-pip.py, and read the two sides of a single ampersand as one command: a command of the round could install from the index without a set in the key, and a verdict was reused over a package that had changed",
   "fix": "oss-invisible/core@9920f5fc56a58d16223008976efb3cd1a8c98a7c",
-  "pr": "oss-invisible/core#556",
+  "pr": "oss-invisible/core#557",
   "added": "2026-12-28"
  },
  {
@@ -3693,7 +3693,7 @@
   ],
   "defect": "the core checked the wrapper's registry of regressions with its own checker only inside one test of the wrapper's suite, which has a limit of 240 s and ran under four workers: the check grew with the registry and the core's round was red on a change that broke nothing (job 161668713972)",
   "fix": "oss-invisible/core@c4c3665ebfff2d94ea41c98ee3fae05032561b00",
-  "pr": "oss-invisible/core#556",
+  "pr": "oss-invisible/core#557",
   "added": "2026-12-28"
  },
  {
