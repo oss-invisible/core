@@ -93,7 +93,7 @@ def compile_with_uv(reqs: list[str], run=subprocess.run) -> list[str]:
         source = Path(folder) / "requirements.in"
         source.write_text("\n".join(reqs) + "\n", encoding="utf-8")
         done = run(["uv", "pip", "compile", str(source), "--universal", "--python-version", PYTHON, "--no-header", "--no-annotate"],
-                   capture_output=True, text=True, check=True)
+                   capture_output=True, text=True, encoding="utf-8", check=True)
     lines = [line.strip() for line in done.stdout.splitlines() if "==" in line and not line.lstrip().startswith("#")]
     if not lines:
         raise ValueError("uv pip compile named no package")
@@ -125,7 +125,7 @@ def keys(root: Path, images_folder: Path, wrapper_sha: str, get, run=subprocess.
     """{"core": key or "", "wrapper": key or "", "why": [...], "parts": {...}}."""
     answer = {"core": "", "wrapper": "", "why": [], "parts": {}}
     try:
-        tree = run(["git", "-C", str(root), "rev-parse", "HEAD^{tree}"], capture_output=True, text=True, check=True).stdout.strip()
+        tree = run(["git", "-C", str(root), "rev-parse", "HEAD^{tree}"], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
         parts = {"format": FORMAT, "tree": tree, "images": images(images_folder),
                  "packages": compile_with_uv(requirements((root / "pyproject.toml").read_text(encoding="utf-8")), run),
                  "downloads": downloads(get, engine_line(root))}
