@@ -795,6 +795,17 @@
       ]
     },
     {
+      "id": "publish-gate-no-pending-row",
+      "source": "publish.yml:gate",
+      "check": "no regression row is pending",
+      "kind": "positive",
+      "covers": "a release while a row of ci/regressions.json still waits for its red run on the old code",
+      "proved_by": [
+        "test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate",
+        "test_the_promotion_stops_while_a_regression_row_is_pending"
+      ]
+    },
+    {
       "id": "publish-gate-engine-is-published",
       "source": "publish.yml:gate",
       "check": "the engine is published",

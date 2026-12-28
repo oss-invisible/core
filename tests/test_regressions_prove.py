@@ -985,7 +985,9 @@ def test_check_accepts_a_compile_row_and_refuses_its_fields_on_the_other_kinds(t
     code, out = check(tmp_path, capsys, [row("tests/test_x.py::test_y", "a" * 40, error="e")], main=[])
     assert code == 1 and "'error' is only for a compile: row" in out
     code, out = check(tmp_path, capsys, [row("gtest:Suite.Name", "a" * 40, red_on_old=RUN + "/job/55", red_kind="compile-on-base")], main=[])
-    assert code == 1 and "compile-on-base is only for a compile: row" in out
+    assert code == 1 and "a gtest row with red_kind compile-on-base needs error, why" in out  # a gtest may, never without its line and reason
+    code, out = check(tmp_path, capsys, [row("xpcshell:dom/unit/test_x.js", "a" * 40, red_on_old=RUN + "/job/55", red_kind="compile-on-base")], main=[])
+    assert code == 1 and "compile-on-base is only for a compile: or gtest: row" in out
     for bad in ("compile:flag", "compile::What", "compile:flag:", "compile:a b:C"):
         code, out = check(tmp_path, capsys, [row(bad, "a" * 40, **COMPILE)], main=[])
         assert code == 1 and "is not a test id" in out, bad
@@ -1240,3 +1242,207 @@ def test_a_plugin_that_is_not_there_is_red(racy, capsys):
 def test_forced_is_a_plugin_under_tests_forced_of_a_pytest_row(value, test, message):
     got = reg.validate_row(row(test, "a" * 40, forced=value), "r[0]")
     assert any(message in ln for ln in got), got
+
+
+# -------------------------------------------------------------------- a pending row: its red run on the old code is due (R6)
+
+
+WAITING = {"red_on_old": "pending", "red_kind": "test-on-base"}
+NONE_HERE = "OK ci_regressions prove: no new row to prove here"
+
+
+def test_a_new_pending_row_is_counted_and_named_by_check(tmp_path, capsys):
+    code, out = check(tmp_path, capsys, [row(GT, "a" * 40, **WAITING)], main=[])
+    assert code == 0, out
+    assert "1 pending (their red run on the old code is due before the publication): %s" % GT in out
+
+
+@pytest.mark.parametrize("extra, message", [
+    (dict(test="tests/test_x.py::test_y"), "only for a gtest: or xpcshell: row"),
+    (dict(test="compile:-Werror:x", error="x.cpp(1): error"), "only for a gtest: or xpcshell: row"),
+    (dict(red_kind="defect-run"), "a pending row has red_kind 'defect-run'"),
+], ids=["pytest", "compile", "defect-run"])
+def test_only_a_gtest_or_xpcshell_row_on_base_may_be_pending(extra, message):
+    made = {**row(GT, "a" * 40, **WAITING), **extra}
+    got = reg.validate_row(made, "r[0]")
+    assert any(message in ln for ln in got), got
+
+
+def test_a_pending_row_becomes_the_row_of_its_run(tmp_path, capsys):
+    old = row(GT, "a" * 40, **WAITING)
+    code, out = check(tmp_path, capsys, [row(GT, "a" * 40, **ON_BASE)], main=[old])
+    assert code == 0, out
+    assert "the pending proof of %s filled" % GT in out and "pending (" not in out
+
+
+@pytest.mark.parametrize("main_row, new_row, changed", [
+    (WAITING, {**ON_BASE, "defect": "another line"}, "defect, red_on_old"),
+    (ON_BASE, WAITING, "red_on_old"),
+    (WAITING, {"red_on_old": "soon", "red_kind": "test-on-base"}, "red_on_old"),
+], ids=["something else changes too", "a run goes back to pending", "not a run"])
+def test_a_pending_row_can_only_become_a_run(tmp_path, capsys, main_row, new_row, changed):
+    old = {**row(GT, "a" * 40), **main_row}
+    code, out = check(tmp_path, capsys, [{**row(GT, "a" * 40), **new_row}], main=[old])
+    assert code == 1 and "a row of main changed (%s)" % changed in out, out
+
+
+def test_publishable_is_red_while_a_row_is_pending(tmp_path, capsys):
+    done, waiting = tmp_path / "done.json", tmp_path / "waiting.json"
+    done.write_text(json.dumps([row(GT, "a" * 40, **ON_BASE)]), encoding="utf-8")
+    waiting.write_text(json.dumps([row(GT, "a" * 40, **WAITING)]), encoding="utf-8")
+    assert reg.main(["publishable", "--registry", str(done)]) == 0
+    assert "OK ci_regressions publishable: 1 row(s), none pending" in capsys.readouterr().out
+    assert reg.main(["publishable", "--registry", str(done), "--registry", str(waiting)]) == 1
+    (line,) = lines_of(capsys.readouterr().out)
+    assert GT in line and "still pending, so nothing is published" in line and "waiting.json" in line
+
+
+@pytest.mark.parametrize("text", ["not json", "{}", None], ids=["broken", "not a list", "missing"])
+def test_publishable_is_red_on_a_registry_it_cannot_read(tmp_path, capsys, text):
+    path = tmp_path / "r.json"
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    assert reg.main(["publishable", "--registry", str(path)]) == 1
+    out = capsys.readouterr().out
+    assert lines_of(out) and "OK " not in out, out
+
+
+def prove_against(toy_repo, fake, rows, main, tmp_path, os_name=None):
+    (tmp_path / "r.json").write_text(json.dumps(rows), encoding="utf-8")
+    (tmp_path / "m.json").write_text(json.dumps(main), encoding="utf-8")
+    return reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(toy_repo), sys.executable, None, os_name, run=fake)
+
+
+def test_prove_names_a_pending_row_and_asks_nobody(toy, tmp_path):
+    repo, c = toy
+    fake = FakeGh([], {})
+    lines, problems = prove_against(repo, fake, [row(GT, c["fix"], **WAITING)], [], tmp_path)
+    assert problems == [] and fake.calls == [], (lines, problems, fake.calls)
+    assert lines == ["PENDING %s: not proved yet, its red run on the old code is due before the publication" % GT, NONE_HERE]
+
+
+@pytest.mark.parametrize("outcome, red", [("failed", False), ("passed", True)])
+def test_a_filled_row_is_proved_like_a_new_one(toy, tmp_path, outcome, red):
+    repo, c = toy
+    fake = named_run(c, {"junitpart-gtest-red-on-old-linux-x86_64": junit_xml(("Suite", "Name", outcome))})
+    lines, problems = prove_against(repo, fake, [row(GT, c["fix"], **ON_BASE)], [row(GT, c["fix"], **WAITING)], tmp_path)
+    if red:
+        assert len(problems) == 1 and "does not prove the defect" in problems[0], (lines, problems)
+    else:
+        assert problems == [] and lines[0].startswith("OK %s: it failed in run 777" % GT), (lines, problems)
+
+
+def test_a_filled_row_is_judged_on_the_linux_leg_alone(toy, tmp_path):
+    repo, c = toy
+    main, rows = [row(GT, c["fix"], **WAITING)], [row(GT, c["fix"], **ON_BASE)]
+    lines, problems = prove_against(repo, named_run(c, LINUX_ONLY), rows, main, tmp_path, os_name="linux")
+    assert problems == [] and lines[0].startswith("OK "), (lines, problems)
+    fake = named_run(c, LINUX_ONLY)
+    lines, problems = prove_against(repo, fake, rows, main, tmp_path, os_name="windows")
+    assert problems == [] and fake.calls == [], (lines, problems)
+    assert lines == ["%s: its filled proof is judged on the linux leg" % GT, NONE_HERE]
+
+
+def test_a_filled_windows_row_needs_its_windows_case(toy, tmp_path):
+    repo, c = toy
+    narrow = {"os": ["windows"], "why_os": "a windows-only mechanism"}
+    main, rows = [row(GT, c["fix"], **narrow, **WAITING)], [row(GT, c["fix"], **narrow, **ON_BASE)]
+    lines, problems = prove_against(repo, named_run(c, LINUX_ONLY), rows, main, tmp_path, os_name="windows")
+    assert len(problems) == 1 and "no failed case in an artifact of windows" in problems[0], (lines, problems)
+
+
+# -------------------------------------------------------------------- a gtest whose file does not compile on the old code
+
+
+ERROR = "/builds/src/dom/gtest/TestSuite.cpp:12:5: error: no member named 'Declared' in 'mozilla::Screen'"
+UNCOMPILED = {"red_on_old": RUN + "/job/5", "red_kind": "compile-on-base", "error": ERROR,
+              "why": "the accessor the test reads does not exist before the fix"}
+
+
+@pytest.mark.parametrize("change, message", [
+    (dict(why=None), "needs why"),
+    (dict(why=""), "field 'why' is empty or not one line"),
+    (dict(why="  "), "field 'why' is empty or not one line"),
+    (dict(error=None), "needs error"),
+    (dict(red_on_old=RUN), "names no job"),
+    (dict(test="tests/test_x.py::test_y"), "field 'why' is only for a gtest: row"),
+    (dict(test="xpcshell:dom/unit/test_x.js"), "compile-on-base is only for a compile: or gtest: row"),
+], ids=["no why", "empty why", "blank why", "no error", "no job", "pytest", "xpcshell"])
+def test_a_compile_on_base_gtest_row_says_why_and_shows_its_line(change, message):
+    made = {**row(GT, "a" * 40, **UNCOMPILED), **change}
+    made = {k: v for k, v in made.items() if v is not None}
+    got = reg.validate_row(made, "r[0]")
+    assert any(message in ln for ln in got), got
+
+
+@pytest.mark.parametrize("main", [[], [row(GT, "a" * 40, **WAITING)]], ids=["a new row", "a pending row filled"])
+def test_check_prints_every_compile_on_base_row_on_its_own_line(tmp_path, capsys, main):
+    code, out = check(tmp_path, capsys, [row(GT, "a" * 40, **UNCOMPILED)], main=main)
+    assert code == 0, out
+    (line,) = [ln for ln in out.splitlines() if ln.startswith("READ ")]
+    assert line == ("READ ci_regressions: 1 gtest row(s) stand on a compile error of the old code, not on a red test: "
+                    "%s (new in this change, why: %s)" % (GT, UNCOMPILED["why"]))
+
+
+def test_a_compile_on_base_row_of_main_is_counted_without_its_reason(tmp_path, capsys):
+    kept = row(GT, "a" * 40, **UNCOMPILED)
+    code, out = check(tmp_path, capsys, [kept], main=[kept])
+    assert code == 0, out
+    (line,) = [ln for ln in out.splitlines() if ln.startswith("READ ")]
+    assert line.endswith("not on a red test: %s" % GT), line
+
+
+def gtest_file(toy_repo, text):
+    path = Path(toy_repo) / "dom" / "gtest" / "TestSuite.cpp"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    for args in (["add", "dom/gtest/TestSuite.cpp"], ["-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", "commit", "-qm", "the gtest"]):
+        subprocess.run(["git", "-C", str(toy_repo), *args], check=True, capture_output=True)
+
+
+def uncompiled_run(c, log, labels=("ubuntu-24.04",)):
+    return FakeGh(["release-plan"], plan_files(c["parent"]), job_labels={"5": list(labels)}, logs={"5": log})
+
+
+WRAPPED = "TEST(Suite,\n     Name) {\n}\n"
+
+
+def test_a_compile_on_base_row_is_proved_by_the_log_of_its_job(toy, tmp_path):
+    repo, c = toy
+    gtest_file(repo, WRAPPED)
+    fake = uncompiled_run(c, "12:00:01 %s\n" % ERROR)
+    lines, problems = prove_against(repo, fake, [row(GT, c["fix"], **UNCOMPILED)], [], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: the build of job 5 failed with that error line" % GT), (lines, problems)
+
+
+@pytest.mark.parametrize("error, log, message", [
+    (ERROR, "12:00:01 another/TestOther.cpp:3:1: error: unrelated\n", "does not contain the error line"),
+    ("/builds/src/dom/TestOther.cpp:3:1: error: unrelated", None, "is not a compiler error of the test file"),
+    ("/builds/src/dom/gtest/MyTestSuite.cpp:3:1: error: another file", None, "is not a compiler error of the test file"),
+    ("clang++ -c /builds/src/dom/gtest/TestSuite.cpp -o TestSuite.o", None, "is not a compiler error of the test file"),
+    ("/builds/src/dom/gtest/TestSuite.cpp:12:5: warning: unused variable", None, "is not a compiler error of the test file"),
+], ids=["not in the log", "another file", "a longer name", "the command line", "a warning"])
+def test_no_other_line_of_the_run_proves_a_compile_on_base_row(toy, tmp_path, error, log, message):
+    repo, c = toy
+    gtest_file(repo, WRAPPED)
+    fake = uncompiled_run(c, "12:00:01 %s\n" % error if log is None else log)
+    lines, problems = prove_against(repo, fake, [row(GT, c["fix"], **{**UNCOMPILED, "error": error})], [], tmp_path)
+    assert len(problems) == 1 and message in problems[0], (lines, problems)
+
+
+def test_a_compile_on_base_row_whose_test_no_file_defines_is_red(toy, tmp_path):
+    repo, c = toy
+    gtest_file(repo, "TEST(Suite, Another) {}\n")
+    fake = uncompiled_run(c, ERROR)
+    lines, problems = prove_against(repo, fake, [row(GT, c["fix"], **UNCOMPILED)], [], tmp_path)
+    assert len(problems) == 1 and "no file of HEAD defines the case" in problems[0], (lines, problems)
+    assert [argv for argv in fake.calls if argv[0] == "gh"] == [], fake.calls
+
+
+def test_a_compile_on_base_row_is_judged_on_the_linux_leg(toy, tmp_path):
+    repo, c = toy
+    gtest_file(repo, WRAPPED)
+    fake = uncompiled_run(c, ERROR)
+    lines, problems = prove_against(repo, fake, [row(GT, c["fix"], **UNCOMPILED)], [], tmp_path, os_name="windows")
+    assert problems == [] and fake.calls == [], (lines, problems)
+    assert lines == ["%s: its compile proof is judged on the linux leg" % GT, NONE_HERE]

@@ -186,6 +186,10 @@ jobs:
         env:
           TAG: ${{ steps.engine.outputs.tag }}
         run: python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}"
+      # A row whose red run on the old code is still due ("pending") may enter a branch, never a publication.
+      - if: steps.asked.outputs.asked == 'yes'
+        name: no regression row is pending
+        run: python scripts/ci_regressions.py publishable --registry ci/regressions.json
       # THE ENGINE THE CORE NAMES IS PUBLISHED, with these very bytes.
       - if: steps.asked.outputs.asked == 'yes'
         name: the engine is published

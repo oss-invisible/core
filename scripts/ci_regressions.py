@@ -20,7 +20,13 @@ A row carries its proof in one of three ways, and the proof is made by the `regr
     (the ones already on main when that job began) hold them as history, both or neither, and keep them;
   - a `gtest:` or `xpcshell:` row (the engine's tests run on a build, not on a parent worktree) carries `red_on_old` (the URL of a red run,
     `<owner>/<repo>/actions/runs/<digits>[/job/<digits>]`) and `red_kind` "test-on-base": a run of the series from before the fix in
-    which the test failed. `check` requires both in a NEW row; the job checks them against the GitHub API (see `prove`);
+    which the test failed. `check` requires both in a NEW row; the job checks them against the GitHub API (see `prove`). While that run is
+    due, `red_on_old` is the word "pending" (with `red_kind` "test-on-base"): `check` counts and names the pending rows, `publishable` is red
+    while one is left, and a pending row can only become a run (the only field that then changes). A test that needs no build of the old code
+    is never pending. A `gtest:` whose test file does not compile on the old code (a new or a pending row) has `red_kind` "compile-on-base"
+    instead, with `red_on_old` (the run URL WITH `/job/<digits>`), `error` (the compiler's line, naming the test file and its line number)
+    and `why` (one line: why the test cannot be written on behaviour that also compiles on the old code): it shows less than a red test, so
+    `check` prints these rows by name on a line of their own, each new one with its `why`;
   - a `compile:` row carries `red_on_old` (the run URL WITH `/job/<digits>`), `red_kind` "compile-on-base" and `error` (the exact compiler
     error line, one line): the compiler flag is the guard, the job log of the old code is the proof. `check` requires all three, in any row.
 `red_kind` is `test-on-base`, `defect-run` (history only) or `compile-on-base`.
@@ -44,6 +50,8 @@ one test in it; without a title every test of the file counts).
         A new row (not in M) appended after the last row of M is red unless the end is its place (after the rows of its test file, else after
         those of the file that precedes it in alphabetical order): scripts/registry_row.py writes it there. Only where --root has that
         script: a repository opts in by having it, and the OK line says for which repository the places are checked and for which not.
+        Against M a pending row may change its `red_on_old` from "pending" to a run URL, and nothing else (a compile-on-base gtest row also
+        its `red_kind`, `error` and `why`).
         Against M a row may change its `fix`, and nothing else, when M's is not an ancestor of origin/main and the new one is, and, when
         M's commit can be read (or fetched from origin), both carry the same change (`git patch-id --stable`); the registry only grows
         against M (a row of M is in R with every field equal; the one
@@ -106,7 +114,10 @@ one test in it; without a title every test of the file counts).
 
     ci_regressions.py prove --registry R --main-registry M --repo OWNER/REPO [--root DIR] [--python PY] [--junit OUT] [--os linux|windows]
         the proof that a new row is red on old, made by GitHub and not by a person. The rows of R whose test id is not in M (a row of a
-        rename that carries `replaced.old` of M is the old row, not a new one) are the new rows. For each one whose `fix` is in OWNER/REPO
+        rename that carries `replaced.old` of M is the old row, not a new one) are the new rows. A pending row is not proved: one "PENDING"
+        line names it. A row that is pending in M and holds a run in R (a filled row) is proved as a new row is, wherever its `fix` is, and,
+        because the runs that were due are made together on the Linux leg, on that leg alone (a row that does not run on Linux: on Windows).
+        For each row whose `fix` is in OWNER/REPO
         (--root is a git clone of it): `git worktree add` a temporary tree at `<fix>^` (a sha the clone lacks is fetched; a sha that cannot be
         found is red); copy into it, from the head, only the row's test file and what the test imports from its own folder (helpers, data
         modules, transitively; "its own folder" is the folder of the test file, widened to its `tests/` folder when it sits under one:
@@ -157,12 +168,18 @@ one test in it; without a title every test of the file counts).
         PROVED: the system comes from the job's own `labels` (the runs-on labels in `gh api repos/<owner>/<repo>/actions/jobs/M`), never
         from its name; the words of a label (split at non-alphanumerics) `win` or `windows` name windows, `linux` or `ubuntu` name linux
         (`latitude-46600227913-1-win-x86_64`, `ubuntu-24.04`, `windows-latest`); with --os X the job must be of X, with no --os of one of
-        the row's `os`; labels that are empty, name no system or name both are red, with the labels read in the line. Whenever red_on_old names /job/M, `gh api
+        the row's `os`; labels that are empty, name no system or name both are red, with the labels read in the line. A `gtest:` row with
+        red_kind compile-on-base is proved as a `compile:` row, on the Linux leg (a row that does not run on Linux: on Windows), and only
+        when `error` is a compiler error of the file of HEAD that defines its `TEST(Suite, Name)`, with the line number. Whenever red_on_old names /job/M, `gh api
         repos/<owner>/<repo>/actions/jobs/M` must give run_id N: a job of another run is red. What cannot be decided is red: no
         such artifact, no matching case, a case that passed, a fix that the series commit contains, a gh or git that fails, a row without
         its fields. --os keeps only the rows whose `os` holds it (a row of the other system is not listed). One junit case per
         proved row goes to --junit (classname `regressions-prove`, a failure when red). The temporary trees are always removed. Exit 1
         when any row is red; with no new row it prints `OK ... no new row` and exits 0.
+
+    ci_regressions.py publishable --registry R [--registry ...]
+        what a publication requires of the registries: red (exit 1) while any row holds `red_on_old` "pending", one line per such row, and red
+        when a registry is missing or fails its schema.
 
 Every problem prints one line and the exit is 1; one `OK` line and exit 0 otherwise; a bad usage exits 2:
 
@@ -191,10 +208,12 @@ import ci_skips  # noqa: E402 - the judge's reader, from this file's own folder
 
 RULE = "ci-14 regression registry"
 OSES = ("linux", "windows")
-KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "error", "pr", "added", "replaced", "forced"}
+KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "error", "why", "pr", "added", "replaced", "forced"}
 REQUIRED = ("test", "defect", "fix", "pr", "added")
 HISTORY = ("red_on_old", "red_kind")  # a NEW pytest or tree: row carries neither (the parent-worktree proof is its proof); a NEW gtest:/xpcshell: row carries both
 RED_KINDS = ("test-on-base", "defect-run", "compile-on-base")
+PENDING = "pending"  # the red_on_old of a gtest:/xpcshell: row whose red run on the old code is still due: counted by check, refused by publishable
+PENDABLE = ("gtest", "xpcshell")
 _PYTEST = re.compile(r"^[\w./-]+\.py::\S+$")
 _TREE = re.compile(r"^tree:[\w./-]+\.py::\S+$")
 _GTEST = re.compile(r"^gtest:\w+\.[\w/]+$")
@@ -221,6 +240,15 @@ def kind_of(test: object) -> str | None:
         if rx.match(test):
             return name
     return None
+
+
+def is_pending(row: dict) -> bool:
+    return row.get("red_on_old") == PENDING
+
+
+def is_compile_gtest(row: dict) -> bool:
+    """A gtest: row whose proof is a compile error of its test file on the old code, not a red test."""
+    return kind_of(row.get("test")) == "gtest" and row.get("red_kind") == "compile-on-base"
 
 
 def node_path(test: str) -> str:
@@ -288,8 +316,16 @@ def validate_row(row: object, where: str) -> list[str]:
         out.append(_line(where, "field 'defect' is empty or not one line", "write the defect in one line"))
     for key, rx, form in (("fix", _FIX, "<owner>/<repo>@<40 hex>"), ("red_on_old", _RUN, "<owner>/<repo>/actions/runs/<digits>[/job/<digits>]"),
                           ("pr", _PR, "<owner>/<repo>#<digits>")):
+        if key == "red_on_old" and is_pending(row):
+            continue  # judged right below: a word and not a run
         if key in row and not (isinstance(row[key], str) and rx.match(row[key])):
             out.append(_line(where, "field %r is not of the form %s (%r)" % (key, form, row[key]), "write it as %s" % form))
+    if is_pending(row):
+        if kind_of(test) not in PENDABLE:
+            out.append(_line(where, "red_on_old %r is only for a gtest: or xpcshell: row" % PENDING,
+                             "give the proof this kind of row needs: only a test that needs a build of the old code can wait for its red run"))
+        elif row.get("red_kind") != "test-on-base":
+            out.append(_line(where, "a %s row has red_kind %r" % (PENDING, row.get("red_kind")), "use test-on-base: the run that is due is a red test"))
     if "red_kind" in row and row["red_kind"] not in RED_KINDS:
         out.append(_line(where, "field 'red_kind' is %r" % (row["red_kind"],), "use one of %s" % ", ".join(RED_KINDS)))
     if ("red_on_old" in row) != ("red_kind" in row):
@@ -307,11 +343,27 @@ def validate_row(row: object, where: str) -> list[str]:
             out.append(_line(where, "field 'red_kind' of a compile row is %r" % (row["red_kind"],), "use compile-on-base"))
         if "error" in row and not _text(row["error"]):
             out.append(_line(where, "field 'error' is empty or not one line", "write the exact compiler error line, as the job log prints it"))
+    elif is_compile_gtest(row):
+        missing = [k for k in ("red_on_old", "error", "why") if k not in row]
+        if missing:
+            out.append(_line(where, "a gtest row with red_kind compile-on-base needs %s" % ", ".join(missing),
+                             "add them: the run URL of the red job (with /job/<digits>), the exact compiler error line that names the test file, and "
+                             "`why` the test cannot be written on behaviour that also compiles on the old code"))
+        if isinstance(row.get("red_on_old"), str) and _RUN.match(row["red_on_old"]) and "/job/" not in row["red_on_old"]:
+            out.append(_line(where, "field 'red_on_old' of a compile-on-base row names no job (%r)" % (row["red_on_old"],),
+                             "write <owner>/<repo>/actions/runs/<digits>/job/<digits>, the job whose log holds the error"))
+        if "error" in row and not _text(row["error"]):
+            out.append(_line(where, "field 'error' is empty or not one line", "write the exact compiler error line, as the job log prints it"))
+        if "why" in row and not _text(row["why"]):
+            out.append(_line(where, "field 'why' is empty or not one line",
+                             "say in one line why the test cannot be written on behaviour that also compiles on the old code"))
     else:
         if "error" in row:
-            out.append(_line(where, "field 'error' is only for a compile: row", "remove it"))
+            out.append(_line(where, "field 'error' is only for a compile: row or a gtest: row with red_kind compile-on-base", "remove it"))
         if row.get("red_kind") == "compile-on-base":
-            out.append(_line(where, "red_kind compile-on-base is only for a compile: row", "use test-on-base or defect-run"))
+            out.append(_line(where, "red_kind compile-on-base is only for a compile: or gtest: row", "use test-on-base or defect-run"))
+    if "why" in row and not is_compile_gtest(row):
+        out.append(_line(where, "field 'why' is only for a gtest: row with red_kind compile-on-base", "remove it"))
     if "added" in row:
         added = row["added"]
         ok = isinstance(added, str) and bool(_DATE.match(added))
@@ -616,8 +668,17 @@ def _is_ancestor(root: Path, sha: str, of: str) -> bool:
     return _git_out(root, "merge-base", "--is-ancestor", sha, of).returncode == 0
 
 
+def _rows_as_on(main_registry: str | None) -> dict:
+    """{test: row} of main's registry, {} when there is none that can be read (every row then counts as new)."""
+    if main_registry is None or not Path(main_registry).exists():
+        return {}
+    old_rows, _ = load_registry(main_registry, "main registry")
+    return {r["test"]: r for r in old_rows or [] if isinstance(r.get("test"), str)}
+
+
 def check(registry: str, main_registry: str | None, root: Path, suites: str | None, python: str, tree_root: Path | None,
-          declared: list[str], repo: str | None = None) -> tuple[list[str], str]:
+          declared: list[str], repo: str | None = None, aside: list[str] | None = None) -> tuple[list[str], str]:
+    """(problems, the OK summary). `aside` takes the lines that are read on their own, whatever the verdict."""
     rows, problems = load_registry(registry)
     notes: list[str] = []
     if rows is None:
@@ -676,6 +737,13 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                     if new is not None:
                         if new != old:
                             changed = sorted(k for k in set(new) | set(old) if new.get(k) != old.get(k))
+                            # a pending row may become the row of its red run: the word changes to the run and nothing else does (prove judges the run)
+                            # (when the test does not compile on the old code, the row gains the compiler's line and the reason with it)
+                            filling = {"red_on_old", "red_kind", "error", "why"} if is_compile_gtest(new) else {"red_on_old"}
+                            if (is_pending(old) and set(changed) <= filling and "red_on_old" in changed and isinstance(new.get("red_on_old"), str)
+                                    and _RUN.match(new["red_on_old"])):
+                                notes.append("the pending proof of %s filled" % test)
+                                continue
                             was, now = _fix_of(old, repo), _fix_of(new, repo)
                             # the one field of a row of main that may change: a fix that main does not contain, for one that it does
                             if (changed == ["fix"] and has_head and was and now and _is_ancestor(root, now, "origin/main")
@@ -716,9 +784,10 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                         lacking = [k for k in HISTORY if k not in r]
                         if lacking:
                             problems.append(_line(where, "a new %s row lacks %s" % (kind, " and ".join(lacking)),
-                                                  "add red_on_old (the URL of a run of the series before the fix whose junit holds the failed case) and "
-                                                  "red_kind \"test-on-base\": the prove job checks them against the GitHub API"))
-                        elif r["red_kind"] != "test-on-base":
+                                                  "add red_on_old (the URL of a run of the series before the fix whose junit holds the failed case, or "
+                                                  "\"pending\" while that run is due) and red_kind \"test-on-base\": the prove job checks the run against the "
+                                                  "GitHub API"))
+                        elif r["red_kind"] != "test-on-base" and not is_compile_gtest(r):
                             problems.append(_line(where, "a new %s row has red_kind %r" % (kind, r["red_kind"]),
                                                   "use test-on-base: a new row is proved by a red run of the test on the series before its fix"))
                     elif kind != "compile" and carried:
@@ -801,7 +870,19 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                     problems.append(_line("%s row (%s)" % (registry, t), "the test is in no suite: no round runs it",
                                           "add its file to a suite of %s" % suites))
 
+    uncompiled = [r for r in rows if is_compile_gtest(r)]
+    if uncompiled and aside is not None:
+        # these rows stand on less than a red test, so the one who merges reads each new one with its reason
+        before = _rows_as_on(main_registry)
+        named = [str(r["test"]) if before.get(r["test"]) == r else "%s (new in this change, why: %s)" % (r["test"], r.get("why"))
+                 for r in uncompiled]
+        aside.append("READ ci_regressions: %d gtest row(s) stand on a compile error of the old code, not on a red test: %s"
+                     % (len(named), "; ".join(named)))
+
     summary = "%d row(s)" % len(rows)
+    waiting = [str(r.get("test")) for r in rows if is_pending(r)]
+    if waiting:
+        notes.append("%d pending (their red run on the old code is due before the publication): %s" % (len(waiting), ", ".join(waiting)))
     if notes:
         summary += "; " + "; ".join(notes)
     return problems, summary
@@ -1837,6 +1918,29 @@ def _prove_compile(row: dict, root: Path, run, os_name: str | None = None) -> tu
         shutil.rmtree(work, ignore_errors=True)
 
 
+def _error_names_the_test(row: dict, root: Path, run) -> str:
+    """"" when the row's `error` is a compiler error of the file that holds its test, else the reason. The file is read from HEAD and not from
+    the row: any other error of the same run would otherwise pass as the proof."""
+    suite, _, name = row["test"][len("gtest:"):].partition(".")
+    case = re.compile(r"\b(?:TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)\s*\(\s*%s\s*,\s*%s\s*\)" % (re.escape(suite), re.escape(name.partition("/")[0])))
+    found = _call(run, ["git", "-C", str(root), "grep", "-l", "-F", "-e", suite, "HEAD"])
+    if found.returncode not in (0, 1):
+        return "git could not search HEAD for the test file (exit %d): %s" % (found.returncode, found.stderr.strip()[-200:])
+    files: list[str] = []
+    for hit in found.stdout.splitlines():
+        text = _call(run, ["git", "-C", str(root), "show", hit])
+        if text.returncode == 0 and case.search(text.stdout):
+            files.append(hit.partition(":")[2])
+    if not files:
+        return "no file of HEAD defines the case %s, so no error line can be tied to it" % row["test"]
+    error = str(row.get("error"))
+    # a diagnostic names its file and line (`x.cpp:12:5: error:` or `x.cpp(12,5): error C2065:`); a command line that only lists the file is not one
+    located = any(re.search(r"(?<![\w.-])%s[:(]\d+" % re.escape(path.rsplit("/", 1)[-1]), error) for path in files)
+    if not located or not re.search(r"\berror\b", error, re.IGNORECASE):
+        return "`error` is not a compiler error of the test file (%s) with its line number: %r" % (", ".join(files), error)
+    return ""
+
+
 def _junit_hint(what: str) -> str:
     """The end of the fix line of a gtest:/xpcshell: row: the system whose junit lacks the failed case, when `what` names it."""
     m = re.search(r"no failed case in an artifact of (linux|windows)", what)
@@ -1850,6 +1954,9 @@ def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | 
         return _prove_pytest(row, root, python)
     if kind == "node":
         return _prove_node(row, root)
+    if is_compile_gtest(row):
+        why = _error_names_the_test(row, root, run)
+        return (False, why) if why else _prove_compile(row, root, run, os_name)
     if kind in ("gtest", "xpcshell"):
         return _prove_test_on_base(row, root, run, os_name)
     if kind == "compile":
@@ -1871,31 +1978,58 @@ def new_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], l
     return fresh, []
 
 
+def filled_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], list[str]]:
+    """(the rows of `rows` whose proof was pending on main's registry and is a run now, problems): `prove` judges them as it judges a new
+    row. A row that replaces a pending row of main (`replaced.old`) is that row under a new id."""
+    if main_registry is None or not Path(main_registry).exists():
+        return [], []
+    old_rows, problems = load_registry(main_registry, "main registry")
+    if old_rows is None:
+        return [], problems
+    waiting = {r.get("test") for r in old_rows if is_pending(r)}
+    return [r for r in rows if not is_pending(r) and (r.get("test") in waiting
+            or (isinstance(r.get("replaced"), dict) and r["replaced"].get("old") in waiting))], []
+
+
 def prove(registry: str, main_registry: str | None, repo: str, root: Path, python: str, junit: str | None,
           os_name: str | None = None, run=_run_cmd) -> tuple[list[str], list[str]]:
-    """(the lines to print, the problems). One line per new row; the problems are the red ones. `run(argv)` runs the `gh` and `git`
-    commands of the rows that are proved through the GitHub API."""
+    """(the lines to print, the problems). One line per new row and per row whose pending proof was filled; the problems are the red ones.
+    `run(argv)` runs the `gh` and `git` commands of the rows that are proved through the GitHub API."""
     rows, load_problems = load_registry(registry)
     if rows is None:
         return [], load_problems
     fresh, old_problems = new_rows(rows, main_registry)
+    if not old_problems:
+        filled, old_problems = filled_rows(rows, main_registry)
     if old_problems:
         return [], old_problems
     lines: list[str] = []
     problems: list[str] = []
     cases: list[tuple[str, str | None]] = []  # (test id, the failure text or None)
-    for row in fresh:
+    for row, late in [(r, False) for r in fresh] + [(r, True) for r in filled]:
         test = row.get("test")
         fix = row.get("fix")
         if not (isinstance(test, str) and isinstance(fix, str) and _FIX.match(fix)):
             continue  # check reports a malformed row; there is nothing to run
         if os_name is not None and os_name not in _oses(row):
             continue
+        if is_pending(row):
+            lines.append("PENDING %s: not proved yet, its red run on the old code is due before the publication" % test)
+            continue
         fix_repo, _, sha = fix.partition("@")
-        if fix_repo.lower() != repo.lower():
+        # a filled proof is judged here wherever its fix is: no other pull request ever saw the run
+        if not late and fix_repo.lower() != repo.lower():
             lines.append("%s: proved by %s's pull request (its fix %s is not in %s)" % (test, fix_repo, sha[:12], repo))
             continue
-        ok, what = _prove_one(row, root, python, run, os_name)
+        system = os_name
+        if late or is_compile_gtest(row):
+            # the runs that were due are made together, once, on the Linux leg, and a compile error is the log of one job: a row that runs on
+            # Linux is proved by that leg alone
+            system = "linux" if "linux" in _oses(row) else "windows"
+            if os_name not in (None, system):
+                lines.append("%s: its %s proof is judged on the %s leg" % (test, "filled" if late else "compile", system))
+                continue
+        ok, what = _prove_one(row, root, python, run, system)
         if ok:
             lines.append("OK %s: %s" % (test, what))
             cases.append((test, None))
@@ -1906,10 +2040,11 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
             else:
                 how = ("point red_on_old at a run of the series from before the fix (the series_commit of its release-plan must not contain it) "
                        "whose %s, or correct the row's `fix` sha"
-                       % ("job log holds `error`, with the job in the URL and a runs-on label that names the system proved" if kind_of(test) == "compile" else _junit_hint(what)))
+                       % ("job log holds `error`, with the job in the URL and a runs-on label that names the system proved"
+                          if kind_of(test) == "compile" or is_compile_gtest(row) else _junit_hint(what)))
             problems.append(_line("%s row (%s)" % (registry, test), what, how))
             cases.append((test, what))
-    if not fresh:
+    if not fresh and not filled:
         lines.append("OK ci_regressions prove: no new row")
     elif not cases and not problems:
         lines.append("OK ci_regressions prove: no new row to prove here")
@@ -1922,6 +2057,25 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
         Path(junit).parent.mkdir(parents=True, exist_ok=True)
         ET.ElementTree(suite).write(junit, encoding="utf-8", xml_declaration=True)
     return lines, problems
+
+
+# ---------------------------------------------------------------- what a publication requires
+
+
+def publishable(registries: list[str]) -> tuple[list[str], str]:
+    """(problems, the OK summary): a publication waits for every red run on the old code that is due, so one pending row in any of the
+    registries stops it; a registry that cannot be read or fails its schema stops it too, never "no pending row"."""
+    problems: list[str] = []
+    counted = 0
+    for path in registries:
+        rows, broken = load_registry(path)
+        problems.extend(broken)
+        for row in rows or []:
+            counted += 1
+            if is_pending(row):
+                problems.append(_line("%s row (%s)" % (path, row.get("test")), "its red run on the old code is still pending, so nothing is published",
+                                      "run the test on the code before its fix and write the run URL in red_on_old, in place of \"pending\""))
+    return problems, "%d row(s), none pending" % counted
 
 
 # ---------------------------------------------------------------- command line
@@ -1974,7 +2128,17 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--registry", required=True)
     i.add_argument("--os", dest="os_name", required=True, choices=OSES)
     i.add_argument("--kind", default="pytest", choices=["pytest"])
+    u = sub.add_parser("publishable")
+    u.add_argument("--registry", action="append", required=True)
     args = ap.parse_args(argv)
+    if args.mode == "publishable":
+        problems, summary = publishable(args.registry)
+        for line in problems:
+            print(line)
+        if problems:
+            return 1
+        print("OK ci_regressions publishable: %s" % summary)
+        return 0
     if args.mode == "ids":
         found, problems = ids(args.registry, args.os_name, args.kind)
         if found is None:
@@ -1996,7 +2160,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if problems else 0
     if args.mode == "check":
         root = args.root if args.root is not None else Path.cwd()
-        problems, summary = check(args.registry, args.main_registry, root, args.suites, args.python, args.tree_root, args.declared, args.repo)
+        aside: list[str] = []
+        problems, summary = check(args.registry, args.main_registry, root, args.suites, args.python, args.tree_root, args.declared, args.repo,
+                                  aside=aside)
+        for line in aside:
+            print(line)
         ok = "OK ci_regressions check: %s" % summary
     else:
         if any(not split_registry(item)[0] for item in args.registry):
