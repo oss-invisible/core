@@ -4,19 +4,22 @@ The engine may tell the commit and the DOMContentLoaded of a document late unles
 (`Page.setEarlySignals`, engine 80): the core turns the command on for as long as such a wait lasts, once per frame, and
 off when the last one ends, however it ends.
 
-A state machine fed by events, tested by feeding it events: no browser and no clock.
+Which engine that is comes from the connection (`Connection.browser_version`, set by `launch`), so no caller of
+`Lifecycle` can leave it out.
+
+A state machine fed by events, tested by feeding it events: no browser and no clock. The launch is the one with the
+fake browser on real pipes.
 """
 from __future__ import annotations
 
-import itertools
-import types
-
 import pytest
 
-from invisible_core.juggler import instance
+from _exit_support import a_session_without_a_proxy
+from invisible_core.juggler import connection
 from invisible_core.juggler.connection import EventListeners, ProtocolError
 from invisible_core.juggler.injected import FrameDetached
 from invisible_core.juggler.lifecycle import Lifecycle
+from test_a_launch_has_one_deadline import _Browser
 
 # The only time limit: what bounds a hang if a wait below is never answered.
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
@@ -35,8 +38,9 @@ ARRIVES = (("Page.navigationStarted", {"frameId": "F1", "navigationId": "N2"}),
 class Engine(EventListeners):
     """A connection that records the commands, and answers `Page.navigate` with `navigating`."""
 
-    def __init__(self, navigating=ARRIVES) -> None:
+    def __init__(self, navigating=ARRIVES, version="162.0") -> None:
         super().__init__()
+        self.browser_version = version
         self.sent: list = []
         self.replies: list = []
         self.navigating = navigating
@@ -63,10 +67,10 @@ class Engine(EventListeners):
             self.replies.append(on_done)
 
 
-def loaded(firefox="162.0", navigating=ARRIVES):
+def loaded(version="162.0", navigating=ARRIVES):
     """A page on a loaded document, frame F1, on an engine of this version."""
-    engine = Engine(navigating)
-    page = Lifecycle(engine, "S1", firefox=firefox)
+    engine = Engine(navigating, version)
+    page = Lifecycle(engine, "S1")
     for method, params in (
             ("Page.frameAttached", {"frameId": "F1"}),
             ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}),
@@ -143,11 +147,20 @@ def test_a_frame_that_leaves_during_the_wait_stops_asking():
     assert engine.sent == [ON, NAVIGATE, OFF]
 
 
-@pytest.mark.parametrize("firefox", ["156.0", "161.0.2", "0.0", ""])
-def test_an_older_engine_is_never_sent_the_command(firefox):
-    engine, page = loaded(firefox)
+@pytest.mark.parametrize("version", ["156.0", "159.0", "161.0.2"])
+def test_an_older_engine_is_never_sent_the_command(version):
+    engine, page = loaded(version)
     page.goto("http://x/2", frame_id="F1", until="domcontentloaded", timeout=None)
     assert engine.sent == [NAVIGATE]
+
+
+@pytest.mark.parametrize("version", [None, "", "0.0", "nightly"])
+def test_a_connection_that_does_not_say_its_version_is_an_error_never_a_silence(version):
+    """`0.0` is what `read_version` returns for a binary with no readable `application.ini`."""
+    engine, page = loaded(version)
+    with pytest.raises(RuntimeError, match="does not say the version of its browser"):
+        page.goto("http://x/2", frame_id="F1", until="domcontentloaded", timeout=None)
+    assert engine.sent == []
 
 
 class Reply:
@@ -167,25 +180,14 @@ def test_only_the_refusal_of_a_frame_that_left_is_ignored():
         heard(Reply(ProtocolError("Page.setEarlySignals: no method of that name")))
 
 
-def test_a_page_tells_its_lifecycle_the_version_of_the_browser(monkeypatch):
-    born: dict = {}
-
-    class Born:
-        def __init__(self, connection, session, **how) -> None:
-            born.update(how)
-
-        def wait_for_main_frame(self, timeout=None):
-            return "F1"
-
-        def wait_for_page_ready(self, timeout=None):
-            return None
-
-    monkeypatch.setattr(instance, "Lifecycle", Born)
-    for name in ("InjectedScript", "Actions", "PageActs"):
-        monkeypatch.setattr(instance, name, lambda *a, **kw: None)
-    context = instance.Context.__new__(instance.Context)
-    context.browser = types.SimpleNamespace(
-        conn=Engine(), version="162.0", _page_numbers=itertools.count(), session_seed=1, motion_budget_s=None,
-        layout="", replay=lambda session, dispatch: 0)
-    instance.Page(context, "S1", "T1")
-    assert born == {"firefox": "162.0"}
+def test_a_launched_connection_says_the_version_of_application_ini(tmp_path, monkeypatch):
+    (tmp_path / "application.ini").write_text("[App]\nVersion=162.0\n", encoding="utf-8")
+    browser = _Browser()
+    monkeypatch.setattr(connection, "_spawn_windows", browser.spawn)
+    monkeypatch.setattr(connection, "_spawn_posix", browser.spawn)
+    c = connection.launch(str(tmp_path / "firefox"), str(tmp_path / "profile"),
+                          proxy_command=a_session_without_a_proxy())
+    try:
+        assert c.browser_version == "162.0"
+    finally:
+        c.close()

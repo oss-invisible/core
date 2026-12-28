@@ -459,13 +459,9 @@ class Wait:
 class Lifecycle:
     """Follows a single page. Hooks into a `Connection`'s events."""
 
-    def __init__(self, connection, session: str, *, firefox: str = ""):
-        """`firefox` is the version of the browser: an engine older than `EARLY_SIGNALS_FIREFOX`, or one not named, is
-        never sent `Page.setEarlySignals`."""
+    def __init__(self, connection, session: str):
         self.c = connection
         self.session = session
-        major = firefox.split(".")[0]
-        self._early_signals = major.isdigit() and int(major) >= EARLY_SIGNALS_FIREFOX
         #: How many waits on each frame want its signals at once, and the lock that keeps that count and what the engine
         #: was told in one order. Never taken under `_cv`.
         self._early: dict = {}
@@ -692,10 +688,21 @@ class Lifecycle:
             except TargetClosedError:
                 pass  # the page or the browser is gone: whoever waits on it hears that
 
+    def _engine_has_early_signals(self) -> bool:
+        """Whether the browser of this connection has `Page.setEarlySignals`: the connection says its version, so no
+        caller can leave it out. ⛔ A connection that does not say it is an error, never a browser without the command:
+        every wait would then ask for nothing, and nothing would say so."""
+        version = getattr(self.c, "browser_version", None)
+        major = str(version or "").split(".")[0]
+        if not major.isdigit() or int(major) == 0:
+            raise RuntimeError("the connection does not say the version of its browser (%r), so whether to send "
+                               "Page.setEarlySignals cannot be decided" % (version,))
+        return int(major) >= EARLY_SIGNALS_FIREFOX
+
     def _signal_early(self, frame_id: str, wanted: bool) -> None:
         """A wait on a commit or on DOMContentLoaded of `frame_id` began (`wanted`) or ended. The engine is told when the
         first one begins and when the last one ends, and its reply is not waited for."""
-        if not self._early_signals:
+        if not self._engine_has_early_signals():
             return
         with self._early_lock:
             held = self._early.get(frame_id, 0)

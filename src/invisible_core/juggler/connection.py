@@ -686,6 +686,9 @@ class Connection(EventListeners):
         self.output: Optional[ProcessOutput] = None
         #: Whether the browser printed its readiness line, from `launch`.
         self.ready_seen = True
+        #: The version of the browser on the other end, from `launch` (`application.ini`). A page reads it for the
+        #: commands only some engines have; None, for a connection `launch` did not make, is an error there.
+        self.browser_version: Optional[str] = None
         #: The launch's deadline, from `launch`; no limit for a connection
         #: that `launch` did not make. Read by `startup_send`.
         self._startup = Deadline(None)
@@ -1851,6 +1854,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
             % (p.returncode, without_credentials(" ".join([executable] + argv)), coda, _linux_deps.startup_hint(executable)))
     c = Connection(to_browser, from_browser, p)
     c.ready_seen = seen
+    c.browser_version = _profile.read_version(executable)
     c.output = output
     c._startup = deadline
     # ⛔ THE FIRST COMMAND, ALWAYS. The engine's Juggler holds every proxied channel until it has been told what the
