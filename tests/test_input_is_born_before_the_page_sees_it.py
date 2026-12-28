@@ -50,17 +50,34 @@ def test_the_engine_is_given_the_period_the_hand_reports_on():
     assert _BASELINE["zoom.stealth.input.report_period_ms"] == REPORT_PERIOD_MS
 
 
-@pytest.mark.parametrize("seed", [1, 42, 4300, 987654])
-def test_with_the_tick_of_the_engine_an_event_is_as_old_as_on_retail(seed):
-    latency = InputLatency.from_seed(seed)
+def check_an_event_is_as_old_as_on_retail(latency, seed):
+    """What a page reads of one session's events against retail: the delivery the client declares, the part of a tick
+    the engine floors away, our own dispatch."""
     waits = random.Random(seed)
     draws = [latency.draw(n) for n in range(4000)]
-    # what a page reads: the delivery declared here, the part of a tick the engine floors away, our own dispatch
     ages = sorted(d + waits.uniform(0.0, TICK_MS) + waits.uniform(*OUR_DISPATCH_MS) for d in draws)
     for share, (low, high) in zip((0.1, 0.5, 0.9), RETAIL_AGE_MS):
         age = ages[int(share * (len(ages) - 1))]
         assert low <= age <= high, (share, age)
     assert min(draws) > 0.0 and max(draws) <= 30.0  # 0 is no birth for the engine
+
+
+@pytest.mark.parametrize("seed", [1, 42, 4300, 987654])
+def test_with_the_tick_of_the_engine_an_event_is_as_old_as_on_retail(seed):
+    check_an_event_is_as_old_as_on_retail(InputLatency.from_seed(seed), seed)
+
+
+#: The medians of the delivery the client declared while the engine did not floor the birth to the tick: each session
+#: drew one between these two, so that the whole age was the delivery.
+DELIVERY_MEDIANS_WITHOUT_THE_TICK_MS = (6.0, 11.0)
+
+
+@pytest.mark.parametrize("median_ms", DELIVERY_MEDIANS_WITHOUT_THE_TICK_MS)
+def test_the_age_check_rejects_the_delivery_declared_before_the_engine_floored_the_birth(median_ms):
+    """Known-bad: that delivery plus the tick of the engine makes every event older than on retail."""
+    old = InputLatency(seed=1, median_ms=median_ms, sigma=0.375)
+    with pytest.raises(AssertionError):
+        check_an_event_is_as_old_as_on_retail(old, 1)
 
 
 def test_every_key_event_carries_a_latency_when_the_session_has_one():

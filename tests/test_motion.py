@@ -313,6 +313,33 @@ def check_prediction_error_is_a_hand_s(direction: str, medians_by_axis: dict[str
         assert median <= high, f"{direction} {axis}: the median hand is predicted within {median:.3f} px, people {high}"
 
 
+PREDICTION_ERROR_MIN_PX = 0.05
+
+
+def check_not_predictable(errors_by_axis: dict[str, list[float]]) -> None:
+    """A cubic through four waypoints must not recover the fifth.
+
+    ``errors_by_axis`` maps "x" / "y" to |predicted - observed| in px, one entry
+    per predictable point. Checked per AXIS and not pooled, which is the whole
+    point: a tremor applied along the travel normal leaves the *other* screen
+    axis analytic whenever the movement is axis-aligned, and pooling the two
+    axes hides that behind the noisy one. Measured on the previous generator,
+    a horizontal movement gave a median x error of 0.025 px against 0.265 px on
+    y - the pooled median stayed comfortably above any threshold that the x
+    figure alone would have failed.
+    """
+    for axis, errors in errors_by_axis.items():
+        assert len(errors) > 200, f"{axis}: sample too small ({len(errors)})"
+        median = _pct(errors, 0.5)
+        assert median > PREDICTION_ERROR_MIN_PX, (
+            f"{axis}: median prediction error {median:.3e} px - that axis is a formula"
+        )
+        precise = sum(1 for v in errors if v < 1e-6) / len(errors)
+        assert precise < 0.01, (
+            f"{axis}: {precise:.1%} of points predicted to floating-point precision"
+        )
+
+
 def check_every_waypoint_is_displaced(clean: int, total: int) -> None:
     """Displacing a random SUBSET is the same break in a slower form.
 
@@ -1202,6 +1229,49 @@ def test_the_prediction_check_rejects_what_no_hand_draws(direction, pts, noise_p
     movements = [_minimum_jerk(*pts, noise_px=noise_px, rng=rng) for _ in range(30)]
     with pytest.raises(AssertionError, match="the median hand is predicted within"):
         check_prediction_error_is_a_hand_s(direction, _prediction_medians([movements]))
+
+
+@pytest.mark.parametrize(
+    "label,pts",
+    [
+        ("horizontal", (100.0, 400.0, 800.0, 400.0)),
+        ("vertical", (400.0, 100.0, 400.0, 600.0)),
+        ("diagonal", (100.0, 120.0, 800.0, 460.0)),
+    ],
+)
+def test_waypoints_are_not_predictable_from_their_neighbours(label, pts):
+    style = style_for_seed(3)
+    errors: dict[str, list[float]] = {"x": [], "y": []}
+    for i in range(60):
+        path = CursorMotion(3, style=style).path(*pts, index=i)
+        points = [(w.x, w.y, w.t_ms) for w in path]
+        for axis, name in ((0, "x"), (1, "y")):
+            errors[name].extend(centred_prediction_errors(points, axis))
+    check_not_predictable(errors)
+
+
+def test_the_prediction_check_rejects_the_legacy_generator():
+    """Known-bad: every legacy x is predicted to floating-point dust.
+
+    x there is a cubic polynomial sampled at a uniform parameter, and the cubic
+    through any four of those samples IS that polynomial - so four events give
+    the control polygon and every remaining event for free.
+    """
+    rng = random.Random(77)
+    errors: dict[str, list[float]] = {"x": [], "y": []}
+    for _ in range(30):
+        x0, y0, x1, y1 = _endpoints(rng)
+        if abs(x1 - x0) < 200:
+            continue
+        base, jit = legacy_curve(rng, x0, y0, x1, y1)
+        points = [(p[0], q[1], float(i)) for i, (p, q) in enumerate(zip(base, jit))]
+        errors["x"].extend(centred_prediction_errors(points, 0))
+        errors["y"].extend(centred_prediction_errors(points, 1))
+    assert _pct(errors["x"], 0.5) < 1e-6, (
+        f"legacy median x prediction error {_pct(errors['x'], 0.5):.3e} px"
+    )
+    with pytest.raises(AssertionError):
+        check_not_predictable(errors)
 
 
 def _clean_waypoint_counts(jitter_probability: float | None = None):
