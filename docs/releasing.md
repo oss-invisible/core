@@ -27,7 +27,10 @@ A rule about these workflows lives here; other files link to it.
   (`.github/actions/engine-candidate`).
 - The merge queue and a push to `main` reuse a verdict already given on the same whole tree (`scripts/ci_reuse_verdict.py`). A
   run is reused only if it is a green `ci.yml` run of this repository (never of a fork), of a pull request or of the queue, on
-  that tree, that ran every job green (a run that reused skipped some, so it is reused by nobody) and recorded today's key
+  that tree, that ran every job green (a run that reused skipped some, so it is reused by nobody). A pull request's run
+  executes the merge of its head with its base, so it counts only if GitHub says that merge is of that very tree too, of a
+  pull request toward `main`; a run of the queue counts only if it is one of the queue of `main`. Where GitHub does not say,
+  nothing is reused. The run also recorded today's key
   (`scripts/ci_round_key.py`: the tree, the image of every machine the round runs on, which the job `images` reads, the versions
   each install command of the round would get, resolved one command at a time since the core has no lock file, what a job
   downloads by a moving name, and for the wrapper's jobs the wrapper's commit). A push to `main` also needs the green
@@ -48,13 +51,16 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
    number (`--release` of the series' `tools/open_defects.py`), the engine is published with the bytes of the seal, a green
    round of the package proved a core of this very tree on that engine, judged with the list of the package's main
    (`scripts/ci_package_round.py`: without one the upload does not start and the command that starts a round is printed),
-   and the ledger admits the version.
+   the three packages that pin the core followed the release before this one (`scripts/release_line.py followed`: red until
+   the list of the three is what the `project.dependencies` of the organization's public repositories write, and until
+   the newest version an install takes of each of them, on the line of the engine, pins with one plain `==` a core the index
+   serves that is not older; the command that starts its core-follow is printed, and a yanked core version does not have to
+   be followed), and the ledger admits the version.
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
 
-3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. `follow` starts
-   the core-follow workflow of the three packages that pin the core, with the version just published, and waits for them
-   (`scripts/ci_follow.py`). Red there holds nothing back. Its token is the follow App's, read from the `pypi` environment
-   (`vars.FOLLOW_CLIENT_ID`, `secrets.FOLLOW_APP_KEY`); without it the job prints the commands to run by hand.
+3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. No job starts the packages
+   that pin the core: each of those repositories has its own `core-follow`, started by hand (`gh workflow run core-follow
+   -R oss-invisible/<repository> -f expect=<version>`), and the next release of the core is red in `gate` until they followed.
 4. `release`, last: the tag `v<version>` and the release page, with the files, published once (releases are immutable).
 5. `main-says-the-index`: the default branch carries the number and the ledger entry of what has just been published (the
    entry may wait in its own pull request). Red here holds nothing that has gone out: it says that a pull request is missing.
@@ -84,7 +90,8 @@ publication is made of, the number included, and by hand.
 - A pull request to a release line that asks for a release is judged as that release.
 - Every other run is a **replay**: the tree of the newest `v*` tag, with `scripts/`, `.github/` and `ci/py-lock/` of the
   change laid over it (the step prints which files are whose). It is how a change of the road is run before it is needed.
-  An open known defect is reported in a replay and does not stop it; every other road stops on it.
+  An open known defect is reported in a replay and does not stop it, and so is the answer about the round of the package (the
+  record of a version already out may be gone); every other road stops on both.
 
 A replay needs the artifacts of the last release (GitHub keeps the series' `release-plan` and this repository's
 `package-dist` for a limited time): after they expire it is red until a new version is out.
@@ -117,7 +124,7 @@ this repository it runs only with the repository variable `WORKFLOW_GUARD` set t
 | `guard.yml` | pull_request, merge_group | guard | - | - |
 | `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
 | `publish-dry-run.yml` | pull_request (branches: main, release/**; paths: .github/workflows/publish.yml, .github/workflows/publish-dry-run.yml, .github/workflows/user-install.yml, .github/actions/**, scripts/**, ci/py-lock/**, ci/wrapper-proof.json, src/invisible_core/_version.py, src/invisible_core/release.py, src/invisible_core/seal.json, pyproject.toml), workflow_dispatch | plan, dry-run (calls publish.yml) | - | - |
-| `publish.yml` | workflow_call, push (branches: release/**), workflow_dispatch | already-published, gate, rehearse, upload, on-index, user-install (calls user-install.yml), follow, release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
+| `publish.yml` | workflow_call, push (branches: release/**), workflow_dispatch | already-published, gate, rehearse, upload, on-index, user-install (calls user-install.yml), release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
 | `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |
 | `retail-window-geometry.yml` | push (branches: main; paths: captures/WINDOW_GEOMETRY_REQUEST.json), pull_request (paths: captures/WINDOW_GEOMETRY_REQUEST.json) | request, capture, judge | - | - |
 | `sheets.yml` | push (branches: main; paths: scripts/sheets/**, .github/workflows/sheets.yml), pull_request (paths: scripts/sheets/**, .github/workflows/sheets.yml) | tests, bite, verdict | verdict: tests, bite | - |

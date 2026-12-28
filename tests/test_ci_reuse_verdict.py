@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -31,6 +32,9 @@ REPO = "oss-invisible/core"
 SHA = "a" * 40
 TREE = "f" * 40
 QUEUE = "refs/heads/gh-readonly-queue/main/pr-1-abc"
+HEAD = "e" * 40       # the head of the pull request
+BASE = "b" * 40       # the commit of main it was merged with
+MERGE = "9" * 40      # the merge of the two: what a pull request's run executes
 
 
 def _load():
@@ -45,13 +49,33 @@ rv = _load()
 
 def _run(run_id=7, **over):
     run = {"id": run_id, "event": "merge_group", "head_sha": SHA, "conclusion": "success", "head_repository": {"full_name": REPO}, "html_url": f"https://x/runs/{run_id}",
-           "path": ".github/workflows/ci.yml", "head_commit": {"tree_id": TREE}}
+           "path": ".github/workflows/ci.yml", "head_commit": {"tree_id": TREE}, "head_branch": "gh-readonly-queue/main/pr-1-abc"}
     run.update(over)
     return run
 
 
+def _declared() -> dict:
+    """{job: how many runs of it a complete round shows}, read from ci.yml: one per leg of a matrix, at least one of a called workflow."""
+    found = {}
+    for key, job in yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"].items():
+        matrix = (job.get("strategy") or {}).get("matrix") or {}
+        found[job.get("name") or key] = math.prod(len(values) for values in matrix.values())
+    return found
+
+
 def _jobs(wrapper: str = "success", *extra: tuple[str, str]):
-    names = [("short / short", "success"), ("gate", "success")]
+    """The jobs of a run as GitHub lists them: every job of ci.yml with its legs, the two wrapper callers as `wrapper` says, and `extra`."""
+    ci = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
+    names = [("short / short", "success")]
+    for job, legs in _declared().items():
+        if job == "short" or job in rv.WRAPPER_CALLERS:
+            continue
+        if ci[job].get("uses"):
+            names.append((f"{job} / {job}", "success"))
+        elif (ci[job].get("strategy") or {}).get("matrix"):
+            names += [(f"{job} ({leg})", "success") for leg in range(legs)]
+        else:
+            names.append((job, "success"))
     if wrapper:
         names += [("wrapper-on-this-core / wrapper-on-this-core (ubuntu-latest)", wrapper), ("wrapper-unit-on-this-core / wrapper-unit-on-this-core (windows-latest, 1)", wrapper)]
     else:  # a skipped reusable call shows as one job with the caller's name alone
@@ -63,12 +87,35 @@ KEYS = {"core": "c" * 64, "wrapper": "d" * 64, "parts": {"core": {"tree": TREE}}
 RECORDED = [("core-round-" + KEYS["core"], False), ("wrapper-round-" + KEYS["wrapper"], False)]
 
 
-def _get(runs, jobs=(), artifacts=RECORDED):
+def _called(sha=MERGE, ref="refs/pull/1/merge", name="short.yml"):
+    """One of the workflows of this repository a run called, as GitHub lists it in `referenced_workflows`."""
+    return {"path": f"{REPO}/.github/workflows/{name}@{sha}", "ref": ref, "sha": sha}
+
+
+#: A workflow of another repository, pinned: GitHub gives it no `ref`, and it says nothing about the merge that ran.
+FOREIGN = {"path": "oss-invisible/playwright/.github/workflows/linux-deps.yml@" + "8" * 40, "sha": "8" * 40}
+
+
+def _github(tree=TREE, parents=(BASE, HEAD), base=("main", REPO), compare="ahead"):
+    """What GitHub says of the merge a pull request's run executed: the commit, the pull request's base, and where main is from it."""
+    return {"commit": {"tree": {"sha": tree}, "parents": [{"sha": p} for p in parents]},
+            "pull": {"base": {"ref": base[0], "repo": {"full_name": base[1]}}}, "compare": {"status": compare}}
+
+
+def _get(runs, jobs=(), artifacts=RECORDED, github=None):
     """GitHub as the script asks it. `runs` are the runs there are; `jobs` and `artifacts` are one list for all of them, or one per run id."""
     def of(table, run_id):
         return table.get(run_id, []) if isinstance(table, dict) else table
 
+    said = github or _github()
+
     def get(url):
+        if url == f"{rv.API}/repos/{REPO}/git/commits/{MERGE}":
+            return said["commit"]
+        if url == f"{rv.API}/repos/{REPO}/pulls/1":
+            return said["pull"]
+        if url.startswith(f"{rv.API}/repos/{REPO}/compare/{BASE}...main"):
+            return said["compare"]
         if "/runs/" in url and "/jobs" in url:
             mine = of(jobs, int(re.search(r"/runs/(\d+)/", url).group(1)))
             return {"total_count": len(mine), "jobs": list(mine)}
@@ -97,6 +144,7 @@ def test_the_wrapper_is_not_reused_when_the_merge_group_skipped_it():
 
 def test_the_wrapper_is_not_reused_unless_both_callers_ran():
     jobs = [j for j in _jobs() if not j["name"].startswith("wrapper-unit-on-this-core")]
+    jobs.append({"name": "wrapper-unit-on-this-core", "conclusion": "skipped"})
     assert _decide(_get([_run()], jobs)) == (True, False)
 
 
@@ -110,6 +158,31 @@ def test_the_wrapper_is_not_reused_unless_both_callers_ran():
     [],
 ])
 def test_nothing_is_reused_from_a_run_that_did_not_run_every_job_green(jobs):
+    assert _decide(_get([_run()], jobs)) == (False, False)
+
+
+def test_the_table_of_the_jobs_is_the_one_ci_yml_declares():
+    assert rv.JOBS == _declared()
+
+
+@pytest.mark.parametrize("job", ["tests", "default-selection-stays-inside", "wide-judge-piece", "msix-host", "user-install", "gate",
+                                 "wrapper-on-this-core"])
+def test_nothing_is_reused_from_a_run_that_lacks_a_job_or_a_leg_of_one(job):
+    jobs = _jobs()
+    mine = [j for j in jobs if j["name"] == job or j["name"].startswith((job + " (", job + " / "))]
+    if job in ("user-install", "wrapper-on-this-core"):   # a called workflow: how many jobs it has is its own affair, none is a lack
+        jobs = [j for j in jobs if j not in mine]
+    else:
+        jobs.remove(mine[-1])
+    assert _decide(_get([_run()], jobs)) == (False, False)
+
+
+@pytest.mark.parametrize("job", ["tests", "default-selection-stays-inside", "wide-judge-piece", "images"])
+def test_a_leg_listed_twice_does_not_stand_in_for_one_that_is_missing(job):
+    jobs = _jobs()
+    mine = [j for j in jobs if j["name"].startswith((job + " (", job + " / "))]
+    jobs.remove(mine[-1])
+    jobs.append(dict(mine[0]))
     assert _decide(_get([_run()], jobs)) == (False, False)
 
 
@@ -176,7 +249,7 @@ def test_of_two_runs_of_the_sha_the_one_with_todays_key_is_taken():
 
 
 def _pr(run_id=5, **over):
-    return _run(run_id, **{"event": "pull_request", "head_sha": "e" * 40, **over})
+    return _run(run_id, **{"event": "pull_request", "head_sha": HEAD, "referenced_workflows": [_called(), _called(name="user-install.yml"), FOREIGN], **over})
 
 
 def _from_the_queue(get, keys=KEYS):
@@ -237,6 +310,44 @@ def test_the_wrapper_may_come_from_another_run_than_the_core_and_both_are_named(
     assert answer == (True, True) and used == [{"run": 6, "tree": TREE}]
     answer, used, _ = _from_the_queue(_get([_pr(5), _pr(6)], {5: _jobs(), 6: _jobs(wrapper="")}, {5: RECORDED, 6: RECORDED[:1]}))
     assert answer == (True, True) and used == [{"run": 6, "tree": TREE}, {"run": 5, "tree": TREE}]
+
+
+@pytest.mark.parametrize("github", [
+    _github(base=("release/x", REPO)),                # the twin pull request: the same head, toward another branch
+    _github(tree="0" * 40),                           # its base rewrote the workflows: the head is main's tree, the merge that ran is not
+    _github(parents=(BASE, "1" * 40)),                # the merge is not the one of the head of the run
+    _github(parents=(BASE,)),
+    _github(base=("main", "someone/core")),
+    _github(compare="diverged"),                      # retargeted to main after the run: its base was never on main
+    _github(compare="behind"),
+    {**_github(), "pull": {}},                        # GitHub does not say the base
+    {**_github(), "commit": {}},
+    {**_github(), "compare": {}},
+])
+def test_the_queue_reuses_nothing_of_a_pull_request_whose_merge_is_not_of_this_tree_toward_main(github):
+    answer, used, _ = _from_the_queue(_get([_pr()], _jobs(), github=github))
+    assert answer == (False, False) and used == []
+
+
+@pytest.mark.parametrize("called", [
+    None,                                                            # GitHub does not list what the run called
+    [],
+    [FOREIGN],
+    [_called(ref=None)],                                             # pinned by sha: not the merge of a pull request
+    [_called(ref="refs/heads/main")],
+    [_called(), _called(ref=None, name="user-install.yml")],         # a part of this repository that is not of that merge
+    [_called(), _called(sha="7" * 40, name="user-install.yml")],
+    [_called(), _called(ref="refs/pull/2/merge", name="user-install.yml")],
+])
+def test_the_queue_reuses_nothing_of_a_pull_request_whose_merge_github_does_not_name(called):
+    answer, used, _ = _from_the_queue(_get([_pr(referenced_workflows=called)], _jobs()))
+    assert answer == (False, False) and used == []
+
+
+@pytest.mark.parametrize("branch", ["gh-readonly-queue/release/80.x/pr-1-abc", "gh-readonly-queue/mainline/pr-1-abc", "main", None])
+def test_the_queue_reuses_nothing_of_a_run_of_the_queue_of_another_branch(branch):
+    answer, used, _ = _from_the_queue(_get([_run(head_branch=branch)], _jobs()))
+    assert answer == (False, False) and used == []
 
 
 def test_no_tree_today_reuses_nothing():

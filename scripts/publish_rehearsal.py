@@ -41,7 +41,6 @@ NOT_REHEARSED: dict[str, tuple[str, str]] = {
     "record": ("the entry of the version in PUBLISHED.json is committed and pushed, or waits in a pull request of its own", "seconds"),
     "tag": ("GitHub creates the tag: its rules are read here, the creation is not tried", "seconds"),
     "release": ("GitHub creates the release page with the signed files", "seconds"),
-    "follow": ("the packages that pin the core are started with the new version and waited for", "up to 90 minutes"),
 }
 
 # Rules of a tag ruleset that cannot stop the creation of a new tag.
