@@ -3422,6 +3422,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_allowed_skips_judge.py::test_a_module_skipped_as_a_whole_everywhere_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test file skipped as a whole in every job left the round green: the release gate's own tests ran in no job, because their build backend was not installed, and the paths in them had gone stale",
+  "fix": "oss-invisible/core@f07123f5c34bbbf2889b66195080dd9455c63117",
+  "pr": "oss-invisible/core#553",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_a_release_pull_request_under_any_branch_name_is_judged",
   "os": [
    "linux",
