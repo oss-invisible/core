@@ -445,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         wrong = check(Path(args.root), args.short_check, args.exceptions, args.round, args.images_job, args.external_labels)
     for line in wrong:
-        print(f"::error::{line}")
+        print(f"::error::{line} Rule: the workflow rules listed at the top of .github/actions/workflow-rules/rules.py")
     if not wrong:
         print("workflow rules: kept")
     return 1 if wrong else 0
