@@ -7,6 +7,11 @@ A rule about these workflows lives here; other files link to it.
 - Every round starts with the short check, `short.yml` (the job `short` of `ci.yml`): what only reads files. Every job that
   proves something waits for it: a red there starts nothing else.
 - A pull request runs `ci.yml`; `gate` is the check the branch protection asks for.
+- The long suites run in parts, each on its own machine: `tests` and both `default-selection-stays-inside` jobs, the wrapper's
+  unit suite (`scripts/ci_unit_part.py`: one job judges the junit of all its parts) and the zone names. Which test is in which
+  part does not change what runs.
+- A pull request that raises the number of the core is green only with a round of the package on a core of that very tree
+  (the job `package-round`, `scripts/ci_package_round.py`; it prints the command that starts one).
 - A push of a branch that is not `main`, a `release/*` or an engine line runs `branch.yml`, which calls `short.yml` and
   nothing else: the whole round starts when a pull request is opened. The branch round stands aside where an open pull
   request of the branch covers the pushed commit (`scripts/ci_branch_route.py`: GitHub says it is mergeable); a pull
@@ -34,10 +39,15 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
 1. `gate`: the version is asked for (`scripts/release_line.py decide`), `ci/wrapper-proof.json` names a wrapper commit that
    pins it and a green run of the series that ran it, a green round of the line tested the same tree, the signature of its
    files holds (`.github/actions/verify-verdict`), the number is the engine's, no known defect is open for the engine's
-   number (`--release` of the series' `tools/open_defects.py`), the engine is published with the bytes of the seal, and the
-   ledger admits the version.
+   number (`--release` of the series' `tools/open_defects.py`), the engine is published with the bytes of the seal, a green
+   round of the package proved a core of this very tree on that engine, judged with the list of the package's main
+   (`scripts/ci_package_round.py`: without one the upload does not start and the command that starts a round is printed),
+   and the ledger admits the version.
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
-3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does.
+3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. `follow` starts
+   the core-follow workflow of the three packages that pin the core, with the version just published, and waits for them
+   (`scripts/ci_follow.py`). Red there holds nothing back. Its token is the follow App's, read from the `pypi` environment
+   (`vars.FOLLOW_CLIENT_ID`, `secrets.FOLLOW_APP_KEY`); without it the job prints the commands to run by hand.
 4. `release`, last: the tag `v<version>` and the release page, with the files, published once (releases are immutable).
 5. `main-says-the-index`: the default branch carries the number and the ledger entry of what has just been published (the
    entry may wait in its own pull request). Red here holds nothing that has gone out: it says that a pull request is missing.
@@ -63,15 +73,15 @@ this repository it runs only with the repository variable `WORKFLOW_GUARD` set t
 |---|---|---|---|---|
 | `branch.yml` | push (branches-ignore: main, engine/**, gh-readonly-queue/**, release/**, probe/**, proof/**, study/**, caccia/**, hunt/**) | route, ci (calls short.yml), verdict | verdict: route, ci | - |
 | `chain-guard.yml` | push (branches: main; paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml), pull_request (paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml) | tests, bite, verdict | verdict: tests, bite | - |
-| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, images, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, user-install (calls user-install.yml), gate | gate: noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, short | the merge (required check `gate`) |
+| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, images, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), package-round, wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, user-install (calls user-install.yml), gate | gate: noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, short | the merge (required check `gate`) |
 | `guard.yml` | pull_request, merge_group | guard | - | - |
 | `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
-| `publish.yml` | push (branches: release/**), workflow_dispatch | already-published, gate, upload, on-index, user-install (calls user-install.yml), release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
+| `publish.yml` | push (branches: release/**), workflow_dispatch | already-published, gate, upload, on-index, user-install (calls user-install.yml), follow, release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
 | `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |
 | `retail-window-geometry.yml` | push (branches: main; paths: captures/WINDOW_GEOMETRY_REQUEST.json), pull_request (paths: captures/WINDOW_GEOMETRY_REQUEST.json) | request, capture, judge | - | - |
 | `sheets.yml` | push (branches: main; paths: scripts/sheets/**, .github/workflows/sheets.yml), pull_request (paths: scripts/sheets/**, .github/workflows/sheets.yml) | tests, bite, verdict | verdict: tests, bite | - |
 | `short.yml` | workflow_call | short | - | - |
 | `user-install.yml` | workflow_call, workflow_dispatch, pull_request (paths: PUBLISHED.json) | install | - | - |
 | `wrapper-on-this-core.yml` | workflow_call | linux-deps (calls linux-deps.yml), wrapper-on-this-core | - | - |
-| `wrapper-unit-on-this-core.yml` | workflow_call | wrapper-unit-on-this-core | - | - |
+| `wrapper-unit-on-this-core.yml` | workflow_call | wrapper-unit-part, wrapper-unit-on-this-core | - | - |
 <!-- workflow-map:end -->
