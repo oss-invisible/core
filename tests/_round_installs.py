@@ -11,7 +11,7 @@ OTHER_INSTALLERS = re.compile(r"(?<![`\w-])(?:apt(?:-get)?(?: [^\s;&|]+)*? insta
 # The programs of Python that install from an index are read the other way round: every part of a line that names one is a
 # `pip install` this reader reads in full, or a line of NOT_AN_INSTALL. Anything else is refused, so a form nobody thought of
 # (`pip --quiet install`, `python -mpip`, `uv run --with`) is red instead of unseen.
-PYTHON_INSTALLERS = re.compile(r"(?<![\w-])(?:-mpip|pip[\d.]*|pipx|uvx?)(?![\w-])")
+PYTHON_INSTALLERS = re.compile(r"(?:(?<![\w-])(?:-[A-Za-z]*m|get-)?|(?<=:-))(?:pip[\d.]*|pipx|uvx|uv)(?![\w-])", re.I)
 PIP_INSTALL = re.compile(r"(?<![`\w-])pip3? install(?![\w-])")
 #: Every part of the round that names one of them and installs nothing, whole.
 NOT_AN_INSTALL = (
@@ -63,7 +63,7 @@ def parts_of(script: str):
         if line.strip().startswith("#"):
             continue
         tree = "wrapper/" if re.match(r"\s*\(\s*cd wrapper\s*&&", line) else ""
-        for part in re.split(r"\s#|;|&&|\|\||\s\|\s|\s\d?>>?", line):
+        for part in re.split(r"\s#|;|&&|\|\||\s\|\s|\s\d?>>?|(?<![>&])&(?![>&])", line):
             yield part.strip(), tree
 
 

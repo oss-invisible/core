@@ -325,11 +325,22 @@ def test_every_install_of_the_round_has_its_own_set_in_the_key():
     ("uv pip sync requirements.txt", "not an install the key can name"),
     ("uv run --with ruff ruff check .", "not an install the key can name"),
     ("uv --quiet pip install ruff", "not an install the key can name"),
+    ("PIP install ruff", "not an install the key can name"),
+    ("python -Impip install ruff", "not an install the key can name"),
+    ("python -mpipx run build", "not an install the key can name"),
+    ("python get-pip.py ruff", "not an install the key can name"),
+    ("curl https://bootstrap.pypa.io/get-pip.py | python", "not an install the key can name"),
+    ("${PIP:-pip} install ruff", "not an install the key can name"),
 ])
 def test_an_install_without_its_set_is_caught(script, fault):
     runs, calls = _round()
     faults, _ = unresolved(runs + [(".github/workflows/ci.yml", "set -e\n" + script + "\n")], calls)
     assert len(faults) == 1 and fault in faults[0], faults
+
+
+def test_each_side_of_a_single_ampersand_is_a_command_of_its_own():
+    assert [command for command, _ in installs_of("pip install a & pip3 install b")] == ["pip install a", "pip3 install b"]
+    assert [command for command, _ in installs_of("pip install a 2>&1")] == ["pip install a"]
 
 
 def test_every_line_that_installs_nothing_is_a_line_of_the_round():
