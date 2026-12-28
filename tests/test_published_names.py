@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 import yaml
@@ -94,18 +95,28 @@ def repo(tmp_path):
     return Repo(tmp_path / "repo")
 
 
+def merged_pull(title="a change", body="what it does", branch="work"):
+    return {"number": 7, "title": title, "body": body, "head": {"ref": branch}}
+
+
 class GitHub:
-    """What the public API answers to "the pull requests of this commit"; every request is kept."""
+    """What the public API answers, as the real one does: the commits of a pull request from a fork name no pull request
+    until it is merged (`pulls`, by commit), its number gives it at any time (`numbered`); every request is kept."""
 
     def __init__(self):
-        self.pulls, self.asked, self.down = {}, [], False
+        self.pulls, self.numbered, self.asked, self.down = {}, {7: merged_pull()}, [], False
 
     def __call__(self, request, timeout=None):
         self.asked.append(request)
         if self.down:
             raise OSError("vexillum: no answer")
-        commit = request.full_url.split("/commits/")[1].split("/")[0]
-        return io.BytesIO(json.dumps(self.pulls.get(commit, [])).encode())
+        url = request.full_url
+        if "/commits/" in url:
+            return io.BytesIO(json.dumps(self.pulls.get(url.split("/commits/")[1].split("/")[0], [])).encode())
+        number = int(url.split("/pulls/")[1])
+        if number not in self.numbered:
+            raise HTTPError(url, 404, "vexillum: Not Found", {}, None)
+        return io.BytesIO(json.dumps(self.numbered[number]).encode())
 
 
 @pytest.fixture
@@ -152,9 +163,10 @@ def push(repo, ref="refs/heads/work", before=ZERO, after=None):
             "after": after or repo.head()}
 
 
-def merge_group(repo):
+def merge_group(repo, head_ref=None):
     return {"repository": {"full_name": REPO, "default_branch": "main"},
-            "merge_group": {"base_sha": repo.base, "head_sha": repo.head()}}
+            "merge_group": {"base_sha": repo.base, "head_sha": repo.head(),
+                            "head_ref": head_ref or "refs/heads/gh-readonly-queue/main/pr-7-" + repo.base}}
 
 
 def silent(printed, *secrets):
@@ -435,7 +447,7 @@ def test_a_diff_program_of_the_checkout_does_not_hide_a_line(repo, run, setting)
 
 
 def test_a_file_born_binary_and_turned_into_text_is_read(repo, run):
-    """No commit of the range shows these lines (git says "Binary files differ" both times): the net change does."""
+    """git holds both versions as binary ("Binary files differ"): the lines are read all the same."""
     repo.commit("a change", {"a.txt": "vexillum\n\0\n"})
     repo.commit("now it is text", {"a.txt": "vexillum\n"})
     code, printed = run()
@@ -567,10 +579,6 @@ def test_a_run_by_hand_on_a_branch_with_no_commit_of_its_own_reads_its_last_comm
     assert code == 1, printed
 
 
-def merged_pull(title="a change", body="what it does", branch="work"):
-    return {"number": 7, "title": title, "body": body, "head": {"ref": branch}}
-
-
 def push_to_main(repo):
     repo.git("checkout", "-q", "main")
     repo.git("merge", "-q", "--ff-only", "work")
@@ -584,7 +592,11 @@ def push_to_main(repo):
 def test_the_text_of_a_pull_request_is_read_again_where_it_enters(repo, run, github, event, payload, field, where):
     """A fork gets no secret on its pull request: the queue and the push to main ask GitHub for the text."""
     head = repo.commit("a change", {"a.txt": "text\n"})
-    github.pulls[head] = [merged_pull(**{field: "fix/vexillum-probe"})]
+    pull = merged_pull(**{field: "fix/vexillum-probe"})
+    if event == "push":
+        github.pulls[head] = [pull]
+    else:
+        github.numbered[7] = pull  # of a fork: asked by its commits, GitHub answers an empty list here
     code, printed = run(event=event, payload=payload(repo))
     assert code == 1 and where in printed, printed
     silent(printed)
@@ -593,7 +605,7 @@ def test_the_text_of_a_pull_request_is_read_again_where_it_enters(repo, run, git
 def test_github_is_asked_for_each_commit_with_the_token_of_the_job(repo, run, github):
     first = repo.commit("one", {"a.txt": "text\n"})
     second = repo.commit("two", {"b.txt": "text\n"})
-    code, printed = run(event="merge_group", payload=merge_group(repo),
+    code, printed = run(event="push", payload=push_to_main(repo),
                         env={"GITHUB_TOKEN": "a-token", "GITHUB_API_URL": "https://api.example.org"})
     assert code == 0, printed
     assert [r.full_url for r in github.asked] == [
@@ -615,6 +627,215 @@ def test_text_that_cannot_be_asked_for_is_red(repo, run, github):
     code, printed = run(event="merge_group", payload=merge_group(repo))
     assert code == 2 and "pull requests of the commits cannot be read" in printed, printed
     silent(printed, "no answer")
+
+
+def test_the_merge_queue_asks_for_the_pull_request_its_ref_names(repo, run, github):
+    repo.commit("a change", {"a.txt": "text\n"})
+    ref = "refs/heads/gh-readonly-queue/release/1.x/pr-41-" + "a" * 40
+    github.numbered[41] = merged_pull()
+    code, printed = run(event="merge_group", payload=merge_group(repo, ref),
+                        env={"GITHUB_TOKEN": "a-token", "GITHUB_API_URL": "https://api.example.org"})
+    assert code == 0, printed
+    assert [r.full_url for r in github.asked] == ["https://api.example.org/repos/%s/pulls/41" % REPO]
+    assert github.asked[0].get_header("Authorization") == "Bearer a-token"
+
+
+@pytest.mark.parametrize("ref", ["refs/heads/main", "refs/heads/gh-readonly-queue/main/pr-7",
+                                 "refs/heads/gh-readonly-queue/main/pr-x-" + "a" * 40, ""])
+def test_a_merge_group_that_does_not_name_its_pull_request_is_red(repo, run, github, ref):
+    repo.commit("a change", {"a.txt": "text\n"})
+    payload = merge_group(repo)
+    payload["merge_group"]["head_ref"] = ref
+    code, printed = run(event="merge_group", payload=payload)
+    assert code == 2 and "does not name its pull request" in printed, printed
+    del payload["merge_group"]["head_ref"]
+    assert run(event="merge_group", payload=payload)[0] == 2
+
+
+@pytest.mark.parametrize("answer", [None, {"message": "vexillum"}])
+def test_a_pull_request_github_does_not_give_is_red(repo, run, github, answer):
+    repo.commit("a change", {"a.txt": "text\n"})
+    if answer is None:
+        del github.numbered[7]
+    else:
+        github.numbered[7] = answer
+    code, printed = run(event="merge_group", payload=merge_group(repo))
+    assert code == 2 and "cannot be read from GitHub" in printed, printed
+    silent(printed)
+
+
+@pytest.mark.parametrize("kind, text", [("listed name", "vexillum"), ("listed name", "vexil\0lum"),
+                                        ("listed name", "vexillum\0tail"),
+                                        ("e-mail address", "someone" + "@" + "mailbox.net"),
+                                        ("public address", "93.184" + ".216.34")])
+def test_a_nul_byte_does_not_hide_the_lines_of_a_text_file(repo, run, kind, text):
+    repo.commit("a change", {"a.txt": "one\nat " + text + " now\n\0\n"})
+    code, printed = run()
+    assert code == 1 and kind in printed, printed
+    silent(printed, text)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize("kind, text", [("listed name", "Zorblat Quux"), ("listed name", "Zorblat\r\n# Quux"),
+                                        ("e-mail address", "someone" + "@" + "mailbox.net")])
+def test_a_utf_16_file_is_read(repo, run, encoding, kind, text):
+    first = "# caf\u00e9" if encoding == "utf-16" else "# cafe"  # without its mark only an ASCII file is told from data
+    (repo.root / "a.ps1").write_bytes((first + "\r\n# " + text + "\r\n").encode(encoding))
+    repo.commit("a change")
+    code, printed = run()
+    assert code == 1 and kind in printed, printed
+    silent(printed, text)
+
+
+@pytest.mark.parametrize("text, red", [("vexillum", True), ("someone" + "@" + "mailbox.net", False),
+                                       ("93.184" + ".216.34", False)])
+def test_a_file_of_data_is_read_for_what_is_ours_not_for_the_contacts_of_its_authors(repo, run, text, red):
+    """Fonts and archives carry the addresses of who made them."""
+    (repo.root / "font.bin").write_bytes(b"\0\x01\xff\xfe\x80\n" + text.encode() + b"\n\0\x9c")
+    repo.commit("a font")
+    code, printed = run()
+    assert code == (1 if red else 0), printed
+    silent(printed, text)
+
+
+def test_a_text_file_in_another_encoding_is_not_data(repo, run):
+    """No NUL: git holds it as text, and every shape is looked for, a byte that is not UTF-8 or not."""
+    (repo.root / "a.txt").write_bytes(b"caf\xe9 " + ("someone" + "@" + "mailbox.net").encode() + b"\n")
+    repo.commit("a change")
+    code, printed = run()
+    assert code == 1 and "e-mail address" in printed, printed
+
+
+@pytest.mark.parametrize("lines", ["mork vint\nzul", "mork\nvint zul"])
+def test_a_name_of_three_words_broken_over_two_lines_is_red(tmp_path, repo, run, lines):
+    listed = write_list(tmp_path / "three.hmac", names=["mork vint zul"])
+    repo.commit("a change", {"a.txt": "one two " + lines + " three four\n"})
+    code, printed = run(listed=listed)
+    assert code == 1 and "1 x listed name in an added line" in printed, printed
+
+
+@pytest.mark.parametrize("files, message, body, where", [
+    ({"a.txt": "one\nabout Zorblat\nQUUX here\n"}, "a change", "", "an added line"),
+    ({"a.txt": "text\n"}, "a change\n\nabout zorblat\nquux here", "", "a commit message"),
+    ({"a.txt": "text\n"}, "a change", "about zorblat\nquux here", "the pull request body"),
+    ({"a.txt": "the grub\nnix here\n"}, "a change", "", "an added line"),
+])
+def test_a_name_broken_over_two_lines_is_red(repo, run, files, message, body, where):
+    repo.commit(message, files)
+    code, printed = run(payload=pull_request(repo, body=body))
+    assert code == 1 and "1 x listed name in %s" % where in printed, printed
+    silent(printed)
+
+
+@pytest.mark.parametrize("files", [{"a.txt": "zorblat\n\nquux\n"}, {"a.txt": "zorblat\n", "b.txt": "quux\n"},
+                                   {"a.txt": "quux\nzorblat\n"}])
+def test_words_that_do_not_follow_each_other_are_not_the_name(repo, run, files):
+    repo.commit("a change", files)
+    code, printed = run()
+    assert code == 0, printed
+
+
+def on_a_base(repo, files):
+    repo.git("checkout", "-q", "main")
+    repo.base = repo.commit("old", files)
+    repo.git("update-ref", "refs/remotes/origin/main", "main")
+    repo.git("checkout", "-q", "-B", "work")
+
+
+@pytest.mark.parametrize("files", [{"a.txt": "one zorblat\ntwo\nquux three\n"},
+                                   {"a.txt": "one\ntwo\nthree\nabout zorblat\n", "b.txt": "1\n2\n3\n4\nquux\n"}])
+def test_words_added_on_lines_that_are_apart_are_not_the_name(repo, run, files):
+    on_a_base(repo, {"a.txt": "one\ntwo\nthree\n", "b.txt": "1\n2\n3\n4\n"})
+    repo.commit("a change", files)
+    code, printed = run()
+    assert code == 0, printed
+
+
+def test_a_broken_name_is_new_when_one_of_its_lines_is(repo, run):
+    on_a_base(repo, {"a.txt": "quux here\nrest\n"})
+    repo.commit("a change", {"a.txt": "quux here\nrest\nabout zorblat\nquux here\n"})
+    code, printed = run()
+    assert code == 1 and "1 x listed name" in printed, printed
+
+
+def test_a_broken_name_the_base_already_has_is_green(repo, run):
+    on_a_base(repo, {"a.txt": "about zorblat\nquux here\nrest\n"})
+    repo.commit("a change", {"a.txt": "about zorblat\nquux here\nrest\nabout zorblat\nquux here\n"})
+    code, printed = run()
+    assert code == 0, printed
+
+
+def test_the_title_and_the_body_do_not_make_one_name(repo, run):
+    repo.commit("a change", {"a.txt": "text\n"})
+    code, printed = run(payload=pull_request(repo, title="about zorblat", body="quux here"))
+    assert code == 0, printed
+
+
+def test_a_name_whole_on_one_line_is_counted_once(repo, run):
+    repo.commit("a change", {"a.txt": "zorblat quux\nand more\nof it\n"})
+    code, printed = run()
+    assert code == 1 and "1 x listed name in an added line" in printed, printed
+
+
+def test_an_exception_holds_for_a_name_over_two_lines(tmp_path, repo, run):
+    listed = write_list(tmp_path / "allowed.hmac", allowed=[(REPO, "docs/about.md", "zorblat quux")])
+    repo.commit("a change", {"docs/about.md": "about zorblat\nquux here\n"})
+    code, printed = run(listed=listed)
+    assert code == 0, printed
+    repo.commit("another", {"other.md": "about zorblat\nquux here\n"})
+    assert run(listed=listed)[0] == 1
+
+
+@pytest.mark.parametrize("who", ["author", "committer"])
+@pytest.mark.parametrize("part", ["name", "address"])
+def test_a_listed_name_in_who_wrote_or_committed_is_red(repo, run, monkeypatch, who, part):
+    name, address = ("Vexillum", "t" + "@" + "example.com") if part == "name" else ("t", "t" + "@" + "vexillum.io")
+    monkeypatch.setenv("GIT_%s_NAME" % who.upper(), name)
+    monkeypatch.setenv("GIT_%s_EMAIL" % who.upper(), address)
+    repo.commit("a change", {"a.txt": "text\n"})
+    code, printed = run()
+    assert code == 1 and "1 x listed name in a commit's author or committer" in printed, printed
+    silent(printed, address)
+
+
+# A commit GitHub writes itself (its merge button, its queue, its editor) signs the author with the name the account
+# shows: no commit of ours chooses it, and red there could only be closed after the fact.
+@pytest.mark.parametrize("committer, address, red", [
+    ("noreply" + "@" + "github.com", "1+t" + "@" + "users.noreply.github.com", False),
+    ("t" + "@" + "example.com", "1+t" + "@" + "users.noreply.github.com", True),
+    ("noreply" + "@" + "github.com", "t" + "@" + "example.com", True),
+])
+def test_the_name_an_account_shows_is_not_read_only_in_what_github_wrote(repo, run, monkeypatch, committer, address, red):
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Vexillum")
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", address)
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", committer)
+    repo.commit("a change", {"a.txt": "text\n"})
+    code, printed = run()
+    assert code == int(red), printed
+
+
+# The change that brings or edits the action is read by it: its own files hold nothing the plain shapes refuse.
+def test_the_action_passes_its_own_shapes():
+    for path in sorted(ACTION.iterdir()):
+        if path.suffix in (".py", ".md", ".yml"):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                assert not pn.kinds(line, None), (path.name, number)
+
+
+def test_the_address_of_a_contributor_is_not_a_finding(repo, run, monkeypatch):
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "jane" + "@" + "hername.net")
+    repo.commit("a change", {"a.txt": "text\n"})
+    code, printed = run()
+    assert code == 0, printed
+
+
+@pytest.mark.parametrize("own_commit", [True, False])
+def test_a_listed_name_in_the_name_of_a_pushed_branch_is_red(repo, run, own_commit):
+    if own_commit:
+        repo.commit("a change", {"a.txt": "text\n"})
+    code, printed = run(event="push", payload=push(repo, ref="refs/heads/fix/vexillum-probe"))
+    assert code == 1 and "1 x listed name in the branch name" in printed, printed
+    silent(printed)
 
 
 def test_a_line_that_looks_like_a_diff_header_does_not_blind_the_reader(repo, run):

@@ -27,14 +27,24 @@ The `gate` of the workflow has the job in its `needs` and demands `success` of i
 
 ## What it reads
 
-The added lines, the names of added files and the commit messages of the range, both the net change and every commit of
-it (of a merge commit, what none of its parents has); the title, the body and the branch name of the pull request. A
-line the base already has in the same file, and a file the base already has, are not counted. Binary files are not read.
+Every commit of the range: the added lines, the names of added files, the message, the author and the committer (of a
+merge commit, what none of its parents has). The name of the pushed branch. The title, the body and the branch name of
+the pull request. A line the base already has in the same file, and a file the base already has, are not counted. Of the
+author and the committer only the listed names are looked for. In a commit GitHub wrote itself (its merge button, its
+queue, its editor: GitHub itself as committer, author on a `users.noreply.github.com` address) the author is not read:
+it is the name the account shows, which no commit chooses.
+
+A binary file is read like the others, so a NUL byte hides nothing. In a file that is not text (it has a NUL byte and is
+neither UTF-16 with its byte order mark nor UTF-8) e-mail and public addresses are not looked for: fonts and archives
+carry those of their authors.
+
+Not read: what is compressed or encoded inside a file, and the names and messages of tags (a job that runs on branches
+never sees one).
 
 | Event | Range | Already public | Text of the pull request |
 |---|---|---|---|
 | pull request | merge base to head | the base | from the event |
-| merge queue | the group | its base | asked to GitHub for each commit |
+| merge queue | the group | its base | asked to GitHub by the number in the ref of the group |
 | push to the default branch, `release/**`, `engine/**` | before to after | before (and the default branch) | asked to GitHub for each commit |
 | push to another branch | merge base with the default branch to head | the default branch | none |
 | run by hand, on a branch with commits of its own | merge base with the default branch to head | the default branch | none |
@@ -42,7 +52,8 @@ line the base already has in the same file, and a file the base already has, are
 
 A run by hand on the default branch reads its last merge (or its last commit), not the history before it. Red, because
 a green would say nothing: any other event, a push to the default branch without the commit it had, a shallow checkout, a
-pull request text GitHub does not give.
+merge group that does not name its pull request, a pull request text GitHub does not give. A merge group carries one pull
+request: the queue must ask every group to be green.
 
 A pull request from a fork, or by Dependabot, gets no secret: the job says
 `not checked here: read again in the merge queue / on the push`, checks what needs no list, and the listed names, the
@@ -57,8 +68,8 @@ a word, for each directory of ours and for each exception, and a last control ro
 written by the holder of the key, never by hand. A new name is a new commit of this file, and every workflow then cites
 that commit.
 
-A name matches across case, punctuation and line-internal separators, over runs of up to three words; a longer word
-that contains it does not match. A name of ours is found inside a longer word too, and across two words that follow
+A name matches across case, punctuation and separators, over runs of up to three words, on one line or broken over two
+lines that follow each other; a longer word that contains it does not match. A name of ours is found inside a longer word too, and across two words that follow
 each other.
 
 ## The log
