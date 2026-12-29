@@ -196,6 +196,18 @@ def test_a_hover_walks_and_moves_onto_the_point_once():
     assert ["onlyIf" in e for e in events] == [False, False, True]
 
 
+def test_a_tap_is_walked_to_by_the_hand_and_is_the_one_it_was_without_it():
+    a, page, hand = _actions()
+    a.tap("#x")
+    assert page.mouse() == []
+    with a.walking(hand):
+        a.tap("#x")
+    assert hand.walked_to == [(400.0, 300.0)]
+    assert [(e["x"], e["y"]) for e in page.mouse()] == [(100.0, 100.0), (300.0, 250.0), (400.0, 300.0)]
+    sent = [m for m, _ in page.sent if m in ("Page.dispatchMouseEvent", "Page.dispatchTapEvent")]
+    assert sent == ["Page.dispatchTapEvent", *["Page.dispatchMouseEvent"] * 3, "Page.dispatchTapEvent"]
+
+
 @pytest.mark.parametrize("action", ["click", "dblclick", "hover"])
 def test_outside_the_block_the_action_is_the_one_it_was(action):
     a, page, hand = _actions()
