@@ -834,11 +834,12 @@ def _download_engine(seal: Seal, asset: Asset, version_dir: Path, entry: Path, p
         if not kept:
             shutil.rmtree(tmp_dir, ignore_errors=True)
     write_stamp(version_dir, seal, asset=asset.name, asset_sha256=asset.sha256, adopted=False)
+    verified = verify_engine(entry, seal, source=f"fresh download {version_dir.name}", asset=asset)
     # The H.264 plugin this engine names is fetched with it, so the first launch has it; never a reason to fail an install.
     from ._openh264 import ensure_openh264
 
     ensure_openh264(entry)
-    return verify_engine(entry, seal, source=f"fresh download {version_dir.name}", asset=asset)
+    return verified
 
 
 def engine_status(seal: Seal | None = None) -> tuple:
