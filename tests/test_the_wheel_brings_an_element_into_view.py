@@ -59,6 +59,9 @@ class Page:
             return 0
         return "done"
 
+    def context_id(self, frame, timeout=None):
+        return "context"
+
     def query_selector(self, frame, selector, strict=False):
         return "element"
 

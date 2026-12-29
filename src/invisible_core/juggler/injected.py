@@ -101,6 +101,11 @@ class FrameDetached(RuntimeError):
 _GONE_LIMIT = 4096
 
 
+class WorldNotBorn(TimeoutError):
+    """The frame's world was not born in the time the command had for it. An action and a wait report it as their own
+    timeout, naming the selector; a caller of anything else is given it as it is."""
+
+
 class ContextDestroyed(RuntimeError):
     """The execution context a command was aimed at went away before the
     command answered: the frame navigated, or its document was replaced.
@@ -584,11 +589,16 @@ class InjectedScript:
                 if deadline.passed():
                     raise
 
-    def context_id(self, frame_id: str, *, timeout: Optional[float] = 10.0) -> str:
+    def context_id(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
+        """The context of the frame's utility world, waited for as long as the caller says, None for as long as it takes.
+
+        The stock driver has no limit of its own on this wait (`Frame.context` in `frames.ts`): the command's time ends
+        it, so a command passes what is left of its own. A limit of 10 s here, until 80, failed commands of 30 s and of
+        no limit on a host whose CPU was full."""
         context = self._world(frame_id, UTILITY_WORLD, Deadline(timeout))
         if context is None:
             worlds = self._worlds_seen(frame_id)
-            raise TimeoutError(
+            raise WorldNotBorn(
                 "the utility world (%s) has not been born for frame "
                 "%s in %.0fs. Worlds seen for that frame: %s"
                 % (UTILITY_WORLD, frame_id, timeout, worlds or "none"))
@@ -779,7 +789,7 @@ class InjectedScript:
         def attempt(deadline):
             # The context the script was built in, not one read again: the
             # objectId means something only there.
-            context, script = self._script(frame_id)
+            context, script = self._script(frame_id, timeout=deadline.left())
             params = {"executionContextId": context,
                       "functionDeclaration": declaration,
                       "args": [{"objectId": script}] + values,
@@ -795,11 +805,11 @@ class InjectedScript:
             r = self.in_current_world(attempt, timeout=timeout)
         return r.get("value") if by_value else r.get("objectId")
 
-    def handle(self, frame_id: str) -> str:
+    def handle(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
         """The objectId of the frame's InjectedScript (`_script`)."""
-        return self._script(frame_id)[1]
+        return self._script(frame_id, timeout=timeout)[1]
 
-    def _script(self, frame_id: str) -> tuple:
+    def _script(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> tuple:
         """`(context, objectId)` of the frame's InjectedScript, built once per
         world it lives in. The two come together: read apart, the other thread
         can drop the entry in between.
@@ -851,7 +861,7 @@ class InjectedScript:
         # exist in. Pairing it with the context the build was sent to is exact;
         # if that context is gone, the build raises `ContextDestroyed` and the
         # caller's `in_current_world` asks again.
-        context = self.context_id(frame_id)
+        context = self.context_id(frame_id, timeout=timeout)
         oid = self._evaluate_in(context, expression, by_value=False,
                                 timeout=None)
         if not oid:
@@ -1358,7 +1368,7 @@ class InjectedScript:
                     return frame_id
         return None
 
-    def json_value_in(self, frame_id: str, world: str, element: str):
+    def json_value_in(self, frame_id: str, world: str, element: str, *, timeout: Optional[float] = 30.0):
         """The value of an objectId, asked in the world it belongs to.
 
         ⛔ An objectId is resolved inside the context it is given, so a handle
@@ -1371,7 +1381,7 @@ class InjectedScript:
         """
         if frame_id in self._gone:
             return None
-        context = (self.caller_context if world == "caller" else self.context_id)(frame_id)
+        context = (self.caller_context if world == "caller" else self.context_id)(frame_id, timeout=timeout)
         r = self._result(self._send_in(
             "Runtime.callFunction",
             {"executionContextId": context,
@@ -1382,7 +1392,7 @@ class InjectedScript:
         return r.get("value")
 
     def adopt(self, frame_id: str, element: Optional[str] = None, *,
-              into: Optional[str] = None):
+              into: Optional[str] = None, timeout: Optional[float] = 30.0):
         """Move an objectId from the page's own world into the utility world.
 
         ⛔ AN objectId IS NOT PORTABLE BETWEEN WORLDS. Every other method here
@@ -1400,7 +1410,7 @@ class InjectedScript:
         same way.
         """
         params = {"frameId": frame_id,
-                  "executionContextId": self.context_id(into or frame_id)}
+                  "executionContextId": self.context_id(into or frame_id, timeout=timeout)}
         if element is not None:
             params["objectId"] = element
         answer = self._send_in("Page.adoptNode", params, timeout=None) or {}

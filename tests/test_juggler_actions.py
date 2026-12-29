@@ -231,6 +231,9 @@ class _Recorder:
     def border_widths(self, frame, element):
         return (0.0, 0.0)
 
+    def context_id(self, frame, timeout=None):
+        return "context"
+
     def query_selector(self, frame, selector, strict=False):
         return "element"
 

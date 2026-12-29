@@ -147,6 +147,9 @@ class _Resolver:
     def __init__(self, refuse_states=0):
         self.refuse_states = refuse_states
 
+    def context_id(self, frame, timeout=None):
+        return "context"
+
     def query_selector(self, frame, selector, strict=False):
         return "element"
 
