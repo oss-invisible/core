@@ -3890,6 +3890,17 @@
   "added": "2026-12-29"
  },
  {
+  "test": "tests/test_the_command_pipe_of_the_engine_is_a_socket_pair.py::test_a_write_the_system_takes_only_a_part_of_is_finished",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a command was written with one `os.write` whose count nobody read: a signal of the program in the middle of a long message cut it short, and the engine read the next one glued to it",
+  "fix": "oss-invisible/core@6143e7476e5a515941837dc6b8895001c02ea10d",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_the_world_registry_has_one_guard.py::test_a_read_answers_while_the_new_documents_worlds_arrive",
   "os": [
    "linux",
