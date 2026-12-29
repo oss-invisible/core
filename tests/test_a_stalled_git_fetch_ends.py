@@ -207,6 +207,7 @@ def test_every_workflow_of_another_repository_that_we_call_ends_a_stalled_fetch(
     assert called_elsewhere(docs), "no reusable workflow of another repository is called: this test reads nothing"
     copies = {}
     for target, (commit, blob, name) in REUSABLE.items():
+        assert (PINNED / name).is_file(), "no copy of %s is held: its limits on a checkout cannot be read" % target
         data = (PINNED / name).read_bytes()
         assert _blob_id(data) == blob, "tests/pinned/%s is not the file at %s: copy it again byte for byte from that commit" % (name, commit)
         copies[target] = (commit, data.decode("utf-8").replace("\r\n", "\n"))

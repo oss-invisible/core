@@ -492,6 +492,7 @@ def test_a_hand_rests_more_often_after_a_long_reach_and_after_passing_its_end():
     from invisible_core.juggler import _motion
 
     st = _motion.style_for_seed(5)
+    assert "stop_rank" in {f.name for f in dataclasses.fields(st)}, "no rank of the seed's own for how often this hand rests"
     st = dataclasses.replace(st, stop_rank=0.5)
     short, long = _motion._rest_share(5.0, 60.0, st), _motion._rest_share(5.0, 1200.0, st)
     assert short < long
