@@ -753,9 +753,9 @@ def test_the_unit_judge_script_is_always_mains_by_sha_and_the_list_ref_cannot_be
     chooser = next(s for s in steps if "previous-release" in str(s.get("run", "")))["run"]
     assert 'MAIN_PIN="$(git rev-parse --verify origin/main)"' in chooser, "main is not resolved to a sha before the suite runs"
     release, elsewhere = re.split(r"^[ \t]*else[ \t]*$", chooser, maxsplit=1, flags=re.MULTILINE)
-    assert chooser.index("if [") < release.index("fetch --no-tags --depth=1 origin main:refs/remotes/origin/main"), (
+    assert chooser.index("if [") < release.index("fetch --no-tags origin main:refs/remotes/origin/main"), (
         "on a release no job hands the leg the commit of main: origin/main is fetched by name, inside the branch of the release")
-    assert "origin main:" not in elsewhere and 'fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"' in elsewhere, (
+    assert "origin main:" not in elsewhere and 'fetch --no-tags origin "+$MAIN:refs/remotes/origin/main"' in elsewhere, (
         "outside a release origin/main is the commit the caller handed (`wrapper-main-sha`), never main by name")
     assert 'leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN"' in elsewhere
     assert elsewhere.index("leg-sha") < elsewhere.index("fetch")

@@ -357,7 +357,7 @@ def unit_job_problems(spec: dict) -> list[str]:
             if "origin main:refs/remotes/origin/main" not in release:
                 out.append("on a release the wrapper's origin/main is not fetched for the judge")
             if ('leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN"' not in elsewhere
-                    or 'origin "$MAIN:refs/remotes/origin/main"' not in elsewhere
+                    or 'origin "+$MAIN:refs/remotes/origin/main"' not in elsewhere
                     or "origin main:" in elsewhere):
                 out.append("outside a release the wrapper's origin/main is not the commit the caller handed (`wrapper-main-sha`)")
         if _bare((fetching[0].get("env") or {}).get("MAIN_GIVEN", "")) != "inputs.wrapper-main-sha":
@@ -472,6 +472,45 @@ def test_a_part_fetches_the_wrappers_main_before_its_suite():
     assert fetch_problems(spec["jobs"][PART_JOB], spec["jobs"][UNIT_JOB]) == []
 
 
+def history_problems(spec):
+    """Both jobs of the wrapper's unit suite take the wrapper with its whole history, and no fetch inside that checkout cuts it. The regression
+    checker of the core's main, which a test of the wrapper runs on this checkout, completes a shallow clone with `git fetch --unshallow` inside
+    its limit of 240 s (job 162211542888). With the whole history origin/main is already there and can have moved past the commit the caller
+    handed: that commit is fetched over it by force, or git refuses the step."""
+    out = []
+    for name in (PART_JOB, UNIT_JOB):
+        for step in spec["jobs"][name].get("steps") or []:
+            given = step.get("with") or {}
+            if given.get("repository") == "oss-invisible/playwright" and given.get("fetch-depth") != 0:
+                out.append(f"`{name}` takes a shallow copy of the wrapper")
+            if step.get("working-directory") != "wrapper":
+                continue
+            for line in str(step.get("run", "")).splitlines():
+                if "git fetch" not in line:
+                    continue
+                if "--depth" in line:
+                    out.append(f"`{name}` fetches into the wrapper with a depth, which makes it shallow again")
+                if "$MAIN:" in line and '"+$MAIN:' not in line:
+                    out.append(f"`{name}` does not force the handed commit of main over origin/main")
+    return out
+
+
+def test_the_wrapper_is_taken_with_its_whole_history():
+    spec = _spec()
+    assert history_problems(spec) == []
+
+    def cut(edit):
+        other = _spec()
+        steps = other["jobs"][PART_JOB]["steps"]
+        edit(next(s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"),
+             next(s for s in steps if "ci_git_network.py git fetch" in str(s.get("run", ""))))
+        return history_problems(other)
+
+    assert any("shallow copy" in p for p in cut(lambda checkout, fetch: checkout["with"].pop("fetch-depth")))
+    assert any("with a depth" in p for p in cut(lambda checkout, fetch: fetch.update(run=fetch["run"].replace("--no-tags", "--depth=1"))))
+    assert any("does not force" in p for p in cut(lambda checkout, fetch: fetch.update(run=fetch["run"].replace('"+$MAIN:', '"$MAIN:'))))
+
+
 def test_the_wrappers_registry_is_checked_by_this_cores_checker_before_the_suite():
     """It was one test of the wrapper's suite: the whole check under four workers, past its limit of 240 s as the registry grew (job 161668713972)."""
     assert registry_problems(_spec()["jobs"][PART_JOB]) == []
@@ -512,7 +551,7 @@ def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
     # a part whose suite reads the wrapper's main must have it: the step gone, changed, or after the suite
     fetch = "ci_git_network.py git fetch"
     assert any("fetch the wrapper's main" in p for p in part(lambda j: j["steps"].remove(step(j, fetch))))
-    assert any("fetch the wrapper's main" in p for p in part(lambda j: step(j, fetch).update(run=step(j, fetch)["run"].replace("--depth=1", "--depth=2"))))
+    assert any("fetch the wrapper's main" in p for p in part(lambda j: step(j, fetch).update(run=step(j, fetch)["run"].replace("--no-tags", "--tags"))))
     assert any("fetch the wrapper's main" in p for p in part(lambda j: j["steps"].append(j["steps"].pop(j["steps"].index(step(j, fetch))))))
     # the registry of the wrapper: the check gone, after the suite, on another leg, by main's checker, or one whose red is not the job's
     check = "ci_regressions.py check"

@@ -39,8 +39,8 @@ FILES = {E2E: "wrapper-on-this-core.yml", UNIT: "wrapper-unit-on-this-core.yml"}
 #: The inputs each reusable workflow declares.
 INPUTS = {E2E: ("wrapper-sha",), UNIT: ("wrapper-sha", "wrapper-main-sha")}
 WRAPPER = "oss-invisible/playwright"
-BY_NAME = "fetch --no-tags --depth=1 origin main:refs/remotes/origin/main"
-BY_SHA = 'fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"'
+BY_NAME = "fetch --no-tags origin main:refs/remotes/origin/main"
+BY_SHA = 'fetch --no-tags origin "+$MAIN:refs/remotes/origin/main"'
 #: What no leg may contain: a call to the network, the old command, the new resolver, the body of the pull request.
 FORBIDDEN_IN_A_LEG = ("ls-remote", "wrapper_on_this_core.py wrapper-ref", "wrapper_on_this_core.py wrapper-sha", "github.event.pull_request.body")
 MAIN_SHA = "1" * 40
@@ -345,7 +345,7 @@ BREAKS = (
     (checkout_problems, lambda s: _swap_run(_chooser(s, E2E), '--given "$GIVEN"', '--given ""'), "leg-sha --input wrapper-sha"),
     (checkout_problems, lambda s: _swap_run(_chooser(s, E2E), '--ref-type "$REF_TYPE"', ""), "--ref-type"),
     # (iv) the judge of the unit leg
-    (judge_problems, lambda s: _swap_run(_judge_step(s), BY_SHA, "fetch --no-tags --depth=1 origin main:refs/remotes/origin/main"), "main is fetched by name"),
+    (judge_problems, lambda s: _swap_run(_judge_step(s), BY_SHA, "fetch --no-tags origin main:refs/remotes/origin/main"), "main is fetched by name"),
     (judge_problems, lambda s: _swap_run(_judge_step(s), "git " + BY_NAME, "true"), "on a release main is not fetched by name"),
     (judge_problems, lambda s: _judge_step(s).update(run="git " + BY_NAME + "\n" + _run(_judge_step(s))), "before the event is known"),
     (judge_problems, lambda s: _judge_step(s)["env"].update(MAIN_GIVEN="${{ inputs.wrapper-sha }}"), "inputs.wrapper-main-sha"),
