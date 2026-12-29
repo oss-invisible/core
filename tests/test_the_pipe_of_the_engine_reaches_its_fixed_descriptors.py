@@ -38,7 +38,18 @@ PARENT = textwrap.dedent('''
         os.close(w)
         return r2, w2
 
+    import socket
+    real_socketpair = socket.socketpair
+
+    def far_socketpair():
+        ends = real_socketpair()
+        far = [socket.socket(fileno=fcntl.fcntl(end.fileno(), fcntl.F_DUPFD, 20)) for end in ends]
+        for end in ends:
+            end.close()
+        return tuple(far)
+
     os.pipe = far_pipe
+    socket.socketpair = far_socketpair
     # the engine: reads fd 3, answers on fd 4, and says what else it holds open
     engine = ("import os; d = os.read(3, 16); "
               "extra = [fd for fd in range(5, 40) if os.path.exists('/proc/self/fd/%d' % fd) or os.path.exists('/dev/fd/%d' % fd)]; "

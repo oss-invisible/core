@@ -36,6 +36,7 @@ import errno
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -533,13 +534,16 @@ _EXIT_CODE_WAIT = 1.0
 
 
 def _is_a_closed_pipe(exc: OSError) -> bool:
-    """A write that failed because the other end of the pipe is closed: EPIPE (`BrokenPipeError`) everywhere, and on Windows also
-    ERROR_BROKEN_PIPE (109) and ERROR_NO_DATA (232), the two codes a pipe says it by. NOT EINVAL: on Windows a pipe whose reader
-    is gone can also come out as EINVAL, but so does a descriptor that is not valid or a count out of range, and a bare errno
-    cannot tell them apart (`Connection._engine_is_gone` can)."""
+    """A write that failed because the other end of the pipe is closed: EPIPE (`BrokenPipeError`) everywhere. On Windows also
+    ERROR_BROKEN_PIPE (109) and ERROR_NO_DATA (232), the two codes a pipe says it by. Off Windows also ECONNRESET: the command pipe
+    is a socket pair there (`_spawn_posix`), and a peer that left with data unread answers the next write with it. NOT EINVAL: on
+    Windows a pipe whose reader is gone can also come out as EINVAL, but so does a descriptor that is not valid or a count out of
+    range, and a bare errno cannot tell them apart (`Connection._engine_is_gone` can)."""
     if isinstance(exc, BrokenPipeError) or exc.errno == errno.EPIPE:
         return True
-    return _IS_WINDOWS and getattr(exc, "winerror", None) in (109, 232)
+    if _IS_WINDOWS:
+        return getattr(exc, "winerror", None) in (109, 232)
+    return exc.errno == errno.ECONNRESET
 
 
 #: Seconds `launch` waits for an engine that did not answer its first command to leave once its pipe is closed, before ending it:
@@ -1618,6 +1622,10 @@ def _spawn_posix(executable, argv, env):
     parent has open, and a launch from one of the server's worker threads, with other threads alive in the parent, cannot meet a
     lock that one of them held at the fork (the documented danger of `preexec_fn`).
 
+    ⛔ EACH DIRECTION OF THE COMMAND PIPE IS A SOCKET PAIR, NOT AN `os.pipe`. The engine ends its own read with `shutdown()`, which
+    fails on a pipe (ENOTSOCK): a browser that left by itself then stayed in that read until Firefox's exit limit ended it, over a
+    minute later and with a crash. The output of the browser (1 and 2) is a stream nobody has to end early, and stays a pipe.
+
     ⛔ IT USED TO DEPEND ON THE PARENT, and failed only sometimes. The call named 3 and 4 in `pass_fds`, which CPython makes inheritable in
     the child BEFORE `preexec_fn` runs: a number that is not open in the parent fails the launch with `[Errno 9] Bad file
     descriptor`. It worked when the two pipes the parent had just made happened to be on 3 and 4 (a bare shell) and failed when
@@ -1643,8 +1651,16 @@ def _spawn_posix(executable, argv, env):
         os.close(fd)
         return moved
 
-    its_read, our_write = os.pipe()
-    our_read, its_write = os.pipe()
+    def socket_pair() -> Tuple[int, int]:
+        ends = socket.socketpair()
+        for end in ends:
+            # `socket.setdefaulttimeout` of the program makes a new socket non-blocking, and both sides of this one read and write it
+            # as they would a pipe.
+            end.setblocking(True)
+        return ends[0].detach(), ends[1].detach()
+
+    its_read, our_write = socket_pair()
+    our_read, its_write = socket_pair()
     out_read, out_write = os.pipe()
     its_read, its_write, out_write = above_four(its_read), above_four(its_write), above_four(out_write)
     try:
