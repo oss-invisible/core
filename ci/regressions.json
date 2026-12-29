@@ -272,6 +272,17 @@
   }
  },
  {
+  "test": "tests/test_the_h264_plugin_is_in_the_profile_before_the_start.py::test_a_new_profile_has_the_plugin_and_firefox_s_prefs_before_the_start",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a session on a new profile started without the OpenH264 plugin, so a page that negotiated H.264 in the first seconds got a video that sent no frame",
+  "fix": "oss-invisible/core@b4303d50f27c6fa633d5d527d5c0035e3a6007ad",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_the_hand_of_a_seed_does_not_follow_the_libm.py::test_the_quantiles_of_a_seed_do_not_follow_the_erf_of_the_c_library[above]",
   "os": [
    "linux",
