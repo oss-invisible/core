@@ -1924,6 +1924,17 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_of_another_repository_that_we_call_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the linux-deps workflow we call from another repository had no limit on a stalled git fetch, and the env of the workflow that calls it does not reach it: one fetch the server did not answer held its job until the time limit, and no test read the called file",
+  "fix": "oss-invisible/core@5139bfa8d221037a18bee3ca9c17676ec2156ab5",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_published_names.py::test_an_address_under_a_reserved_top_level_name_is_green",
   "os": [
    "linux",
@@ -2484,6 +2495,17 @@
   "fix": "oss-invisible/core@1c2f8569f577e8d045ab66b9a7e70bb36343d172",
   "pr": "oss-invisible/core#563",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_behaviour.py::test_a_hand_rests_more_often_after_a_long_reach_and_after_passing_its_end",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an approach aimed past its end and came back in a second planned pass, on top of the one the reach already makes, and left a button-sized box far more often than people do; a hand never came to rest before a correction",
+  "fix": "oss-invisible/core@00fc588a73c4575cce5423a78447523bf7f26d7f",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
  },
  {
   "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_the_screen_has_no_parent",
@@ -3122,6 +3144,28 @@
   "fix": "oss-invisible/core@4ffa97f246e16e9bc581ab4693d98c019b994364",
   "pr": "oss-invisible/core#563",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_motion.py::test_a_reach_passes_its_end_as_a_hand_s",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "where the reach of a movement landed was drawn along and to the side on their own and did not depend on its length, so the reaches that passed their end went as far off to the side as the others, unlike a hand's",
+  "fix": "oss-invisible/core@5d3e52fbfea9388d28c278d396c5f977906bd275",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_motion.py::test_one_hand_spreads_its_shapes_as_people_do",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the shapes of one hand spread the same at every length, where people's spread more the longer the movement is, and two sessions differed more than two people do",
+  "fix": "oss-invisible/core@3eec995d34d9f3e4834de45b593a500cdf0b9fda",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
  },
  {
   "test": "tests/test_no_ctypes_class_is_defined_inside_a_function.py::test_no_ctypes_class_is_declared_inside_a_function_in_src",
