@@ -393,6 +393,17 @@
   "added": "2026-12-29"
  },
  {
+  "test": "tests/test_the_first_page_waits_for_the_startup.py::test_a_session_never_restores_the_tabs_of_a_browser_that_was_killed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A persistent profile whose browser was killed had its tabs restored into the window of the next launch: their sites were loaded, in pages no client is told of.",
+  "fix": "oss-invisible/core@7aafd230334b270fbaa6f389f2ee0a450da087d7",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_prefs_sections.py::test_a_persona_declares_the_windows_look_and_feel_integer",
   "os": [
    "linux",
