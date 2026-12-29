@@ -101,7 +101,7 @@ import random
 from bisect import bisect_left
 from dataclasses import dataclass
 
-from .._floats import erf as exact_erf, exact_sum, log2 as exact_log2
+from .._floats import erf as exact_erf, exact_sum, log as exact_log, log2 as exact_log2
 from ..seedmix import fnv1a
 
 __all__ = [
@@ -681,7 +681,7 @@ def _landing(rng: random.Random, axis: _Axis, st: MotionStyle, share: float = 1.
     """The straight line of the reach: from the start to where it lands, which is near the target and not on it.
 
     ``share`` is what is left of the miss: less than 1 with a button down."""
-    at = math.log(_clamp(axis.dist, *LANDING_D) / 300.0)
+    at = exact_log(_clamp(axis.dist, *LANDING_D) / 300.0)
 
     def by_length(pair: tuple[float, float]) -> float:
         return pair[0] + pair[1] * at
@@ -795,7 +795,7 @@ def _small_share(rng: random.Random, typical: float) -> float:
 def _rest_share(past: float, dist: float, st: MotionStyle) -> float:
     """The share of this hand's movements of ``dist`` px that rest, when the reach lands ``past`` px past the end."""
     side = STOP_PAST if past >= 1.0 else STOP_SHORT if past <= -1.0 else STOP_ON
-    odds = STOP_ODDS[0] + STOP_ODDS[1] * math.log(max(dist, 1.0)) + side + STOP_HAND * st.stop_z
+    odds = STOP_ODDS[0] + STOP_ODDS[1] * exact_log(max(dist, 1.0)) + side + STOP_HAND * st.stop_z
     return 1.0 / (1.0 + math.exp(-odds))
 
 
@@ -1086,7 +1086,7 @@ def _hold_still(path: list[tuple[float, float, float]], hand: list[tuple[float, 
         return path
     still = round((rest - gap) / REPORT_PERIOD_MS)
     still = max(0, min(still, int((MAX_DURATION_MS - path[-1][2]) / REPORT_PERIOD_MS)))
-    cut = sum(t <= at for _x, _y, t in path)
+    cut = exact_sum(t <= at for _x, _y, t in path)
     x, y, last = path[cut - 1]
     return (path[:cut]
             + [(x, y, last + REPORT_PERIOD_MS * k) for k in range(1, still + 1)]

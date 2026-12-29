@@ -1,7 +1,7 @@
 """Float arithmetic whose result does not depend on the Python version or on the C library.
 
 The same seed has to give the same bytes on every machine, and "every machine" includes every
-Python the package supports and every C library under it. Three functions of the standard library
+Python the package supports and every C library under it. Four functions of the standard library
 do not keep that promise, and all sit on the path from a seed to a number a page can read:
 
 * ``sum()`` of floats. Python 3.12 added compensated summation to it; 3.11 adds left to right.
@@ -9,13 +9,16 @@ do not keep that promise, and all sit on the path from a seed to a number a page
   step durations always does.
 * ``math.log2()``. Measured on 3.11.17: 138 of 3000 results are not the correctly rounded value;
   on 3.12 and 3.13, 2 of 3000. The Fitts-law duration of a pointer movement is one such result.
+* ``math.log()``. It is the C library's: on 3.12 on Windows 19 of 200,000 results between 1 and
+  2000 are not the correctly rounded value, and another library need not miss on the same ones. Where
+  a reach lands and how often a hand rests are logarithms of a length.
 * ``math.erf``. It is the C library's: glibc 2.39 and glibc 2.43 answer one float apart for about
   one input in thirteen, and the Windows runtime differently again. The hand of a session takes
   two of its quantiles from it.
 
-All three are replaced here by an answer that is the exactly rounded one everywhere:
-``math.fsum`` is exact by construction, and the logarithm and the error function are computed in
-decimal and rounded once. A result that is the correctly rounded value is the same value everywhere.
+All four are replaced here by an answer that is the exactly rounded one everywhere:
+``math.fsum`` is exact by construction, and the two logarithms and the error function are computed
+in decimal and rounded once. A result that is the correctly rounded value is the same value everywhere.
 
 Everything else the seed's arithmetic uses - ``+ - * /``, ``math.exp``, ``math.sqrt``,
 ``math.hypot``, ``**``, the whole ``random`` API - was measured identical on 3.11, 3.12, 3.13
@@ -52,6 +55,16 @@ def log2(x: float) -> float:
     if not (x > 0.0) or math.isinf(x):
         return math.log2(x)
     return float(_CONTEXT.divide(_CONTEXT.ln(Decimal(x)), _LN2))
+
+
+def log(x: float) -> float:
+    """The correctly rounded natural logarithm, on every machine.
+
+    Outside the domain it is ``math.log`` itself, as for :func:`log2`."""
+    x = float(x)
+    if not (x > 0.0) or math.isinf(x):
+        return math.log(x)
+    return float(_CONTEXT.ln(Decimal(x)))
 
 
 def erf(x: float) -> float:
