@@ -3102,6 +3102,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_media_modules.py::test_a_new_profile_gets_the_modules_and_the_prefs_that_say_they_are_installed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a new profile started without H.264 and Widevine until Firefox had downloaded them: the first page read codecs and an EME access that a browser a user has had for a while does not show",
+  "fix": "oss-invisible/core@95f405a6ed93ecb1103b6b98a0fc5794bf656d06",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-30"
+ },
+ {
   "test": "tests/test_motion.py::test_a_movement_is_as_wide_as_a_hand_s_and_its_reach_does_not_stretch",
   "os": [
    "linux",
