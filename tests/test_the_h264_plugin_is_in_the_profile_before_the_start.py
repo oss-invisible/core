@@ -24,10 +24,13 @@ from pathlib import Path
 import pytest
 import responses
 
-from invisible_core import _openh264, download, launch
+from invisible_core import _trust, download, launch
 from invisible_core.juggler import SessionFiles
 
 pytestmark = pytest.mark.unit
+
+#: The road itself, for the one test whose downloads are answered below it.
+THE_ROAD = _trust.get
 
 VERSION = "2.6.0"
 CATALOGUE = "chrome/toolkit/content/global/gmp-sources/openh264.json"
@@ -80,19 +83,38 @@ def build_engine(root: Path, kind: str, *, loose: bool = False, with_catalogue: 
     return root / exe, data
 
 
+class Answer:
+    """A response as far as the core reads a streamed one."""
+
+    def __init__(self, data: bytes):
+        self.data = data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def raise_for_status(self):
+        pass
+
+    def iter_content(self, size: int):
+        return (self.data[i:i + size] for i in range(0, len(self.data), size))
+
+
 class Network:
-    """The one seam of the module to the network: what was asked, and what is answered."""
+    """The one road of the core to the network (`_trust.get`): what was asked, and what is answered."""
 
     def __init__(self):
         self.asked: list = []
         self.answers: dict = {}
         self.error = None
 
-    def get(self, url: str, limit: int) -> bytes:
+    def get(self, url: str, **kwargs) -> Answer:
         self.asked.append(url)
         if self.error is not None:
             raise self.error
-        return self.answers[url]
+        return Answer(self.answers[url])
 
 
 @pytest.fixture
@@ -101,7 +123,7 @@ def net(monkeypatch, tmp_path):
     monkeypatch.delenv(download.ENGINE_DIR_ENV, raising=False)
     monkeypatch.setattr(download, "_SLEEP", lambda _s: None)
     network = Network()
-    monkeypatch.setattr(_openh264, "_get", network.get)
+    monkeypatch.setattr(_trust, "get", network.get)
     return network
 
 
@@ -267,6 +289,9 @@ def test_an_engine_that_is_downloaded_brings_its_plugin(net, tmp_path, monkeypat
     """The plugin is fetched with the engine, so the first launch of an install does not wait for it; a warm engine asks for nothing."""
     from test_seal_download import RELEASE_URL_TEMPLATE, publish
 
+    from invisible_core import _openh264
+
+    monkeypatch.setattr(_trust, "get", THE_ROAD)  # the engine's download is answered by `responses`, under that road
     monkeypatch.delenv("STEALTHFOX_GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(download, "release_asset_urls", lambda owner, repo, tag, name, direct: [direct])
