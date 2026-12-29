@@ -4767,6 +4767,17 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrapper_is_taken_with_its_whole_history",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper's unit jobs of the core took the wrapper one commit deep: the regression checker a test of the wrapper runs on that checkout completed it with `git fetch --unshallow` and passed its limit of 240 s",
+  "fix": "oss-invisible/core@469d737bcbc13689b392968377ae6ed280ddcc90",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_path_that_ended_half_a_pixel_away_is_not_followed_by_a_step_aside",
   "os": [
    "linux",
