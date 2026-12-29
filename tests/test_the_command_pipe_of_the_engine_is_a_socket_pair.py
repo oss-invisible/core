@@ -38,30 +38,32 @@ def program(parent: str) -> str:
     return done.stdout.strip()
 
 
+#: A thread of the engine is in `read` on fd 3, nothing is coming, and the engine shuts that descriptor down.
+BLOCKED_READ = """
+import os, socket, threading
+got = []
+reader = threading.Thread(target=lambda: got.append(os.read(3, 64)), daemon=True)
+reader.start()
+reader.join(0.5)
+try:
+    socket.socket(fileno=os.dup(3)).shutdown(socket.SHUT_RDWR)
+    how = 'shut down'
+except OSError as error:
+    how = 'shutdown refused, errno %d' % error.errno
+reader.join(10)
+os.write(4, ('%s; %s' % (how, 'the read returned %r' % got[0] if got else 'the read is still blocked')).encode())
+os._exit(0)
+"""
+
+
 @posix
 def test_the_engine_can_end_its_own_read_with_a_shutdown():
-    """What the engine does when the browser leaves by itself: a thread is in `read` on fd 3, nothing is coming, and `shutdown`
-    on that descriptor must make the read return the end of the stream."""
+    """What the engine does when the browser leaves by itself: the `shutdown` must make the read return the end of the stream."""
     said = program(r'''
-        engine = """
-    import os, socket, threading
-    got = []
-    reader = threading.Thread(target=lambda: got.append(os.read(3, 64)), daemon=True)
-    reader.start()
-    reader.join(0.5)
-    try:
-        socket.socket(fileno=os.dup(3)).shutdown(socket.SHUT_RDWR)
-        how = 'shut down'
-    except OSError as error:
-        how = 'shutdown refused, errno %d' % error.errno
-    reader.join(10)
-    os.write(4, ('%s; %s' % (how, 'the read returned %r' % got[0] if got else 'the read is still blocked')).encode())
-    os._exit(0)
-    """
-        our_write, our_read, process = spawn(engine)
+        our_write, our_read, process = spawn(%r)
         print(os.read(our_read, 200).decode())
         process.wait(timeout=20)
-    ''')
+    ''' % BLOCKED_READ)
     assert said == "shut down; the read returned b''", said
 
 
