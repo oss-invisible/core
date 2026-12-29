@@ -138,6 +138,9 @@ class _Injected:
         self.page = page
         self.checks = 0
 
+    def context_id(self, frame, timeout=None):
+        return "context"
+
     def query_selector(self, frame, selector, strict=False):
         return "element" if self.page.visible else None
 

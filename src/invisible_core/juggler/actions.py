@@ -35,7 +35,7 @@ from .. import _floats
 from . import _pacing, _reach_by_wheel, waiting
 from .connection import ProtocolError, ReplyTimeout
 from .deadline import Deadline
-from .injected import ContextDestroyed, EvaluationError
+from .injected import ContextDestroyed, EvaluationError, WorldNotBorn
 from ._motion import REPORT_PERIOD_MS
 from ._stroke import Stroke
 from .keyboard import BUTTON_MASK, Keyboard
@@ -466,6 +466,8 @@ class Actions:
                     # ONE element acted on the FIRST instead of refusing. That
                     # is not only correctness - the automation was touching an
                     # element nobody had chosen.
+                    # A world born late is waited for here, with what is left of the action's time.
+                    self.inj.context_id(f, timeout=deadline.left())
                     element = self.inj.query_selector(f, selector, strict=strict)
                     ours = True
                 if not element:
@@ -581,6 +583,12 @@ class Actions:
                             return run(f, element, point)
                         finally:
                             self._reach = previous
+            except WorldNotBorn as e:
+                # The frame's world did not come in what was left of the action's time: the action's own timeout,
+                # reported as one. Inside `run` something may have happened.
+                if acting:
+                    raise
+                reason = str(e)
             except ContextDestroyed:
                 # ⛔ THE FRAME NAVIGATED UNDER THE RESOLUTION: the element
                 # belonged to a world that is gone, and nothing has been done
@@ -882,7 +890,7 @@ class Actions:
                                      session=self.session)
             finally:
                 self.inj.dispose(f, element)
-        except (EvaluationError, ContextDestroyed, ProtocolError, ReplyTimeout):
+        except (EvaluationError, ContextDestroyed, ProtocolError, ReplyTimeout, WorldNotBorn):
             return False
         return bool((answer or {}).get("landed"))
 
@@ -939,12 +947,23 @@ class Actions:
             raise RuntimeError("no main frame: the page is not ready")
         deadline = Deadline(timeout)
         reason = "not tried yet"
+
+        def ran_out(why):
+            return ElementNotActionable("%r did not become %s in %.0fs. Last reason: %s"
+                                        % (selector, state, timeout, why))
+
         while True:
-            if root is None:
-                element = self.inj.query_selector(frame, selector, strict=strict)
-            else:
-                element = self.inj.query_selector(frame, selector, strict=strict,
-                                                  root=root)
+            try:
+                # A world born late is waited for here, with what is left of the wait's time.
+                self.inj.context_id(frame, timeout=deadline.left())
+                if root is None:
+                    element = self.inj.query_selector(frame, selector, strict=strict)
+                else:
+                    element = self.inj.query_selector(frame, selector, strict=strict,
+                                                      root=root)
+            except WorldNotBorn as late:
+                # No world, so nothing was read: never an element that is not there, which `hidden` would succeed on.
+                raise ran_out(late) from late
             if state == "detached":
                 if not element:
                     return None
@@ -962,7 +981,7 @@ class Actions:
                             return None
                         return element
                     reason = "the element is not %s" % state
-                except (EvaluationError, ContextDestroyed) as failure:
+                except (EvaluationError, ContextDestroyed, WorldNotBorn) as failure:
                     # A world that went is a document that went: the next
                     # turn asks the new one.
                     reason = str(failure)
@@ -970,9 +989,7 @@ class Actions:
             else:
                 reason = "the selector matches nothing"
             if deadline.passed():
-                raise ElementNotActionable(
-                    "%r did not become %s in %.0fs. Last reason: %s"
-                    % (selector, state, timeout, reason))
+                raise ran_out(reason)
             waiting.about_to_wait(False)
             time.sleep(0.05)
 

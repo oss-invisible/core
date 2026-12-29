@@ -37,6 +37,9 @@ class _Lifecycle:
 
 
 class _Injected:
+    def context_id(self, frame, timeout=None):
+        return "context"
+
     def query_selector(self, frame, selector, strict=False):
         return selector
 

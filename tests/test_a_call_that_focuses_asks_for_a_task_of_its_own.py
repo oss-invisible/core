@@ -34,7 +34,7 @@ def _sent(monkeypatch, *, declared: bool, **kw) -> dict:
             return {"result": {"value": "done"}}
 
     injected = InjectedScript(Connection(), "s")
-    injected._script = lambda frame_id: ("context", "script")
+    injected._script = lambda frame_id, *, timeout=None: ("context", "script")
     assert injected.call("main", _DECLARATION, {"objectId": "element"}, **kw) == "done"
     [(method, params)] = sent
     assert method == "Runtime.callFunction"
