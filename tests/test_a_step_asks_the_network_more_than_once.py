@@ -353,11 +353,11 @@ def test_the_processes_of_an_ended_command_are_gone_when_the_next_try_starts(net
     assert not _alive(hanging.child()), "the child of the ended command still runs: it can still write in the repository"
 
 
-# A parent that starts a child, says its pid and waits: the tree of a command that hangs, without the repository of the cases above.
-PARENT_AND_CHILD = ("import subprocess, sys, time; child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], stdin=subprocess.DEVNULL, "
-                    "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); print(child.pid, flush=True); time.sleep(120)")
-# A job of Windows counts a process out before the process has ended: on a PC 8 to 25 ends in a hundred left the child still there, so a hundred do not all pass by luck.
-ENDS = 100
+# A parent and a child that holds 50 MB and says its pid: the tree of a command that hangs, without the repository of the cases above.
+PARENT_AND_CHILD = ("import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', \"import os, time; held = b'x' * (50 << 20); print(os.getpid(), flush=True); time.sleep(120)\"], "
+                    "stdin=subprocess.DEVNULL); time.sleep(120)")
+# A job of Windows counts a process out before the process has ended, and a process with memory to give back ends later: on a PC 30 ends in 30 left such a child still there.
+ENDS = 10
 
 
 def _ended_now(pid):
