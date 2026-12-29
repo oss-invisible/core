@@ -438,8 +438,9 @@ def guard_config(root: Path, base: Path) -> tuple[dict[str, str] | None, list[st
     """(the inputs to check a change with, what is wrong, what the reviewer must see).
 
     HELD comes from the base: a change cannot rename the short check, or leave the reused round, in the same step that would be judged by
-    it. The exceptions and the labels of the called workflows come from the change, because a new job or a new commit of a called
-    workflow needs them in the same change; what differs from the base is named."""
+    it. An exception the change drops is gone; one it adds counts from the next change on. The
+    labels of the called workflows come from the change, because a new commit of a called workflow needs them in the same change; what
+    differs from the base is named."""
     held = rules_steps(base)
     if not held:
         return None, ["the base of the change runs these rules in no step, so there is nothing to hold it to. Fix: merge the step "
@@ -458,10 +459,15 @@ def guard_config(root: Path, base: Path) -> tuple[dict[str, str] | None, list[st
             wrong.append(f"`{key}` of the base is an expression, which cannot be read as data. Fix: write it literally")
         if theirs.get(key, "") != given[key]:
             notes.append(f"the change sets `{key}` to `{theirs.get(key, '')}`; the base's `{given[key]}` is what is checked")
-    for key, read in (("exceptions", read_exceptions), ("external-labels", read_external)):
-        given[key] = theirs.get(key, "")
-        old, new = read(before.get(key, ""))[0], read(given[key])[0]
-        notes += [f"the change adds to `{key}`: {name} = {new[name]}" for name in new if new[name] != old.get(name)]
+    old, new = read_exceptions(before.get("exceptions", ""))[0], read_exceptions(theirs.get("exceptions", ""))
+    wrong += new[1]
+    counted = {key: reason for key, reason in new[0].items() if key in old}
+    given["exceptions"] = "\n".join(f"{key} = {reason}" for key, reason in counted.items())
+    notes += [f"the change adds to `exceptions`: {key} = {reason}" + ("" if key in counted else " (not counted yet)")
+              for key, reason in new[0].items() if key not in old]
+    given["external-labels"] = theirs.get("external-labels", "")
+    old, new = read_external(before.get("external-labels", ""))[0], read_external(given["external-labels"])[0]
+    notes += [f"the change adds to `external-labels`: {name} = {new[name]}" for name in new if new[name] != old.get(name)]
     return given, wrong, notes
 
 
