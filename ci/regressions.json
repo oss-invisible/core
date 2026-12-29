@@ -3879,6 +3879,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_command_pipe_of_the_engine_is_a_socket_pair.py::test_the_engine_can_end_its_own_read_with_a_shutdown",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the launch off Windows: the socket pairs are made by _spawn_posix, and Windows cancels its read and keeps its pipes",
+  "defect": "the command pipe of the engine was two `os.pipe`: the `shutdown()` the engine ends its own read with fails on a pipe, so a browser that left by itself stayed in that read until Firefox's exit limit ended it, over a minute later and with a crash",
+  "fix": "oss-invisible/core@a90d6d91df3226afb2f1cdd2f131cd700af9d710",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_the_world_registry_has_one_guard.py::test_a_read_answers_while_the_new_documents_worlds_arrive",
   "os": [
    "linux",
