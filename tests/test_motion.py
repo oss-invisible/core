@@ -146,6 +146,7 @@ from invisible_core.juggler._motion import (
     MAX_DURATION_MS,
     MAX_STEPS,
     MIN_DURATION_MS,
+    STOP_SHORTEST_MS,
     CursorMotion,
     MotionStyle,
     Waypoint,
@@ -2182,6 +2183,15 @@ def test_step_count_and_duration_stay_inside_the_stated_envelope():
             assert p[0].dt_ms == 0.0
             assert all(w.dt_ms > 0.0 for w in p[1:])
             assert all(w.t_ms >= 0.0 for w in p)
+    # A long movement that rests: the rest is part of the movement, so the envelope holds with it too.
+    rested = 0
+    for seed in range(40):
+        m = CursorMotion(seed)
+        for k in range(40):
+            p = m.path(60.0, 80.0 + k, 1860.0, 1000.0 - k)
+            assert total_ms(p) <= MAX_DURATION_MS
+            rested += max(w.dt_ms for w in p[1:]) >= STOP_SHORTEST_MS
+    assert rested >= 40, "%d of 1600 long movements rest, too few to say the envelope holds with a rest" % rested
 
 
 _DURATION_DISTANCES = (25.0, 100.0, 400.0, 1200.0)
