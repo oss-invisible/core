@@ -3168,6 +3168,17 @@
   "added": "2026-12-29"
  },
  {
+  "test": "tests/test_motion.py::test_the_detour_is_a_hand_s_not_a_few_times_and_not_a_ruler_s",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "under 80 px the tremor and the count noise kept their size while the travel shrank, so an aimed short movement went a longer way than a hand's",
+  "fix": "oss-invisible/core@9b79a13915dbc4e3fa0433d0859a1a486c19a199",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_no_ctypes_class_is_defined_inside_a_function.py::test_no_ctypes_class_is_declared_inside_a_function_in_src",
   "os": [
    "linux",
