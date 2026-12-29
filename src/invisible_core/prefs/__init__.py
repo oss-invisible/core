@@ -418,11 +418,12 @@ def compose_session_prefs(
     # assignment, not `setdefault`, and after the caller's overlay: this is a fact about the session, so `extra_prefs`
     # cannot change it.
     prefs[DISPLAY_CORE_OWNED_PREF] = bool(virtual_display)
+    # A launch opens a window of its own (`connection.launch`), and into it Firefox would restore the tabs of a profile whose browser
+    # was killed: their sites loaded, in pages no client is told of. No session restores them.
+    prefs.setdefault("browser.sessionstore.resume_from_crash", False)
     if survive_hard_kill:
         # A persistent profile can be hard-killed - a manager Stop, or a kill
         # mid-startup on a rapid relaunch. Keep Firefox from counting that as a
-        # startup crash (the "closed unexpectedly / Safe Mode" prompt) or
-        # offering to restore a "crashed" session.
+        # startup crash (the "closed unexpectedly / Safe Mode" prompt).
         prefs.setdefault("toolkit.startup.max_resumed_crashes", -1)
-        prefs.setdefault("browser.sessionstore.resume_from_crash", False)
     return ComposedPrefs(prefs, playwright_proxy)

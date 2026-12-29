@@ -81,9 +81,8 @@ def no_network(monkeypatch):
 #: test fails. A subset check would pass while the list grew back.
 DELIBERATE = {
     # direct launch only: a persistent profile can be hard-killed, and Firefox
-    # would offer Safe Mode / session restore on the next start.
+    # would offer Safe Mode on the next start.
     "toolkit.startup.max_resumed_crashes",
-    "browser.sessionstore.resume_from_crash",
     # public API only: it targets a caller driving Playwright themselves, who
     # has no trajectory generator of their own, so the binary's is left on.
     "stealthfox.humanize",

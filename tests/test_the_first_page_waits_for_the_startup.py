@@ -18,9 +18,11 @@ import threading
 
 import pytest
 
+from invisible_core import generate_profile
 from invisible_core.juggler import connection, instance
 from invisible_core.juggler.connection import NUL, ProtocolError, ReplyTimeout
 from invisible_core.juggler.deadline import Deadline
+from invisible_core.prefs import compose_session_prefs
 
 from test_a_launch_has_one_deadline import _Browser, _launch
 
@@ -185,3 +187,13 @@ def test_the_window_of_the_launch_is_not_a_page_of_the_session(monkeypatch):
         assert browser.replay("S-launch", lambda *a: None) == 0
     finally:
         browser.close()
+
+
+def test_a_session_never_restores_the_tabs_of_a_browser_that_was_killed():
+    """The launch has a window now: a profile whose browser was killed would load its tabs again in it, which no client is told of."""
+    profile = generate_profile(42)
+    prefs = compose_session_prefs(profile, timezone="America/New_York").prefs
+    assert prefs.get("browser.sessionstore.resume_from_crash") is False
+    own = compose_session_prefs(profile, timezone="America/New_York",
+                                extra_prefs={"browser.sessionstore.resume_from_crash": True}).prefs
+    assert own["browser.sessionstore.resume_from_crash"] is True
