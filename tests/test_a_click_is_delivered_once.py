@@ -45,6 +45,7 @@ class _Lifecycle:
 
 
 from _closed_world import check_command  # noqa: E402
+from _press_check import PressCheck, engine_check  # noqa: E402
 
 
 class _Connection:
@@ -59,6 +60,8 @@ class _Connection:
     def __init__(self, page=None):
         self.sent: list = []
         self.page = page
+        # The mouse commands the engine refused to send to the page.
+        self.withheld: list = []
         # How many mouse events the engine has dispatched.
         self.dispatched = 0
 
@@ -68,6 +71,12 @@ class _Connection:
         # command, not an ignored field (tests/_closed_world.py).
         check_command(method, params)
         self.sent.append((method, params))
+        if method == "Page.dispatchMouseEvent":
+            # the engine runs the check that travels with a press, and sends nothing when it refuses
+            refused = engine_check(params or {})
+            if refused is not None:
+                self.withheld.append(params)
+                return refused
         if method == "Page.dispatchMouseEvent" and self.page is not None:
             self.dispatched += 1
             kind = (params or {}).get("type")
@@ -106,8 +115,9 @@ class _Connection:
                 ].count("Page.dispatchMouseEvent")
 
     def downs(self):
+        """The presses that reached the page."""
         return [p.get("type") for m, p in self.sent
-                if m == "Page.dispatchMouseEvent"].count("mousedown")
+                if m == "Page.dispatchMouseEvent" and p not in self.withheld].count("mousedown")
 
 
 class _Page:
@@ -133,7 +143,7 @@ class _Page:
         self.on_press(self)
 
 
-class _Injected:
+class _Injected(PressCheck):
     def __init__(self, page: _Page):
         self.page = page
         self.checks = 0

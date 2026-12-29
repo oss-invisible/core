@@ -145,6 +145,21 @@ class ContextDestroyed(RuntimeError):
 _CONTEXT_GONE = ("Failed to find execution context with id",
                  "Execution context was destroyed!")
 
+#: The check of a point against an element, and the same check in a frame below the top: there the point is still the
+#: MAIN frame's and `origin` is the answer of `Page.getFrameOrigin`, added by the engine (`originOf`). The arithmetic is
+#: `Actions._hit_point`'s.
+_HIT_TARGET = "(injected, el, x, y) => injected.checkHitTarget(el, {x, y})"
+_HIT_TARGET_IN_FRAME = (
+    "(injected, el, x, y, origin) => {"
+    " let dx = x - origin.x, dy = y - origin.y;"
+    " const {ex, ey} = origin;"
+    " if (ex && ey) {"
+    "   const det = ex.x * ey.y - ey.x * ex.y;"
+    "   if (Math.abs(det) >= 1e-9)"
+    "     [dx, dy] = [(dx * ey.y - dy * ey.x) / det, (ex.x * dy - ex.y * dx) / det];"
+    " }"
+    " return injected.checkHitTarget(el, {x: dx, y: dy}); }")
+
 #: Playwright's text for a scope that left the document (`throwElementIsNotAttached`
 #: and `waitForSelector`'s own check in the driver bundle).
 NOT_ATTACHED = "Element is not attached to the DOM"
@@ -1092,13 +1107,28 @@ class InjectedScript:
         tell: a real `mousedown` that disappears under `preventDefault` is not
         something an input stack produces.
 
-        The caller runs this BEFORE the action and again AFTER, which turns a
-        target that moved into a retry instead of into a blocked event.
+        An action does not ask this as a question of its own: the same check
+        travels with the command that presses (`hit_target_condition`).
         """
-        return self.call(
-            frame_id,
-            "(injected, el, x, y) => injected.checkHitTarget(el, {x, y})",
-            {"objectId": element}, float(point[0]), float(point[1]))
+        return self.call(frame_id, _HIT_TARGET,
+                         {"objectId": element}, float(point[0]), float(point[1]))
+
+    def hit_target_condition(self, frame_id: str, element: str, point, *, child: bool) -> dict:
+        """The `onlyIf` of a `Page.dispatchMouseEvent`: `check_hit_target`, run by the engine in this frame's utility world in
+        the turn that sends the event, so the event needs no answer from the page first.
+
+        `point` is in the MAIN frame's pixels. For a `child` frame the engine gives the function the origin and axes of
+        that frame as its last argument (`originOf`), and the function takes the point into the frame as
+        `Actions._hit_point` does, with no read of the client's in between."""
+        context, script = self._script(frame_id)
+        condition = {"executionContextId": context,
+                     "functionDeclaration": _HIT_TARGET_IN_FRAME if child else _HIT_TARGET,
+                     "returnByValue": True,
+                     "args": [{"objectId": script}, {"objectId": element},
+                              {"value": float(point[0])}, {"value": float(point[1])}]}
+        if child:
+            condition["originOf"] = frame_id
+        return condition
 
     def element_states(self, frame_id: str, element: str,
                        states: list, unless_hidden: bool = False) -> dict:

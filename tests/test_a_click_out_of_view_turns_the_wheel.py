@@ -14,6 +14,7 @@ import sys
 
 import pytest
 
+from _press_check import PressCheck
 from _stroke_fakes import Clock, Engine
 from invisible_core.juggler import _pacing
 from invisible_core.juggler import actions as actions_module
@@ -34,7 +35,7 @@ def _reach():
     return sys.modules.get("invisible_core.juggler._reach_by_wheel")
 
 
-class Page:
+class Page(PressCheck):
     main_frame = "main"
 
     def __init__(self) -> None:

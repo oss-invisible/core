@@ -1,6 +1,7 @@
 """A user who presses a control again does not move the mouse: the pointer is on it and the pause was short (F340)."""
 import pytest
 
+from _press_check import PressCheck
 from invisible_core import juggler
 from invisible_core.juggler.actions import Actions
 
@@ -61,7 +62,7 @@ def test_a_held_button_is_not_a_rest():
     assert page.pointer_rest_ms() is not None
 
 
-class _Scale:
+class _Scale(PressCheck):
     def __init__(self, ratio):
         self.ratio = ratio
 

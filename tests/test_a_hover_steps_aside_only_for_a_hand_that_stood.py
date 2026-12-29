@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from _press_check import PressCheck, engine_check
 from _stroke_fakes import Clock, Engine
 from invisible_core.juggler import _pacing
 from invisible_core.juggler import actions as actions_module
@@ -22,7 +23,7 @@ pytestmark = pytest.mark.unit
 POINT = (170.0, 120.0)
 
 
-class _Page:
+class _Page(PressCheck):
     """What `_step_aside` asks of a page: its scale."""
 
     def evaluate(self, frame, expression):
@@ -77,13 +78,25 @@ def test_without_a_persona_the_hand_jumps_beside_and_back(monkeypatch):
 def test_a_second_attempt_is_a_hand_that_stood_still(monkeypatch):
     """Covered at the first attempt: the walk reached the cover, and a move onto the same pixel would reach nobody."""
     page, engine = _hovering(monkeypatch, session_seed=4242)
+    # The engine asks the check that travels with the hover's move, and refuses that move the first time.
     verdicts = iter(["covered by a banner"])
-    monkeypatch.setattr(page, "hit_target", lambda f, element, point: next(verdicts, "done"))
+    page.inj.check_hit_target = lambda f, element, point: next(verdicts, "done")
+    refused = []
+
+    def answer(method, params):
+        reply = engine_check(params)
+        if reply is not None:
+            refused.append((params["x"], params["y"]))
+        return reply or {}
+
+    engine.answer = answer
 
     def twice(selector, run, **how):
         with pytest.raises(actions_module.WrongHitTarget):
             run("main", "E", how["position"])
-        assert [at for _t, at in _moves(engine)] == [], "the first attempt has the walk's events: no step aside"
+        assert [at for _t, at in _moves(engine)] == refused == [POINT], \
+            "the first attempt has the walk's events: no step aside, and its own move was not sent"
+        del engine.sent[:]
         return run("main", "E", how["position"])
 
     monkeypatch.setattr(page, "_retry", twice)
@@ -121,9 +134,11 @@ def test_a_drawn_hover_arrives_at_the_instant_its_path_says(monkeypatch):
     page.hover("#x", position=POINT)
     moves = [(t, p) for t, method, p in engine.sent if method == "Page.dispatchMouseEvent"]
     (first, opening), (arrival, onto) = moves[0], moves[-1]
-    assert (onto["x"], onto["y"]) == POINT and "at" not in onto, "the last move is the hover's own, outside the walk"
+    assert (onto["x"], onto["y"]) == POINT and "onlyIf" in onto, "the last move is the hover's own, with its check"
+    assert [(p["x"], p["y"]) for _t, p in moves].count(POINT) == 1, "the walk left the arrival to the hover"
     start = first - opening["at"] / 1000.0
     assert (arrival - start) * 1000.0 == pytest.approx(drawn[0][-1].t_ms, abs=0.01)
+    assert onto["stroke"] == opening["stroke"] and onto["at"] == pytest.approx(drawn[0][-1].t_ms, abs=0.01)
 
 
 def test_a_drawn_hover_whose_path_is_only_the_arrival_waits_for_it_and_then_steps_aside(monkeypatch):

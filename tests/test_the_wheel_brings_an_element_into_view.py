@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from _press_check import PressCheck
 from _stroke_fakes import Clock, Engine
 from invisible_core.juggler import _pacing, _reach_by_wheel
 from invisible_core.juggler import actions as actions_module
@@ -26,7 +27,7 @@ WIDTH, HEIGHT = 1280, 720
 WORTH = 102
 
 
-class Page:
+class Page(PressCheck):
     """A document `room` px longer than its viewport, holding one box; a wheel notch scrolls it by `WORTH`."""
 
     main_frame = "main"

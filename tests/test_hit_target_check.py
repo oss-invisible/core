@@ -36,13 +36,14 @@ from __future__ import annotations
 
 import pytest
 
+from _press_check import PressCheck, engine_check
 from invisible_core.juggler.actions import Actions, WrongHitTarget
 
 MAIN = "frame-main"
 CHILD = "frame-child"
 
 
-class _Injected:
+class _Injected(PressCheck):
     """Answers the read `_act_on_target` makes, and records it in order."""
 
     def __init__(self, verdicts=("done",), origins=None, log=None):
@@ -72,14 +73,21 @@ class _Conn:
     """The engine's side of the press: it dispatches the events and, for those
     that name their element (`landsOn`), says where they LANDED - in the
     dispatch's own answer, since firefox-39 [B230]. It is not a read of the
-    geometry, and `log` does not see it: the property this file asserts is
-    that nothing is READ after the press, and this is not a read."""
+    geometry: the property this file asserts is that nothing is READ after the
+    press, and this is not a read. It also runs the check that travels with the
+    press, and `log` holds the events that reached the page, after it."""
 
-    def __init__(self):
+    def __init__(self, log=None):
         self.asked: list = []
+        self.log = [] if log is None else log
 
     def send(self, method, params=None, **kw):
         self.asked.append((method, "landsOn" in (params or {})))
+        if method == "Page.dispatchMouseEvent":
+            refused = engine_check(params)
+            if refused is not None:
+                return refused
+            self.log.append(params["type"])
         if method == "Page.dispatchMouseEvent" and "landsOn" in (params or {}):
             return {"landing": {"type": params["type"], "landed": True,
                                 "seen": 1, "on": ""}}
@@ -95,9 +103,10 @@ def _actions(verdicts=("done",), origins=None, log=None) -> Actions:
     actions = Actions.__new__(Actions)
     actions.lifecycle = _Lifecycle()
     actions.inj = _Injected(verdicts, origins, log)
-    actions.c = _Conn()
+    actions.c = _Conn(log)
     actions.keyboard = _Keyboard()
     actions.session = "s"
+    actions.position = (0.0, 0.0)
     return actions
 
 
@@ -116,7 +125,10 @@ def _halves(log, actions):
 def test_the_check_sits_between_the_approach_and_the_press():
     """⛔ THE ORDER IS THE WHOLE POINT, so the order is what is asserted.
 
-    To watch this fail, move the read above `approach()`: a menu that opens
+    The read is the engine's, in the turn that sends the press: after the
+    approach, and before anything of the commit reaches the page.
+
+    To watch this fail, put the condition on the approach: a menu that opens
     under the cursor is then judged in the layout from before the pointer got
     there.
     """
@@ -128,7 +140,7 @@ def test_the_check_sits_between_the_approach_and_the_press():
                                     approach=approach, commit=commit)
 
     assert result == "ok"
-    assert log == ["approach", "check", "commit"]
+    assert log == ["approach", "commit", "check", "mousedown", "mouseup"]
 
 
 def test_the_target_is_read_ONCE_and_never_after_the_press():
@@ -150,7 +162,7 @@ def test_the_target_is_read_ONCE_and_never_after_the_press():
     assert len(actions.inj.points) == 1, (
         "the target was read %d times; a read after the press is unanswerable"
         % len(actions.inj.points))
-    assert log[-1] == "commit", "something happened after the press"
+    assert log[-1] == "mouseup", "something happened after the press"
 
 
 def test_after_the_press_the_engine_is_asked_where_it_LANDED_not_the_geometry():
@@ -171,7 +183,7 @@ def test_after_the_press_the_engine_is_asked_where_it_LANDED_not_the_geometry():
     assert actions.c.asked == [("Page.dispatchMouseEvent", True),
                                ("Page.dispatchMouseEvent", True)]
     assert len(actions.inj.points) == 1
-    assert log[-1] == "commit"
+    assert log[-1] == "mouseup"
 
 
 def test_a_point_that_has_already_moved_stops_the_press_HAPPENING():
@@ -181,7 +193,7 @@ def test_a_point_that_has_already_moved_stops_the_press_HAPPENING():
     pointer is what a hand does before it presses, and it is what can make the
     page move. What must not happen is the press.
 
-    To watch this fail, move `commit()` above the read.
+    To watch this fail, send the press without its condition.
     """
     log: list = []
     actions = _actions(verdicts=("<div id='overlay'>",), log=log)
@@ -191,8 +203,8 @@ def test_a_point_that_has_already_moved_stops_the_press_HAPPENING():
         actions._act_on_target(MAIN, "element", (10.0, 20.0),
                                approach=approach, commit=commit)
 
-    assert "commit" not in log, "it pressed even though the point had moved"
-    assert log == ["approach", "check"]
+    assert "mousedown" not in log, "it pressed even though the point had moved"
+    assert log == ["approach", "commit", "check"]
 
 
 def test_a_nested_frame_is_asked_about_ITS_OWN_coordinates():
@@ -204,11 +216,8 @@ def test_a_nested_frame_is_asked_about_ITS_OWN_coordinates():
 
     To watch this fail, return `point` unchanged from `_hit_point`.
     """
-    log: list = []
-    actions = _actions(origins={CHILD: {"x": 30.0, "y": 60.0}}, log=log)
-    approach, commit = _halves(log, actions)
-    actions._act_on_target(CHILD, "element", (10.0, 20.0),
-                           approach=approach, commit=commit)
+    actions = _actions(origins={CHILD: {"x": 30.0, "y": 60.0}})
+    actions._require_hit_target(CHILD, "element", (10.0, 20.0))
 
     # the child's viewport starts 30 right and 60 down from the main frame's,
     # so the same point is 30 left and 60 up in the child's own space
@@ -260,10 +269,8 @@ def test_the_origin_of_a_frame_is_the_engines_not_the_pages():
 
 
 def _frame_point(origin, point):
-    log: list = []
-    actions = _actions(origins={CHILD: origin}, log=log)
-    approach, commit = _halves(log, actions)
-    actions._act_on_target(CHILD, "element", point, approach=approach, commit=commit)
+    actions = _actions(origins={CHILD: origin})
+    actions._require_hit_target(CHILD, "element", point)
     return actions.inj.points[0]
 
 

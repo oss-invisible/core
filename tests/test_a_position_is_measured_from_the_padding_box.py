@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import pytest
+from _press_check import PressCheck
 
 from invisible_core.juggler._behaviour import PageActs
 from invisible_core.juggler.actions import Actions
@@ -30,7 +31,7 @@ class _Lifecycle:
     main_frame = "F"
 
 
-class _Injected:
+class _Injected(PressCheck):
     """An element with a 20 px left border and a 12 px top one."""
 
     def __init__(self):

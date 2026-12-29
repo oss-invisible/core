@@ -20,6 +20,7 @@ import types
 from types import SimpleNamespace
 
 import pytest
+from _press_check import PressCheck, engine_check
 from _stroke_fakes import Clock
 
 import invisible_core.juggler as juggler
@@ -191,7 +192,7 @@ def test_a_bare_string_does_NOT_go_through_the_option_filter():
     assert _normalize_options([{"index": 1}]) == [{"index": 1}]
 
 
-class _Recorder:
+class _Recorder(PressCheck):
     """A connection and an injected script that answer without a browser:
     enough of both for the retry cycle to reach an action's own body."""
 
@@ -207,6 +208,10 @@ class _Recorder:
     # the connection
     def send(self, method, params=None, session=None, timeout=None):
         self.sent.append((method, dict(params or {})))
+        if method == "Page.dispatchMouseEvent":
+            refused = engine_check(params or {})
+            if refused is not None:
+                return refused
         if method == "Page.getContentQuads":
             return {"quads": [{"p1": {"x": 390, "y": 295}, "p2": {"x": 410, "y": 295},
                                "p3": {"x": 410, "y": 305}, "p4": {"x": 390, "y": 305}}]}

@@ -89,6 +89,11 @@ class _PressAgain(ActionMissed):
 _RETRY_ALIGNMENTS = (None, "end", "center", "start")
 
 
+class _Unanswered(RuntimeError):
+    """The page did not answer the check that travels with a press (a dialog of its own, a page that closed): nothing was
+    sent. The loop asks again, without counting a point that was somebody else's."""
+
+
 class WrongHitTarget(RuntimeError):
     """The event would have landed on ANOTHER element. RETRYABLE condition.
 
@@ -123,6 +128,11 @@ def _normalize_options(options) -> list:
     for o in options:
         out.append({"valueOrLabel": o} if isinstance(o, str) else dict(o))
     return out
+
+
+#: The engine's refusals when the page did not handle, within its bound, what a check waits for (`onlyIf`).
+_CHECK_NOT_HANDLED = tuple("did not handle %s within" % what for what in (
+    "the input before the check of a target", "the origin of the frame of an input", "the check of the target of an input"))
 
 
 #: What a notch is worth where the page did not say (a page of the browser's own has no content process to answer):
@@ -177,6 +187,9 @@ class Actions:
     #: LANDED, and the answers are kept in `_landings` by event type. None
     #: outside a commit. See `_act_on_target`.
     _landing_target = None
+    #: The check of the target that the next mouse event carries (`onlyIf`), and what the engine answered when it refused it.
+    _only_if = None
+    _refused = None
 
     #: ⛔ THE STROKE THE POINTER'S EVENTS GO OUT IN (`_stroke.Stroke`), None outside one: a path, a click, a wheel notch. Each event
     #: is written at once, or at most `_stroke.EARLY_MS` before its planned instant, carrying that instant (`at`): the engine holds it
@@ -624,6 +637,9 @@ class Actions:
                 if acting or once or gone is None:
                     raise
                 reason = gone
+            except _Unanswered as e:
+                # Nothing was sent. Not a miss: the next turn does not scroll the element somewhere else.
+                reason = "the check of the target was not answered (%s)" % e
             except WrongHitTarget as e:
                 # ⛔ This too is a condition of the WORLD, not a failure: the
                 # point stopped belonging to the element before we committed,
@@ -774,14 +790,18 @@ class Actions:
         the invariant `_retry` depends on: starting over is sound only while
         nothing has happened, and every raise here is now before `commit`.
 
-        ⛔ AND THE READ MOVED AFTER `approach`, WHICH IS WHERE THE RACE IS. It
-        used to run before the pointer moved, so a page that rearranges itself
-        on hover - a menu opening under the cursor is the ordinary case - was
-        judged in the layout that existed before the thing that changed it.
-        What is left is one round trip between this read and the press. Closing
-        that one belongs to the engine, the only place that can verify and
-        dispatch without a gap; it is not closed by reading the DOM again
-        afterwards, which is what this function just stopped doing.
+        ⛔ THE CHECK IS AFTER `approach` AND IT IS THE ENGINE'S. It used to run
+        before the pointer moved, so a page that rearranges itself on hover - a
+        menu opening under the cursor is the ordinary case - was judged in the
+        layout that existed before the thing that changed it. Then it was a
+        question of its own between the move and the press: a busy page answers
+        late, so the press was born as late as the page was busy, a delay no
+        user's machine adds (the system times an input when the hand moves,
+        whatever the page does). Now it travels with the first event of
+        `commit` (`onlyIf`): the engine runs it once the events before it were
+        handled, in the turn that sends that event, and a refusal sends
+        nothing of the rest of the stroke. So the approach and the commit are
+        one stroke, and nothing in between asks the page anything.
 
         Measured by `tests/gates/injected_page_surface.js`: the bundle touches
         the page's window zero times, in every phase.
@@ -812,24 +832,48 @@ class Actions:
         """
         if modifiers is not None and not force:
             self._require_hit_target(f, element, point)
+        condition = before = None
         with self._holding_keys(modifiers):
-            approach()
-            if not force:
-                self._require_hit_target(f, element, point)
-            if force or not lands:
-                return commit()
-            # ⛔ WHERE EACH EVENT LANDED COMES BACK WITH ITS DISPATCH. While the
-            # commit runs, every mouse event it sends names this element
-            # (`landsOn`): the engine holds the element before the event is sent
-            # and judges the landing when the page handled the event, in the same
-            # turn. A question asked afterwards (`Page.pointerLanded`, until
-            # firefox-39) met whatever the page had become by then - a submit that
-            # navigated had already taken the element away. [B230]
-            self._landing_target, self._landings = (f, element), {}
             try:
-                result = commit()
+                with self._stroking():
+                    approach()
+                    self._refused = None
+                    if not force:
+                        condition = self.inj.hit_target_condition(
+                            f, element, point, child=f != self.lifecycle.main_frame)
+                        self._only_if = condition
+                        before = (self.position, self._pointer_at, self._pointer_buttons)
+                    # ⛔ WHERE EACH EVENT LANDED COMES BACK WITH ITS DISPATCH. While
+                    # the commit runs, every mouse event it sends names this element
+                    # (`landsOn`): the engine holds the element before the event is
+                    # sent and judges the landing when the page handled the event, in
+                    # the same turn. A question asked afterwards (`Page.pointerLanded`,
+                    # until firefox-39) met whatever the page had become by then - a
+                    # submit that navigated had already taken the element away. [B230]
+                    if not force and lands:
+                        self._landing_target, self._landings = (f, element), {}
+                    result = commit()
+            except ProtocolError as exc:
+                if condition is None:
+                    raise
+                # The check's refusals, said as the client's own question said them.
+                gone = self.inj._context_gone(exc, "Page.dispatchMouseEvent", condition["executionContextId"])
+                if gone is not None:
+                    raise gone from exc
+                if any(said in str(exc) for said in _CHECK_NOT_HANDLED):
+                    raise ReplyTimeout(str(exc)) from exc
+                raise
             finally:
-                self._landing_target = None
+                self._only_if = self._landing_target = None
+        refused = self._refused
+        if refused is not None:
+            # Nothing was sent: the pointer stands where the approach left it.
+            self.position, self._pointer_at, self._pointer_buttons = before
+            if refused.startswith("a page that did not answer"):
+                raise _Unanswered(refused)
+            raise WrongHitTarget(refused)
+        if force or not lands:
+            return result
         landings = self._landings
         # ⛔ A DIALOG THE ACTION OPENED ENDS THE ENGINE'S WAIT with no verdict:
         # the page's process is inside the dialog, and the dialog is the proof
@@ -1596,18 +1640,21 @@ class Actions:
         # The approach is a path too: the cursor was somewhere before this call,
         # and arriving at the source in one event is the same tell as crossing
         # the page in one.
-        self._glide(start)
-        self._settle_before_press()
-        self._mouse_event("mousedown", start, buttons=BUTTON_MASK[0],
-                          click_count=1)
+        # Each half is one stroke: the button does not wait for the page to answer the move before it.
+        with self._stroking():
+            self._glide(start)
+            self._settle_before_press()
+            self._mouse_event("mousedown", start, buttons=BUTTON_MASK[0],
+                              click_count=1)
 
         def run(f, element, point):
-            # `steps` above 1 is Playwright's, on the travel to the target only, as there
-            if steps is not None and steps > 1:
-                self._line(point, steps, buttons=BUTTON_MASK[0])
-            else:
-                self._glide(point, buttons=BUTTON_MASK[0])
-            self._mouse_event("mouseup", point, buttons=0, click_count=1)
+            with self._stroking():
+                # `steps` above 1 is Playwright's, on the travel to the target only, as there
+                if steps is not None and steps > 1:
+                    self._line(point, steps, buttons=BUTTON_MASK[0])
+                else:
+                    self._glide(point, buttons=BUTTON_MASK[0])
+                self._mouse_event("mouseup", point, buttons=0, click_count=1)
             return point
         try:
             return self._retry(target, run, timeout=timeout, frame_id=frame_id,
@@ -1629,9 +1676,14 @@ class Actions:
         """`steps` events evenly spaced on the straight line from the pointer to `to_point`: what Playwright's `steps` asks for."""
         x0, y0 = self.position
         x, y = to_point
-        for i in range(1, steps + 1):
-            self._mouse_event("mousemove", (x0 + (x - x0) * i / steps, y0 + (y - y0) * i / steps),
-                              buttons=buttons)
+        # Out of the gesture's stroke, when there is one: these commands go one at a time.
+        stroke, self._stroke = self._stroke, None
+        try:
+            for i in range(1, steps + 1):
+                self._mouse_event("mousemove", (x0 + (x - x0) * i / steps, y0 + (y - y0) * i / steps),
+                                  buttons=buttons)
+        finally:
+            self._stroke = stroke
         return steps
 
     @property
@@ -1655,9 +1707,11 @@ class Actions:
 
     def click_at(self, x: float, y: float, *, button: int = 0,
                 clicks: int = 1, delay_ms: Optional[float] = None):
-        self._approach_to_press((x, y))
-        self._click_at_point((x, y), button=button, clicks=clicks,
-                             delay_ms=delay_ms)
+        # One stroke: the press does not wait for the page to answer the move.
+        with self._stroking():
+            self._approach_to_press((x, y))
+            self._click_at_point((x, y), button=button, clicks=clicks,
+                                 delay_ms=delay_ms)
 
     @contextmanager
     def by_wheel(self, *, move_to=None, plan=None, budget_s=None, now=None, sleep=None, back=None):
@@ -1790,7 +1844,11 @@ class Actions:
         # before the instant when it is further): the ENGINE holds each for its instant, so a client thread that wakes late cannot delay a
         # release past the press's transient user activation. Only the call itself runs to the end of the last gap.
         at = 0.0
+        joined = self._stroke is not None
         with self._stroking() as stroke:
+            # A click inside the stroke of its approach is planned from where that stroke stands.
+            if joined:
+                at = stroke.elapsed_ms()
             for n in range(1, clicks + 1):
                 dwell_ms, gap_ms = plan[n - 1]
                 self._mouse_event("mousedown", point, button=button,
@@ -2015,6 +2073,10 @@ class Actions:
         if self._landing_target is not None:
             frame_id, element = self._landing_target
             p["landsOn"] = {"frameId": frame_id, "objectId": element}
+        # The check of the target travels with the first event of the commit, and with that one only (`_act_on_target`).
+        checked = self._only_if is not None
+        if checked:
+            p["onlyIf"], self._only_if = self._only_if, None
         # Born a few ms before the page sees it, as a system's event is
         # (`InputLatency`, [B299]); the engine keeps the births in order.
         from ._behaviour import born
@@ -2026,7 +2088,9 @@ class Actions:
             # it returns. A `paced` event (a walk's) was already waited for by the pacer.
             landing = self._landing_target is not None
 
-            def kept(answer, event_type=event_type, landing=landing):
+            def kept(answer, event_type=event_type, landing=landing, checked=checked):
+                if checked:
+                    self._refused = (answer or {}).get("refused")
                 if landing:
                     self._landings[event_type] = (answer or {}).get("landing")
             self._stroke.send("Page.dispatchMouseEvent", p,
@@ -2038,6 +2102,8 @@ class Actions:
         # the event, and bounds that wait itself (`_awaitInputHandled`, 5 s).
         answer = self.c.send("Page.dispatchMouseEvent", p,
                              session=self.session, timeout=None) or {}
+        if checked:
+            self._refused = answer.get("refused")
         if self._landing_target is not None:
             # None when a dialog the event opened ended the engine's wait.
             self._landings[event_type] = answer.get("landing")
