@@ -4489,6 +4489,20 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_a_world_born_late_is_waited_as_long_as_the_command.py::test_a_world_born_after_12_seconds_serves_a_command_that_has_the_time",
+  "defect": "a command of 30 s, or with no limit, failed after 10 s with 'the utility world (__ctx_aux__) has not been born' on a host whose CPU was full: the wait for the world had a bound of its own, not the time of the command",
+  "fix": "oss-invisible/core@2f33d974f12ce3106bf757e60a7ee9c5ede802ab",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_world_born_late_is_waited_as_long_as_the_command.py::test_every_internal_call_that_waits_for_the_utility_world_says_how_long",
+  "defect": "a call inside the core could wait for the utility world without saying how long, and get a bound that was not the one of its command",
+  "fix": "oss-invisible/core@2f33d974f12ce3106bf757e60a7ee9c5ede802ab",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py::test_a_new_document_of_a_frame_leaves_no_world_of_the_one_before",
   "os": [
    "linux",
