@@ -8,10 +8,12 @@ pipes. The stream the browser prints (stdout, stderr) stays a pipe.
 A socket is not a pipe in three ways a client can meet, and each has its test: a peer that leaves with a command unread answers the
 next write ECONNRESET and not EPIPE, a new socket takes the program's `socket.setdefaulttimeout`, and its buffer has another size.
 """
+import json
 import os
 import subprocess
 import sys
 import textwrap
+import threading
 
 import pytest
 
@@ -136,3 +138,26 @@ def test_a_reset_of_the_socket_is_a_closed_pipe_off_windows_only(monkeypatch):
     assert connection_module._is_a_closed_pipe(reset)
     monkeypatch.setattr(connection_module, "_IS_WINDOWS", True)
     assert not connection_module._is_a_closed_pipe(reset)
+
+
+def test_a_write_the_system_takes_only_a_part_of_is_finished(monkeypatch):
+    """`os.write` returns how much it took: a signal in the middle of a long message leaves the rest to the caller."""
+    read, write = os.pipe()
+    written = os.write
+    monkeypatch.setattr(os, "write", lambda fd, data: written(fd, data[:7] if fd == write else data))
+    writer = connection_module.Connection.__new__(connection_module.Connection)
+    writer._write_lock, writer._lock, writer._to_browser, writer._error = threading.Lock(), threading.Lock(), write, None
+    message = {"id": 1, "body": "a" * 100}
+    try:
+        assert writer._write(message)
+        assert os.read(read, 4096) == json.dumps(message).encode() + b"\0"
+    finally:
+        os.close(write)
+        os.close(read)
+
+
+@posix
+def test_a_message_of_90_mib_reaches_the_engine_whole_while_signals_arrive():
+    """The same on a real socket: a signal every millisecond (a program's own handler) cuts the writes short."""
+    said = program(LARGE % (DIGEST, "signal.signal(signal.SIGALRM, lambda *a: None); signal.setitimer(signal.ITIMER_REAL, 0.001, 0.001)"))
+    assert said.startswith("True "), said

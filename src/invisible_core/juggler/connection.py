@@ -1105,7 +1105,11 @@ class Connection(EventListeners):
             if self._to_browser < 0:
                 return False
             try:
-                os.write(self._to_browser, data)
+                # `os.write` returns how much it took, and a signal of the program in the middle of a long message leaves the rest
+                # to us: a message cut short would swallow the next one.
+                left = memoryview(data)
+                while left:
+                    left = left[os.write(self._to_browser, left):]
                 return True
             except OSError as exc:
                 failure = exc
