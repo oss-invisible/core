@@ -5248,5 +5248,38 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_first_page_waits_for_the_startup.py::test_the_launch_line_ends_with_a_page_of_its_own_and_has_no_silent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every launch passed -silent, so Firefox opened no window and the first page of a session was born before the startup had finished, which a page reads in its redirects, XHR and loads",
+  "fix": "oss-invisible/core@45e2a03f09a2d3fe83fd40d9b3dae318cd319f22",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_first_page_waits_for_the_startup.py::test_the_launch_does_not_wait_for_the_end_of_the_startup",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with a window of its own the engine answers Browser.enable one to two seconds later, and the launch waited for it instead of the first command that needs it",
+  "fix": "oss-invisible/core@45e2a03f09a2d3fe83fd40d9b3dae318cd319f22",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_the_first_page_waits_for_the_startup.py::test_the_window_of_the_launch_is_not_a_page_of_the_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the window Firefox opens at the launch was listed as a page of the client's default context",
+  "fix": "oss-invisible/core@45e2a03f09a2d3fe83fd40d9b3dae318cd319f22",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
  }
 ]
