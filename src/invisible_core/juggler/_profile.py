@@ -105,6 +105,10 @@ class SessionFiles:
         except Exception:
             pass
         if self.owns_profile:
+            # an H.264 plugin Firefox installed by itself in this session serves the next ones (`_openh264`)
+            from .._openh264 import keep_plugin
+
+            keep_plugin(self.profile)
             remove_profile(self.profile)
         remove_profile(self.tmp)
 

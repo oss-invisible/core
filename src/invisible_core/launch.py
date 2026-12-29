@@ -127,6 +127,11 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     written = for_the_browser(prefs)        # what the persona file alone reads stays out of the profile
     say_the_features_as_the_engine_reads_them(written, engine)
     written.update(place_and_date(d, engine=engine, engine_argv=engine_argv, proxied=proxied))
+    # THE H.264 PLUGIN IS PLACED HERE TOO (`_openh264`): a retail profile has it some seconds after its first start and for good, so a session has it before
+    # the browser starts, with the prefs Firefox records an install with. Nothing is written for a profile that already names a version of it.
+    from ._openh264 import place_plugin
+
+    written.update(place_plugin(d, written, engine=engine))
     lines = [f"user_pref({json.dumps(k)}, {_pref_literal(k, v)});" for k, v in written.items()]
     out.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     return out
