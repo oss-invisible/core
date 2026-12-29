@@ -412,6 +412,9 @@ class Browser:
         #: event twice.
         self._live: set = set()
         self.contexts: List["Context"] = []
+        #: Whether `Browser.enable` has been answered. The pages announced before that are the ones Firefox opened by
+        #: itself, the window of the launch line: they are not pages of the session (`_route_browser_event`).
+        self._enabled = False
         # ⛔ Registered BEFORE `Browser.enable`: the enable is what makes the
         # engine start announcing targets, and the recorder must already be
         # listening when the first one arrives.
@@ -419,7 +422,23 @@ class Browser:
         conn.add_close_listener(self._on_conn_closed)
         # The last step of starting the browser, under what is left of the
         # launch's `ready_timeout`, not a bound of its own (30 s until 0.3.4).
-        conn.startup_send("Browser.enable", {"attachToDefaultContext": True})
+        # ⛔ WRITTEN HERE, WAITED ON BY WHOEVER NEEDS IT (`_engine_ready`): the
+        # engine answers when Firefox has finished starting, and the launch
+        # does not wait for that.
+        self._enable_wait = conn.startup_post("Browser.enable", {"attachToDefaultContext": True},
+                                              on_done=self._enable_answered)
+
+    def _enable_answered(self, reply: Any) -> None:
+        self._enabled = True
+
+    def _engine_ready(self) -> None:
+        """Wait for `Browser.enable`, before the first command that needs it. A startup that failed, past the launch's
+        deadline or refused, closes the browser, and the caller gets why."""
+        try:
+            self._enable_wait()
+        except Exception:
+            self._shut()
+            raise
 
     # ── sessions ────────────────────────────────────────────────────────────
     def _on_conn_closed(self) -> None:
@@ -430,6 +449,11 @@ class Browser:
     def _route_browser_event(self, method: str, params: Dict, session) -> None:
         if method == "Browser.attachedToTarget":
             info = params.get("targetInfo") or {}
+            if not self._enabled:
+                # The window of the launch: nobody reads it, so nothing of it is kept either.
+                with self._buffer_lock:
+                    self._live.add(params.get("sessionId"))
+                return
             with self._sessions_ready:
                 self._sessions[info.get("targetId")] = params.get("sessionId")
                 self._targets[info.get("targetId")] = dict(info)
@@ -523,6 +547,7 @@ class Browser:
     # ── contexts ────────────────────────────────────────────────────────────
     def new_context(self, options: Optional[Dict] = None) -> "Context":
         """A fresh container: its own cookies and storage, gone with it."""
+        self._engine_ready()
         options = dict(options or {})
         result = self.conn.send("Browser.createBrowserContext",
                                 {"removeOnDetach": True}, timeout=None)
@@ -550,6 +575,7 @@ class Browser:
         `browserContextId`. That is what this returns, with the same options
         applied the same way.
         """
+        self._engine_ready()
         options = dict(options or {})
         with self._values_held():
             follow = self._follows(options)
@@ -790,7 +816,18 @@ class Browser:
         point of its own.
 
         Idempotent: an adapter may reach this from more than one way out.
+
+        A close before the end of the startup waits for it, under the launch's
+        deadline, closes the browser either way, and then raises what failed.
         """
+        if self._closed:
+            return
+        try:
+            self._enable_wait()
+        finally:
+            self._shut()
+
+    def _shut(self) -> None:
         if self._closed:
             return
         self._closed = True

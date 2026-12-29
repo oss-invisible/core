@@ -473,6 +473,14 @@ class EventListeners:
             on_done(_Answered(result, self.delivered))
         return result, self.delivered
 
+    def startup_post(self, method: str, params: Optional[dict] = None,
+                     on_done: Optional[Callable[[Any], None]] = None) -> Callable[[], Any]:
+        """`Connection.startup_post` for a stand-in, whose `startup_send` has the answer at once."""
+        result = self.startup_send(method, params)
+        if on_done is not None:
+            on_done(_Answered(result, self.delivered))
+        return lambda: result
+
     def add_listener(self, fn, *, last: bool = False) -> None:
         """Subscribe to every event. Registering twice is a no-op, not two
         deliveries: a handler called twice for one event announces a frame
@@ -1025,11 +1033,34 @@ class Connection(EventListeners):
         try:
             return self.send(method, params, timeout=self._startup.left())
         except ReplyTimeout as exc:
-            raise ReplyTimeout(
-                "Timeout %dms exceeded while the browser was starting%s: %s"
-                % (round(self._startup.seconds * 1000),
-                   "" if self.ready_seen else
-                   " (it never printed that it was listening)", exc)) from exc
+            raise self._startup_expired(exc) from exc
+
+    def startup_post(self, method: str, params: Optional[dict] = None,
+                     on_done: Optional[Callable[["PendingReply"], None]] = None) -> Callable[[], Any]:
+        """Write a command of the startup and return at once: what comes back waits for its reply, and raises what
+        `startup_send` raises. The deadline is the same, what is left of the launch's timeout when the command is written.
+
+        ⛔ FOR `Browser.enable`, which the engine answers when Firefox has finished starting on its own window: the launch
+        does not wait for that, the first command that needs it does. It can be called again and says the same.
+        ``on_done`` is `send_async`'s: it runs on the reader thread, in the order of the pipe, so it is where a caller
+        learns which events came before the answer."""
+        reply = self.send_async(method, params, on_done=on_done or (lambda answered: None),
+                                timeout=self._startup.left())
+
+        def wait() -> Any:
+            try:
+                return reply.wait(None)[0]
+            except ReplyTimeout as exc:
+                raise self._startup_expired(exc) from exc
+
+        return wait
+
+    def _startup_expired(self, exc: "ReplyTimeout") -> "ReplyTimeout":
+        return ReplyTimeout(
+            "Timeout %dms exceeded while the browser was starting%s: %s"
+            % (round(self._startup.seconds * 1000),
+               "" if self.ready_seen else
+               " (it never printed that it was listening)", exc))
 
     def post(self, method: str, params: Optional[dict] = None,
              session: Optional[str] = None,
@@ -1808,13 +1839,18 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     argv += list(argv_extra or [])
     # A profile Firefox has never started has no `compatibility.ini` (Firefox writes it once per profile, at its first
     # start: toolkit/xre/nsAppRunner.cpp, WriteVersion). Firefox's own test of a new profile is the pref
-    # `browser.startup.homepage_override.mstone`, and it is never written under `-silent`, which every launch here
-    # passes, so Firefox would take every launch for a new profile. The core decides instead, and gives a new profile
-    # the flag Firefox's installer gives it: Firefox then runs FirstStartup (Normandy, the first Nimbus update) before
-    # the first window.
+    # `browser.startup.homepage_override.mstone`, and Firefox writes it only when it opens a window with its own
+    # arguments, which a line that names a page never does (BrowserContentHandler.sys.mjs, `getFirstWindowArgs`), so
+    # Firefox would take every launch for a new profile. The core decides instead, and gives a new profile the flag
+    # Firefox's installer gives it: Firefox then runs FirstStartup (Normandy, the first Nimbus update) before the first
+    # window.
     if not os.path.exists(os.path.join(profile_dir, "compatibility.ini")):
         argv.append("-first-startup")
-    argv.append("-silent")
+    # ⛔ A PAGE OF ITS OWN, AND NO `-silent`. Under `-silent` Firefox opens no window, its startup never finishes before
+    # the first page of the session, and a page reads it (redirects, XHR, the third load of a document). Given a page it
+    # opens its window and finishes: `Browser.enable` is answered then (`startup_post`). The window is Firefox's own and
+    # no client is told of it; because it stays, closing the last page of a session does not end the browser.
+    argv.append("about:blank")
 
     full_env = _engine_env.compose(os.environ if env is None else env, languages, windows_version, client=client)
     full_env.update(_engine_env.a_cache_it_can_write(full_env))

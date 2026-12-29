@@ -2,9 +2,9 @@
 
 Firefox writes `compatibility.ini` in the profile once, at its first start (toolkit/xre/nsAppRunner.cpp,
 WriteVersion), so a profile directory without it has never been started. Firefox's own test of a new profile, the pref
-`browser.startup.homepage_override.mstone`, is never written under `-silent`, which every launch passes, so the core
-decides: a new profile gets the flag Firefox's installer gives it, and Firefox runs FirstStartup before its first
-window.
+`browser.startup.homepage_override.mstone`, is written only when Firefox opens a window with its own arguments, which
+a launch line that names a page (`about:blank`) never does, so the core decides: a new profile gets the flag Firefox's
+installer gives it, and Firefox runs FirstStartup before its first window.
 
 No browser starts: the spawn is replaced by a function that records the argv it is given and stops the launch.
 """
@@ -66,4 +66,5 @@ def test_the_rest_of_the_argv_is_the_same_with_and_without_the_flag(monkeypatch,
     with_flag.remove(FLAG)
     # the two profile paths differ by design; everything else is equal
     assert [a for a in with_flag if a != str(new)] == [a for a in without if a != str(old)], (with_flag, without)
-    assert without[-1] == "-silent" and "-juggler-pipe" in without and extra[0] in without
+    assert without[-1] == "about:blank" and "-silent" not in without
+    assert "-juggler-pipe" in without and extra[0] in without
