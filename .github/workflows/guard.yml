@@ -1,12 +1,10 @@
 name: guard
 
-# THE RULES OF THE WORKFLOWS, HELD ON A CHANGE FROM OUTSIDE IT. A repository's own short check runs the rules as the change wrote them, so a
-# change could switch them off. This workflow is the organization's required one: it reads the workflow files of the change as data (nothing
-# of the change is executed), applies the rules of `main` of this repository, and takes their configuration (short check, round, images job)
-# from the BASE of the change (.github/actions/workflow-rules, `config-from`). An exception the change adds is accepted and named in the log.
-#
-# IT IS NOT ON: a workflow of this repository never runs in another one until an organization ruleset requires it, and here it runs only
-# with the repository variable WORKFLOW_GUARD set to `on`. Read-only, no secret.
+# THE RULES OF THE WORKFLOWS AND THE VERDICT, HELD ON A CHANGE FROM OUTSIDE IT. A repository's own short check runs the rules as the change
+# wrote them. This workflow is the organization's required one: it reads the change and its base as data (nothing of the change is run) and
+# applies what `main` of this repository says (.github/actions/workflow-rules): the workflow rules, with their configuration (short check,
+# round, images job, exceptions) from the BASE of the change (rules.py, `config-from`), and what a change may not take away from the verdict
+# (verdict.py). Read-only, no secret.
 on:
   pull_request:
   merge_group:
@@ -14,35 +12,53 @@ on:
 permissions:
   contents: read
 
+env:
+  # git gives up a transfer that stands still or crawls (under 500 kB/s for 20 s: the job has ten minutes), and actions/checkout tries it again:
+  # without this, one fetch the server never answers, or answers very slowly, holds its job until the time limit.
+  GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
 concurrency:
   group: guard-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'merge_group' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   guard:
-    if: github.repository != 'oss-invisible/core' || vars.WORKFLOW_GUARD == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           path: change
-          sparse-checkout: .github
-          persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-        with:
-          path: base
-          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          sparse-checkout: .github
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           repository: oss-invisible/core
           ref: main
           path: core
-          sparse-checkout: .github/actions/workflow-rules
+          fetch-depth: 0
           persist-credentials: false
+      # a pull request is checked out as its merge into the branch: the first parent is that branch
+      - name: the base of the change
+        id: base
+        shell: bash
+        env:
+          GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          base="${GROUP_BASE:-$(git -C change rev-parse HEAD^1)}"
+          git -C change worktree add --quiet --detach ../base "$base"
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
       - uses: ./core/.github/actions/workflow-rules
         with:
           root: change
           config-from: base
+      - name: nothing is lost from the verdict
+        if: success() || (failure() && steps.base.outcome == 'success')
+        shell: bash
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: >-
+          python core/.github/actions/workflow-rules/verdict.py --root change --base "$BASE" --head HEAD
+          --repo "$GITHUB_REPOSITORY" --scripts core/scripts

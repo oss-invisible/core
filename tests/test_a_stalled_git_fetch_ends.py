@@ -153,9 +153,7 @@ def test_every_workflow_that_checks_out_ends_a_stalled_fetch():
     assert "publish.yml" in {name for name, _ in checking}, checking
     ceilings = [_ceiling(job) for _, job in checking]
     assert min(ceilings) <= SHORT_CEILING_MIN < max(ceilings) and any(_very_large(job) for _, job in checking), "every kind of job is there to be read"
-    # guard.yml is rewritten by core#559, which adds the two variables there: that change removes its name from this list, and the list is empty from
-    # then on. No other job may be named.
-    assert wrong_limits(docs) == ["guard.yml / guard"]
+    assert wrong_limits(docs) == []
     assert set_elsewhere(docs) == []
     assert set_elsewhere(every_action()) == []
 
@@ -167,8 +165,7 @@ def test_no_job_that_checks_out_lets_a_fetch_crawl_until_its_time_limit():
     for name, text in every_workflow().items():
         doc = yaml.safe_load(text)
         for job_name, job in (doc.get("jobs") or {}).items():
-            # guard.yml: rewritten by core#559, see the test above
-            if _checks_out(job) and name != "guard.yml" and (limits_of(doc, job)[0] or 0) < LONG[0]:
+            if _checks_out(job) and (limits_of(doc, job)[0] or 0) < LONG[0]:
                 crawling.append("%s / %s" % (name, job_name))
     assert crawling == []
 
