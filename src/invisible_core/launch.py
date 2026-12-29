@@ -17,6 +17,7 @@ from . import environment
 from . import tracking
 from ._headless import DESKTOP_ENV
 from ._locale import for_the_browser
+from ._media_modules import place_media_modules
 from ._profile_lock import held_by_a_browser
 from ._webgl_personas import say_the_features_as_the_engine_reads_them
 from ._webrtc_network import network_to_declare
@@ -82,6 +83,7 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     """Write ``prefs`` as ``user_pref(...)`` lines into ``<profile_dir>/user.js``, followed by the date of the security state placed in the profile
     (seconds since the epoch, `_security_state.place_and_date`).
     `proxied` says that the launch has a proxy: the date is then the moment of the launch, so that the browser does not sync the state through it.
+    A profile no browser has written yet also gets the media modules of `engine` and the ``prefs.js`` that declares them (`_media_modules`).
 
     Creates ``profile_dir`` if missing; overwrites any existing ``user.js``. A profile a running browser holds is refused with
     ``ProfileInUse``, before any write: every launch of the core passes here before it writes anything else in the profile.
@@ -127,9 +129,18 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     written = for_the_browser(prefs)        # what the persona file alone reads stays out of the profile
     say_the_features_as_the_engine_reads_them(written, engine)
     written.update(place_and_date(d, engine=engine, engine_argv=engine_argv, proxied=proxied))
-    lines = [f"user_pref({json.dumps(k)}, {_pref_literal(k, v)});" for k, v in written.items()]
-    out.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    out.write_bytes(_pref_lines(written))
+    # ⛔ IN prefs.js, NOT IN user.js: Firefox reads user.js at every start, and would set the date of the last check of the modules back at each.
+    modules = place_media_modules(d, engine=engine, prefs=written)
+    if modules:
+        (d / "prefs.js").write_bytes(_pref_lines(modules))
     return out
+
+
+def _pref_lines(prefs: Mapping[str, Any]) -> bytes:
+    """A prefs file: one ``user_pref`` line each, in the order of the dict, LF, in bytes."""
+    lines = [f"user_pref({json.dumps(k)}, {_pref_literal(k, v)});" for k, v in prefs.items()]
+    return ("\n".join(lines) + "\n").encode("utf-8")
 
 
 def build_launch_env(
