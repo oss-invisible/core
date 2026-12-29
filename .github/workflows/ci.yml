@@ -409,7 +409,7 @@ jobs:
   # linux-deps.yml is called (not copied): it keeps the .deb files in a cache and hands them to this run as the artifact of a repository apt reads from disk.
   linux-deps-headless:
     needs: [short, wrapper-job-needed]
-    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 # release/77.x
+    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@634951419f99e72bb7cf1d49fe105a8b38c938b5 # main
     with:
       name: headless
       packages: xvfb

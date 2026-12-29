@@ -136,7 +136,7 @@ jobs:
           round: ci.yml
           images-job: ci.yml:images
           external-labels: |
-            oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 = ubuntu-24.04
+            oss-invisible/playwright/.github/workflows/linux-deps.yml@634951419f99e72bb7cf1d49fe105a8b38c938b5 = ubuntu-24.04
       - name: the documents say what the workflows do
         uses: ./.github/actions/workflow-map
       # The tests that only read files, and THE CENSUSES: the tests that scan every test file, workflow or script, so a change is judged by them

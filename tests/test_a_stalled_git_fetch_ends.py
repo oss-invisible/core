@@ -13,7 +13,8 @@ retry starts. In 5000 fetches measured on the runners, 14 crawled, 70 to 140 kB/
 
 The `env` of the workflow says the second, and a job of another kind says its own in its `env`. One job cannot: `published-names` is fixed whole, the
 same in every repository and with no `env`, by its own test, so while it is that job it keeps the limits of the workflow. A reusable workflow of
-another repository runs with its own `env`, not the one of the workflow that calls it, so its file needs the limits too. The time limit of every job
+another repository runs with its own `env`, not the one of the workflow that calls it, so its file needs the limits too: each one we call is held
+here as it is at the commit we call (tests/pinned/, with its git blob id) and read like our own. The time limit of every job
 that checks out holds the worst case: three attempts that all stand still, and its own work. A git command of a `run` step that fetches blobs by
 itself (a checkout in a partial clone) is not tried again by anything, so its step tries it three times, and the third try ends only a transfer that
 stands still (under 1000 B/s): a runner can be slower than 50 kB/s for a whole fetch, and three tries cut alike would end none.
@@ -24,6 +25,7 @@ against a slow server by the test of the same name of invisible_playwright: no t
 from __future__ import annotations
 
 import copy
+import hashlib
 import re
 from pathlib import Path
 
@@ -49,6 +51,15 @@ MARGIN = 60
 SAYS_A_LIMIT = re.compile(r"GIT_HTTP_LOW_SPEED|lowspeed(?:limit|time)", re.IGNORECASE)
 UNSET = "unset " + " ".join(NAMES)
 SUITE_OF_THE_PACKAGE = 'python -m pytest "@'
+
+# The reusable workflows of another repository we call, each held here as it is at the commit our callers pin.
+# target -> (that commit, the git blob id of the file at it, the copy under tests/pinned)
+PINNED = Path(__file__).resolve().parent / "pinned"
+REUSABLE = {
+    "oss-invisible/playwright/.github/workflows/linux-deps.yml": ("634951419f99e72bb7cf1d49fe105a8b38c938b5",
+                                                                  "723acc23e2589f29c68edea6de47d3742cffe90c", "playwright-linux-deps.yml"),
+}
+REMOTE_CALL = re.compile(r"(?m)^    uses: (?!\./)([^@\s]+/\.github/workflows/[^@\s]+)@([0-9a-f]{40})")
 
 
 def every_workflow() -> dict:
@@ -99,6 +110,27 @@ def wrong_limits(docs: dict) -> list:
             if ceiling is None or limits_of(doc, job) != wanted or ATTEMPTS * wanted[1] + WAITS + MARGIN > ceiling * 60:
                 out.append("%s / %s" % (name, job_name))
     return sorted(out)
+
+
+def called_elsewhere(docs: dict) -> list:
+    """(`owner/repo/.github/workflows/x.yml`, commit) of the reusable workflows of another repository that the jobs call."""
+    return sorted({found for text in docs.values() for found in REMOTE_CALL.findall(text)})
+
+
+def unbounded_elsewhere(docs: dict, copies: dict) -> list:
+    """`target@commit` of every reusable workflow of another repository we call whose file, at that commit, is not held here or has a job that checks
+    out without the limits of its kind. `copies` is {target: (commit of the copy, its text)}."""
+    out = []
+    for target, commit in called_elsewhere(docs):
+        held = copies.get(target)
+        if held is None or held[0] != commit or wrong_limits({target: held[1]}):
+            out.append("%s@%s" % (target, commit))
+    return out
+
+
+def _blob_id(data: bytes) -> str:
+    data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def _strings(node):
@@ -173,6 +205,18 @@ def test_no_job_that_checks_out_lets_a_fetch_crawl_until_its_time_limit():
     assert crawling == []
 
 
+def test_every_workflow_of_another_repository_that_we_call_ends_a_stalled_fetch():
+    docs = every_workflow()
+    assert called_elsewhere(docs), "no reusable workflow of another repository is called: this test reads nothing"
+    copies = {}
+    for target, (commit, blob, name) in REUSABLE.items():
+        data = (PINNED / name).read_bytes()
+        assert _blob_id(data) == blob, "tests/pinned/%s is not the file at %s: copy it again byte for byte from that commit" % (name, commit)
+        copies[target] = (commit, data.decode("utf-8").replace("\r\n", "\n"))
+    assert "actions/checkout@" in copies["oss-invisible/playwright/.github/workflows/linux-deps.yml"][1]
+    assert unbounded_elsewhere(docs, copies) == []
+
+
 def _env(indent: str, limits: tuple) -> str:
     return "%senv:\n" % indent + "".join('%s  %s: "%d"\n' % (indent, name, value) for name, value in zip(NAMES, limits))
 
@@ -197,6 +241,17 @@ def test_a_workflow_without_the_limits_is_named():
             "old.yml": "on: push\n" + _env("", (1000, 60)) + "jobs:\n" + _job("long", 30)}
     assert wrong_limits(docs) == ["bare.yml / long", "half.yml / long", "old.yml / long", "w.yml / filtered-as-short", "w.yml / long-as-short",
                                   "w.yml / rebuilt-as-long", "w.yml / short-as-long", "w.yml / too-short-for-it", "w.yml / unread"]
+
+
+def test_a_called_workflow_without_the_limits_is_named():
+    sha, other = "a" * 40, "b" * 40
+    at = "o/r/.github/workflows/%s.yml"
+    call = "on: push\njobs:\n  a:\n    uses: o/r/.github/workflows/%s.yml@%s\n"
+    docs = {"w.yml": call % ("bare", sha), "x.yml": call % ("bound", sha), "y.yml": call % ("stale", other), "z.yml": call % ("unheld", sha)}
+    bare = "on: workflow_call\njobs:\n" + _job("debs", 20)
+    bound = "on: workflow_call\n" + _env("", LONG) + "jobs:\n" + _job("debs", 20)
+    copies = {at % "bare": (sha, bare), at % "bound": (sha, bound), at % "stale": (sha, bound)}
+    assert unbounded_elsewhere(docs, copies) == ["%s@%s" % (at % "bare", sha), "%s@%s" % (at % "stale", other), "%s@%s" % (at % "unheld", sha)]
 
 
 def test_the_job_of_the_published_names_keeps_the_limits_of_the_workflow_while_it_is_that_job():
