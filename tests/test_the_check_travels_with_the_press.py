@@ -18,11 +18,11 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-import time
 from contextlib import contextmanager
 
 import pytest
 
+from invisible_core.juggler._stroke import Stroke
 from invisible_core.juggler.actions import Actions, WrongHitTarget
 from invisible_core.juggler.connection import ProtocolError, ReplyTimeout
 from invisible_core.juggler.injected import ContextDestroyed, InjectedScript
@@ -186,7 +186,7 @@ def _turns_after(failure):
 
     a._act_on_target = act
     a.pointer_persona = None
-    assert a.click("#b", timeout=5) == "ok"
+    assert a.click("#b") == "ok"
     return len(turns), len(scrolled)
 
 
@@ -227,12 +227,17 @@ def test_with_modifiers_the_target_is_still_read_before_the_keys_go_down():
 
 def test_the_press_is_not_planned_before_the_end_of_the_approach():
     a = _actions()
+    clock = [100.0]
 
     def approach():
         a._approach((10.0, 20.0))
-        time.sleep(0.06)
+        clock[0] += 0.06  # the hand takes this long to arrive, on the stroke's own clock
 
-    _click(a, approach=approach)
+    def advance(left):
+        clock[0] += left
+
+    with Stroke.within(a, a.c, a.session, now=lambda: clock[0], wait=advance):
+        _click(a, approach=approach, lands=())  # an outer stroke: the landings are read when it ends
     move, down, up = a.c.mouse()
     assert down["at"] >= move["at"] + 50.0, "the press was planned at the start of the stroke"
     assert up["at"] >= down["at"]
