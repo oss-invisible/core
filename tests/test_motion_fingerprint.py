@@ -64,6 +64,12 @@ moved too.
 Recorded again on 2026-12-27, on purpose: how unlike its corrections are in
 length is each seed's, so the times of the corrections, and with them the
 number of reports, moved.
+
+Recorded again on 2026-12-29, on purpose: under the shortest travel of the landing
+(80 px) what shakes a path shrinks with the travel. The draws are the same, the
+generator ends each plan in the state it did, and a path of 80 px or more is the
+same to the last float; a shorter one moves, so fewer of its reports move the
+pointer a pixel and the number of events is lower.
 """
 from __future__ import annotations
 
@@ -83,14 +89,14 @@ CASES = [(0, 0, 50, 20), (0, 0, 600, 400), (100, 100, 105, 102), (0, 0, 3, 1),
 
 #: What a page receives: integer coordinates and the schedule to a tenth of a
 #: millisecond. Verified identical on Windows and Linux.
-PIXEL_FINGERPRINT = "6a541002ad74540f5b93f9a9bc0b3d5ff1ce450f857ad4faa3e3df983b2a7515"
+PIXEL_FINGERPRINT = "88d62b0082a481871382017cd913708df19498418eaffdccb32a86b8ab409869"
 
 #: How many events each case emits. Integer-valued, so it is immune to
 #: arithmetic drift and moves only when the rng is consumed differently.
-COUNT_FINGERPRINT = "2fe0f53461aa16773c3fe40d04937e8bf92b251cc94cf6282e2db6da057eec49"
+COUNT_FINGERPRINT = "ab959fa3d7385aa2fa8dd9f427cbd4e3e42a34732ad487c5a7ae70465c720596"
 
 CASE_COUNT = 576
-WAYPOINT_COUNT = 29279
+WAYPOINT_COUNT = 27842
 
 
 def _grid():
