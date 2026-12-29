@@ -31,6 +31,13 @@ class _Connection:
         return {}
 
 
+class _Stands:
+    """A client's cursor that stays where it presses: it chooses no other point and walks nowhere."""
+
+    def walk(self, point):
+        return None
+
+
 def _page():
     connection = _Connection()
     return Actions(connection, "S", None, None, acts=juggler.PageActs(1), session_seed=4242), connection
@@ -40,14 +47,14 @@ def test_the_second_press_on_the_same_point_sends_no_move():
     page, connection = _page()
     assert page.pointer_rest_ms() is None
     page._approach((170.0, 120.0))
-    with page.resting():
+    with page.walking(_Stands()):
         page._approach((170.0, 120.0))
     assert connection.sent == [("mousemove", 170.0, 120.0)]
     assert page.pointer_rest_ms() is not None
 
 
 def test_only_a_resting_hand_skips_the_move():
-    """The hop that ends a walk may be under half a pixel: outside `resting` the action's own move is sent."""
+    """The hop that ends a walk may be under half a pixel: with no hand that stands, the action's own move is sent."""
     page, connection = _page()
     page._approach((170.0, 120.0))
     page._approach((170.2, 120.0))
@@ -86,7 +93,7 @@ def test_a_hover_on_the_pixel_the_pointer_is_on_moves_beside_it_first(monkeypatc
     page, connection = _hovering(monkeypatch, ratio)
     page.hover("#x", position=(170.0, 120.0))
     del connection.sent[:]
-    with page.resting():
+    with page.walking(_Stands()):
         page.hover("#x", position=again)
     assert [kind for kind, _, _ in connection.sent] == ["mousemove", "mousemove"]
     beside, onto = connection.sent

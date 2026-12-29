@@ -181,6 +181,8 @@ class Actions:
     _wheel_hand = None
     #: The wheel of the action that is running on its element (`_reach_by_wheel.Reach`), None outside `_retry`'s `run`.
     _reach = None
+    #: The client's own cursor for the actions of a `walking` block, None outside one: it walks inside the action.
+    _client_hand = None
 
     #: While an action commits on an element, that element as (frame id,
     #: object id): every mouse event the commit sends asks the engine where it
@@ -209,8 +211,6 @@ class Actions:
     #: When the last pointer event left (`time.monotonic`), None before the first one; and the buttons it carried.
     _pointer_at: Optional[float] = None
     _pointer_buttons = 0
-    #: Set by `resting`: the action is taken from where the pointer already is.
-    _resting = 0
 
     def __init__(self, connection, session: str, lifecycle, injected, *,
                  acts, session_seed=None, motion_budget_s=None,
@@ -409,6 +409,10 @@ class Actions:
         the wheel cannot do, the engine's scroll does. Without a hand, without a gesture or in a trial of the engine's own
         nothing changes.
 
+        ⛔ A CLIENT'S OWN CURSOR (`walking`) LOOKS AND MOVES IN HERE, after the checks: the point is chosen once the element passed
+        them, and the path is walked by `run` (`_approach`). A path walked before this loop would be followed by every one of its
+        questions to the page, and a busy page would read them as a gap between the pointer arriving and the button going down.
+
         ⛔ `position` travels HERE and not through each action, because the
         point is recomputed on every turn of this loop: an offset applied by
         the caller once would be stale the moment the page moved, which is
@@ -587,9 +591,13 @@ class Actions:
                         if callable(position):
                             chosen = position(f, element)
                             point = self._center_point(f, element, chosen, deadline)
-                            if point is None:
-                                reason = "the element lost its quad while the point was chosen"
-                                continue
+                        elif gesture and self._client_hand is not None:
+                            chosen = self._client_hand.choose(f, element, position, force)
+                            if chosen is not None:
+                                point = self._center_point(f, element, chosen, deadline)
+                        if point is None:
+                            reason = "the element lost its quad while the point was chosen"
+                            continue
                         acting = True
                         previous, self._reach = self._reach, reach
                         try:
@@ -1150,6 +1158,8 @@ class Actions:
         def run(f, element, point):
             state = "checked" if wanted else "unchecked"
             if self.inj.element_state(f, element, state):
+                if self._client_hand is not None:  # the hand goes there to look, and presses nothing
+                    self._approach(point, stop_short=True)
                 return "already there"
 
             # ⛔ GOES THROUGH THE SAME PATH AS `click`, and it isn't a
@@ -1393,9 +1403,12 @@ class Actions:
                   stop_short: bool = False, steps: Optional[int] = None) -> int:
         """Bring the pointer to *point* before an action.
 
-        With `engine_approach` False the client has already walked its cursor
-        onto the element, so the approach is the one event that puts the
-        pointer exactly there. With it True there is no client cursor, and
+        With `engine_approach` False the path is the client's: its cursor
+        walks here (`walking`), or has walked before the action was called,
+        and the approach ends with the one event that puts the pointer
+        exactly there. A hand that stands on the pixel of `point` and walks
+        nowhere sends no event: a move there would report no movement, which
+        no mouse does. With it True there is no client cursor, and
         without a drawn path every click would arrive as a single jump from
         wherever the pointer was - the teleport the whole motion stack exists
         to remove - so the path is drawn here.
@@ -1409,10 +1422,15 @@ class Actions:
         if steps is not None and steps > 1:
             return self._line(point, steps, buttons=buttons)
         if not self.engine_approach:
-            # The wheel of this action took the pointer to the box it turned: the client walks onto the element again.
-            back = self._reach is not None and self._reach.come_back(point)
-            if stop_short or self._already_at(point):
-                return int(back)
+            hand = self._client_hand
+            if hand is None:
+                # The wheel of this action took the pointer to the box it turned: the client walks onto the element again.
+                sent, stands = int(self._reach is not None and self._reach.come_back(point)), False
+            else:
+                walked = hand.walk(point)
+                sent, stands = walked or 0, walked is None
+            if stop_short or (stands and self._on_pixel(point)):
+                return sent
             self._mouse_event("mousemove", point, buttons=buttons)
             return 1
         return self._glide(point, buttons=buttons, stop_short=stop_short)
@@ -1461,17 +1479,25 @@ class Actions:
         return (time.monotonic() - self._pointer_at) * 1000.0
 
     @contextmanager
-    def resting(self):
-        """The actions inside press where the pointer already is (`presses_where_it_is`): no move onto the point it is on."""
-        self._resting += 1
+    def walking(self, hand):
+        """The actions inside are walked to by `hand`, a client's own cursor, from inside the action (`engine_approach` False).
+
+        `hand.choose(frame_id, element, position, force)`, once the element passed the action's checks: the offset to press, as
+        `position` is written, or None for the action's own point; `position` is the caller's. It may raise `WrongHitTarget`.
+        It is where the client asks the page what it needs for the path: `walk` comes next and asks it nothing.
+
+        `hand.walk(point)`, where the action moves the pointer: walks the path, leaving the arrival on `point` to the action,
+        and returns how many events it sent; None when the hand stays where it presses (`presses_where_it_is`).
+        """
+        previous, self._client_hand = self._client_hand, hand
         try:
             yield
         finally:
-            self._resting -= 1
+            self._client_hand = previous
 
-    def _already_at(self, point) -> bool:
-        """A resting hand's pointer is on the pixel of `point`: a move there would report no movement, which no mouse does."""
-        return (self._resting > 0 and self._pointer_at is not None
+    def _on_pixel(self, point) -> bool:
+        """The pointer has been somewhere, and it is on the pixel of `point`."""
+        return (self._pointer_at is not None
                 and abs(self.position[0] - point[0]) < 0.5 and abs(self.position[1] - point[1]) < 0.5)
 
     def glide_to(self, x: float, y: float, *, buttons: Optional[int] = None) -> int:
