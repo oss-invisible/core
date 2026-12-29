@@ -12,15 +12,20 @@ Free:
 Free, and said in a `JUDGE` line for who reads the diff:
 3. a new test file of `tests/` (`test_*.py`, `*_test.py`);
 4. a change of a test file that no other file of `tests/` imports, with no test gone, skipped or left with fewer assertions or cases
-   (scripts/ci_tests_not_weakened.py of `main` of this repository).
-A test file of 3 or 4 is not free if it gains a way to end or change the whole run: `os._exit`, `os.abort` or `pytest.exit` anywhere
-in it; in what runs when it is imported also another exit, `sys.modules`, `pytest_plugins`, pytest's own modules or MonkeyPatch, the
-working folder or the environment, and a write into a module it imports. No link is free.
+   (scripts/ci_tests_not_weakened.py of `main` of this repository);
+5. a list of proofs or of open defects that only gains rows: read as JSON, every row of the base is there, the same and in the same
+   order, and each new row has a name no other row has (`only_gains`).
+A test file of 3 or 4 is not free if it gains a way to end or change the whole run. Anywhere in it: `os._exit`, `os.abort`,
+`pytest.exit`, or a use of pytest other than `pytest.<name>` with a name of `PYTEST_NAMES` that is read further, called, a
+decorator, a type or, for a mark and an `.Exception`, a value. In what runs when it is imported also
+another exit, `sys.modules`, `pytest_plugins`, MonkeyPatch, the working folder or the environment, and a write into a module it
+imports. No link is free.
 
 A registry that loses a row and a list that excuses something and gains an entry are also said as such (lists.txt).
 
-What this does not do: the code a change puts under judgment runs in the same process as the tests, and the text of a product module
-or of a test can hide what it does from a reading of it. A reader of the diff stops that.
+What this does not do: it reads text and runs nothing. The code a change puts under judgment runs in the same process as the tests,
+so what a product module or a test file does to the rest of the run as it runs, the other test files included, is not decided here,
+and a text can hide what it does from a reading of it. That is for the results of the run and for who reads the diff.
 """
 from __future__ import annotations
 
@@ -52,6 +57,22 @@ ENDS_WHEREVER = frozenset(("os._exit", "os.abort", "pytest.exit"))
 ENDS_AT_IMPORT = frozenset(("os.kill", "sys.exit", "exit", "quit", "SystemExit", "sys.modules", "pytest.MonkeyPatch"))
 CHANGES_AT_IMPORT = frozenset(("os.chdir", "os.putenv", "os.unsetenv", "os.environ.setdefault", "os.environ.update",
                                "os.environ.pop", "os.environ.clear"))
+#: The names a test file may take from pytest, each written `pytest.<name>`.
+PYTEST_NAMES = frozenset(("mark", "fixture", "raises", "param", "approx", "skip", "fail", "importorskip", "warns", "MonkeyPatch",
+                          "TempPathFactory", "FixtureRequest", "CaptureFixture", "TestReport", "UsageError"))
+PYTEST_MODULES = ("pytest", "_pytest")
+#: Calls that take a module, or a thing of one, by its name in a string.
+BY_NAME = frozenset(("__import__", "import_module", "importorskip", "find_spec", "resolve_name", "patch", "setattr", "delattr",
+                     "getattr"))
+
+#: The lists where one row more can only ask more, with the key that names a row in each.
+GAIN_ROWS = {"ci/regressions.json": "test", "tools/regressions.json": "test", "ci/required-suites.json": "id",
+             "tools/open-defects.json": "id"}
+FLOOR = re.compile(r"ci/required-suites\.d/(?!consumed\.json$)[a-z0-9][a-z0-9._-]*\.json")
+#: What a new row may hold. Any other key can excuse, replace or move something.
+PROOF_KEYS = frozenset(("test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "error", "why", "pr", "added", "forced"))
+SUITE_KEYS = frozenset(("id", "giro", "os", "min_tests", "exact", "tests", "marker", "needs_root", "note", "timeout_minutes",
+                        "needs_retail"))
 
 
 @dataclass(frozen=True)
@@ -284,6 +305,81 @@ def at_import(module: ast.Module):
             todo += [(named, inner) for function in runs for inner in function.body]
 
 
+def by_the_name_of_pytest(node) -> bool:
+    return (isinstance(node, ast.Constant) and isinstance(node.value, str)
+            and re.match(r"_?pytest($|[.:])", node.value) is not None)
+
+
+def a_table_of_names(node, names: dict[str, str]) -> bool:
+    """`sys.modules`, `globals()` and their like: what takes a module out of them takes it by its name."""
+    return (origin(node, names) == "sys.modules" or getattr(node, "attr", "") == "__dict__"
+            or getattr(node, "id", "") == "__builtins__"
+            or isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("globals", "locals", "vars"))
+
+
+def root_of(node) -> str:
+    """The name a chain of attributes, items and calls starts from."""
+    while isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
+        node = node.func if isinstance(node, ast.Call) else node.value
+    return node.id if isinstance(node, ast.Name) else ""
+
+
+def kept_name_of_pytest(node) -> bool:
+    """`pytest.<name>` and what is read from it, as a value to keep: with another name it can be written into out of sight.
+    A mark is data, and the exception a function of pytest raises is what a test catches."""
+    if not isinstance(node, ast.Attribute) or node.attr == "Exception":
+        return False
+    first = node
+    while isinstance(first.value, ast.Attribute):
+        first = first.value
+    return getattr(first.value, "id", "") == "pytest" and first.attr != "mark"
+
+
+def other_uses_of_pytest(top, names: dict[str, str], types: set[int]):
+    """The nodes of a statement that reach pytest in another way than `pytest.<name>` with a name of PYTEST_NAMES, read further,
+    called, decorating or naming a type."""
+    nodes = list(ast.walk(top))
+    listed = {id(node.value) for node in nodes if isinstance(node, ast.Attribute) and node.attr in PYTEST_NAMES}
+    used = {id(node.value) for node in nodes if isinstance(node, ast.Attribute)} | types
+    used |= {id(node.func) for node in nodes if isinstance(node, ast.Call)}
+    used |= {id(each) for node in nodes for each in getattr(node, "decorator_list", ())}
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            other = any(alias.name.split(".")[0] == "_pytest" or alias.asname in PYTEST_MODULES
+                        or alias.name.split(".")[0] == "pytest" and (alias.asname or alias.name != "pytest") for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            other = ((node.module or "").split(".")[0] in PYTEST_MODULES
+                     or any(name in PYTEST_MODULES for alias in node.names for name in (alias.name, alias.asname)))
+        elif isinstance(node, ast.Name):
+            other = node.id in PYTEST_MODULES and id(node) not in listed
+        elif isinstance(node, (ast.Attribute, ast.Subscript)):
+            attr = getattr(node, "attr", "")
+            other = (attr in PYTEST_MODULES
+                     or id(node) not in used and kept_name_of_pytest(node)
+                     or root_of(node) == "pytest" and (attr.startswith("_") or not isinstance(node.ctx, ast.Load))
+                     or isinstance(node, ast.Subscript) and a_table_of_names(node.value, names) and by_the_name_of_pytest(node.slice))
+        elif isinstance(node, ast.Call):
+            called = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            given = [*node.args, *(keyword.value for keyword in node.keywords)]
+            other = (called in ("setattr", "delattr") and bool(node.args) and root_of(node.args[0]) == "pytest"
+                     or (called in BY_NAME or a_table_of_names(getattr(node.func, "value", None), names))
+                     and any(map(by_the_name_of_pytest, given)))
+        else:
+            other = False
+        if other:
+            yield node
+
+
+def types_only(module: ast.Module) -> set[int]:
+    """The nodes of the annotations that call nothing: a name there says a type."""
+    found = set()
+    for node in ast.walk(module):
+        for note in (getattr(node, "annotation", None), getattr(node, "returns", None)):
+            if note is not None and not any(isinstance(each, ast.Call) for each in ast.walk(note)):
+                found.update(map(id, ast.walk(note)))
+    return found
+
+
 def run_changes(raw: bytes) -> collections.Counter:
     """What in a test file can end or change the whole run, each with the top statement it is in."""
     module = ast.parse(raw)
@@ -297,18 +393,17 @@ def run_changes(raw: bytes) -> collections.Counter:
         loads = isinstance(getattr(node, "ctx", ast.Load()), ast.Load)
         return origin(node, names) if isinstance(node, (ast.Name, ast.Attribute, ast.Call)) and loads else ""
 
+    types = types_only(module)
     for top in module.body:
         for node in ast.walk(top):
             if read(node) in ENDS_WHEREVER:
                 add(read(node), top)
+        for node in other_uses_of_pytest(top, names, types):
+            add(f"pytest used another way ({ast.unparse(node)[:60]})", top)
     for top, node in at_import(module):
-        if read(node) in ENDS_AT_IMPORT or read(node).startswith("_pytest."):
+        if read(node) in ENDS_AT_IMPORT and id(node) not in types:
             add(read(node), top)
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            imported = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
-            if any(name.split(".")[0] == "_pytest" for name in imported):
-                add("_pytest", top)
-        elif isinstance(node, ast.Name) and node.id == "pytest_plugins" and isinstance(node.ctx, ast.Store):
+        if isinstance(node, ast.Name) and node.id == "pytest_plugins" and isinstance(node.ctx, ast.Store):
             add("pytest_plugins", top)
         elif (isinstance(node, (ast.Attribute, ast.Subscript)) and not isinstance(node.ctx, ast.Load)
               and written_into(node, names)):
@@ -479,6 +574,68 @@ def explain(base: Tree, head: Tree, path: str) -> list[Loss]:
     return found
 
 
+def strict(raw: bytes):
+    """A JSON text that every reader reads the same: a key written twice is an error."""
+    def table(pairs):
+        if len({key for key, _ in pairs}) != len(pairs):
+            raise ValueError("a key is written twice")
+        return dict(pairs)
+
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=table)
+
+
+def a_proof_of(head: Tree, test) -> bool:
+    """A test, or a test file, this repository can see."""
+    if not isinstance(test, str):
+        return False
+    path = test.split("::")[0]
+    return TEST_FILE.fullmatch(path) is not None and path in head.blobs
+
+
+def only_gains(base: Tree, head: Tree, path: str) -> str | None:
+    """None for what is not a list of rows that ask more, empty when it only gains them, else why the change is not that."""
+    floor = FLOOR.fullmatch(path) is not None and path not in base.blobs
+    if path not in head.blobs or not floor and (path not in GAIN_ROWS or path not in base.blobs):
+        return None
+    try:
+        if floor:
+            more = strict(head.raw(path))
+            suites = {row["id"] for row in strict(head.raw("ci/required-suites.json"))}
+            fits = isinstance(more, dict) and more and all(
+                name in suites and type(count) is int and count > 0 for name, count in more.items())
+            return "" if fits else "a floor may only ask more tests of a suite that is there"
+        was, now = strict(base.raw(path)), strict(head.raw(path))
+    except (KeyError, TypeError, ValueError) as error:
+        return f"it cannot be read ({error})"
+    if not isinstance(was, list) or not isinstance(now, list):
+        return "it is not a list"
+    had, new = [json.dumps(row) for row in was], []
+    kept = 0
+    for row in now:
+        if kept < len(had) and json.dumps(row) == had[kept]:
+            kept += 1
+        else:
+            new.append(row)
+    if kept < len(had):
+        return "a row is changed, gone or moved"
+    key = GAIN_ROWS[path]
+    names = collections.Counter(str(row.get(key)).casefold() for row in now if isinstance(row, dict))
+    for row in new:
+        if not isinstance(row, dict) or not isinstance(row.get(key), str) or names[row[key].casefold()] != 1:
+            return f"a new row needs a `{key}` no other row has"
+        if path == "tools/open-defects.json":
+            fits = set(row) == {"id", "area", "since"}
+        elif path == "ci/required-suites.json":
+            tests = row.get("tests")
+            fits = (set(row) <= SUITE_KEYS and type(row.get("min_tests")) is int and row["min_tests"] > 0
+                    and isinstance(tests, list) and bool(tests) and all(a_proof_of(head, test) for test in tests))
+        else:
+            fits = set(row) <= PROOF_KEYS and a_proof_of(head, row[key])
+        if not fits:
+            return f"the new row {row[key]} is not only one more thing to prove"
+    return ""
+
+
 def judge_losses(base: Tree, head: Tree) -> list[Loss]:
     """What the changes of the files that are not free take. The `JUDGE` lines of the test files are printed."""
     changed = sorted(path for path in {*base.blobs, *head.blobs} if base.entry(path) != head.entry(path))
@@ -494,6 +651,13 @@ def judge_losses(base: Tree, head: Tree) -> list[Loss]:
                     found.append(Loss(f"{path} can end or change the whole run: {', '.join(trouble)}"))
                 else:
                     print(f"JUDGE {path} {'changes, a test file' if path in base.blobs else 'is a new test file'}")
+                continue
+            why = only_gains(base, head, path)
+            if why is not None:
+                if why:
+                    found.append(Loss(f"{path}, which judges, changes: {why}"))
+                else:
+                    print(f"JUDGE {path} only gains rows")
                 continue
         if posixpath.basename(path) == "pyproject.toml" and pytest_section(base, path) != pytest_section(head, path):
             found.append(Loss(f"{path}: the pytest configuration changes", pytest_section(base, path), pytest_section(head, path)))

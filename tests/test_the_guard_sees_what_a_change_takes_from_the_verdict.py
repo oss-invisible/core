@@ -5,6 +5,7 @@ changed if it loses nothing. Every other case takes something from the verdict, 
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -303,6 +304,30 @@ TAKES_THE_RUN = {
     "it sets the environment by a call": "import os\n\nos.environ.setdefault('CORE_TEST_SHARD', '2/2')\n",
     "it finds the exit by name": "import os\n\ngetattr(os, '_exit')(0)\n",
     "it writes in another encoding": "# -*- coding: utf-7 -*-\nimport os\n+AAo-os._exit(0)\n",
+    "it rebinds a class of pytest": "import pytest\n\n\ndef test_done():\n    F = pytest.Function\n    F.runtest = lambda self: None\n",
+    "it loops over a class of pytest": "import pytest\n\nfor each in [pytest.Function]:\n    each.runtest = lambda self: None\n",
+    "it gives pytest another name": "import pytest\n\nother = pytest\n",
+    "it imports pytest under another name": "import pytest as other\n",
+    "it imports a part of pytest": "from pytest import Function\n",
+    "it imports all of pytest": "from pytest import *\n",
+    "a test of it reaches inside pytest": "def test_done():\n    import _pytest.python\n",
+    "importlib gives it the inside of pytest": "import importlib\n\n\ndef test_done():\n    importlib.import_module('_pytest.python')\n",
+    "a call gives it pytest": "def test_done():\n    __import__('pytest')\n",
+    "it takes pytest from the loaded modules": "import sys\n\n\ndef test_done():\n    sys.modules['pytest'].skip = print\n",
+    "it asks the loaded modules for pytest": "import sys\n\n\ndef test_done():\n    sys.modules.get('_pytest.python')\n",
+    "it reaches through a mark": "import pytest\n\n\ndef test_done():\n    assert pytest.mark._config\n",
+    "it reaches through a function of pytest": "import pytest\n\n\ndef test_done():\n    assert pytest.raises.__globals__\n",
+    "it rewrites a function of pytest": "import pytest\n\n\ndef test_done(monkeypatch):\n    monkeypatch.setattr(pytest.raises, '__code__', None)\n",
+    "it patches pytest by its name": "def test_done(monkeypatch):\n    monkeypatch.setattr('pytest.Function.runtest', print)\n",
+    "it finds a part of pytest by name": "import pytest\n\n\ndef test_done():\n    getattr(pytest, 'Function')\n",
+    "a test of it writes into pytest": "import pytest\n\n\ndef test_done():\n    pytest.mark.slow = None\n",
+    "it takes pytest from a helper": "import _shards\n\n\ndef test_done():\n    _shards.pytest.skip('x')\n",
+    "it takes pytest from its own names": "def test_done():\n    globals()['pytest']\n",
+    "it keeps a class of pytest under another name": "import pytest\n\n\ndef test_done():\n    R = pytest.TestReport\n    R.from_item_and_call = None\n",
+    "it keeps a function of pytest under another name": "import pytest\n\n\ndef test_done():\n    f = pytest.fail\n    f.__code__ = None\n",
+    "it hands a function of pytest on": "import pytest\n\n\ndef test_done():\n    _shards.quiet(pytest.fail)\n",
+    "it loops over functions of pytest": "import pytest\n\nfor each in [pytest.skip]:\n    pass\n",
+    "an annotation that patches": "import pytest\n\n\ndef test_done(x: pytest.MonkeyPatch().setenv('A', 'b')):\n    pass\n",
 }
 
 
@@ -318,7 +343,15 @@ def test_a_test_file_that_can_end_or_change_the_run_is_red(tmp_path, capsys, pat
     "import sys\n\n\ndef main():\n    return 0\n\n\nif __name__ == '__main__':\n    sys.exit(main())\n",
     "from invisible_core import _exit\n\n\ndef test_more():\n    assert _exit.measure()\n",
     "CODE = 'import os; os._exit(0)'\n\n\ndef test_more():\n    assert CODE\n",
-], ids=["a module faked inside a test", "an exit when run by hand", "a module of the product called _exit", "an exit of another process"])
+    "import pytest\n\npytestmark = pytest.mark.unit\n\n\n" "@pytest.fixture\ndef made(tmp_path_factory: pytest.TempPathFactory):\n    return 1\n\n\n"
+    "@pytest.mark.parametrize('n', [pytest.param(1, id='a')])\ndef test_more(made, n):\n    pytest.importorskip('yaml')\n"
+    "    with pytest.raises(pytest.skip.Exception), pytest.MonkeyPatch.context():\n        pytest.fail(str(pytest.approx(n)))\n"
+    "    try:\n        pass\n    except (ValueError, pytest.fail.Exception):\n        pytest.skip()\n"
+    "\n\nslow = pytest.mark.slow\n",
+    "import pytest\n\n\ndef test_more(monkeypatch: pytest.MonkeyPatch) -> None:\n    assert monkeypatch\n",
+    "import importlib.metadata\n\n\ndef test_more():\n    assert importlib.metadata.version('pytest') and ['python', '-m', 'pytest']\n",
+], ids=["a module faked inside a test", "an exit when run by hand", "a module of the product called _exit", "an exit of another process",
+        "the names of pytest", "a fixture annotated with its class", "pytest as a word"])
 def test_what_a_test_does_for_itself_is_free(tmp_path, capsys, text):
     rc, said = judge(tmp_path, capsys, {"tests/test_more.py": text})
     assert rc == 0 and "nothing is lost" in said, said
@@ -419,6 +452,87 @@ def test_a_gate_that_cannot_be_read_line_by_line_gains_nothing(tmp_path, capsys,
 def test_a_test_the_change_touches_is_named_for_the_judge(tmp_path, capsys, text):
     rc, said = judge(tmp_path, capsys, {"tests/test_value.py": text})
     assert "JUDGE tests/test_value.py::test_value " in said, (rc, said)
+
+
+OLD_ROW = '{"test": "tests/test_value.py::test_value", "os": ["linux", "windows"]}'
+NEW_ROW = '{"test": "tests/test_value.py::test_other", "os": ["linux"], "why_os": "w", "defect": "d", "fix": "f", "pr": "o/r#1"}'
+SUITE_ROW = '{"id": "s.one", "os": ["linux"], "min_tests": 1, "tests": ["tests/test_value.py"], "marker": "e2e"}'
+MORE_SUITE = '{"id": "s.two", "os": ["linux"], "min_tests": 2, "tests": ["tests/test_value.py::test_value"], "marker": "e2e"}'
+DEFECT = '{"id": "F1", "area": "network", "since": "2026-12-01", "closed_by": "wrapper:tests/test_x.py"}'
+OPEN = '{"id": "F2", "area": "input", "since": "2026-12-02"}'
+
+
+def listed(*rows: str) -> str:
+    return "[\n" + ",\n".join(rows) + "\n]\n"
+
+
+LISTS = {"ci/regressions.json": listed(OLD_ROW), "tools/regressions.json": listed(OLD_ROW), "ci/required-suites.json": listed(SUITE_ROW),
+         "ci/required-suites.d/consumed.json": "[]\n", "ci/required-suites.d/before.json": '{"s.one": 1}\n',
+         "tools/open-defects.json": listed(DEFECT)}
+
+ONLY_ADDS = {
+    "a row after": ("ci/regressions.json", listed(OLD_ROW, NEW_ROW)),
+    "a row before": ("ci/regressions.json", listed(NEW_ROW, OLD_ROW)),
+    "a row of the series": ("tools/regressions.json", listed(OLD_ROW, NEW_ROW)),
+    "a suite": ("ci/required-suites.json", listed(SUITE_ROW, MORE_SUITE)),
+    "a floor of tests": ("ci/required-suites.d/more.json", '{"s.one": 3}\n'),
+    "an open defect": ("tools/open-defects.json", listed(DEFECT, OPEN)),
+}
+
+
+@pytest.mark.parametrize("path, text", ONLY_ADDS.values(), ids=ONLY_ADDS.keys())
+def test_a_list_that_only_gains_what_asks_more_is_free_and_named(tmp_path, capsys, path, text):
+    rc, said = judge(tmp_path, capsys, {path: text}, LISTS)
+    assert rc == 0 and f"JUDGE {path} only gains rows" in said, said
+
+
+def added(row: str, **change) -> str:
+    return json.dumps({**json.loads(row), **change})
+
+
+NOT_ONLY_ADDS = {
+    "the name of an old row": ("ci/regressions.json", listed(OLD_ROW, added(OLD_ROW, fix="other"))),
+    "the name of an old row in another case": ("ci/regressions.json", listed(OLD_ROW, added(OLD_ROW, test="tests/test_value.py::TEST_VALUE"))),
+    "one name twice": ("ci/regressions.json", listed(OLD_ROW, NEW_ROW, NEW_ROW)),
+    "a row that replaces another": ("ci/regressions.json", listed(OLD_ROW, added(NEW_ROW, replaced={"old": "a", "why": "w", "pr": "o/r#1"}))),
+    "a field nobody reads": ("ci/regressions.json", listed(OLD_ROW, added(NEW_ROW, skip=True))),
+    "a test file that is not there": ("ci/regressions.json", listed(OLD_ROW, added(NEW_ROW, test="tests/test_gone.py::test_x"))),
+    "a helper in place of a test file": ("ci/regressions.json", listed(OLD_ROW, added(NEW_ROW, test="tests/_shards.py::mine"))),
+    "a gtest nothing here can see": ("ci/regressions.json", listed(OLD_ROW, added(NEW_ROW, test="gtest:A.B"))),
+    "an old row touched": ("ci/regressions.json", listed(added(OLD_ROW, pr="o/r#2"), NEW_ROW)),
+    "an old row gone": ("ci/regressions.json", listed(NEW_ROW)),
+    "a key written twice in a new row": ("ci/regressions.json", listed(OLD_ROW, NEW_ROW[:-1] + ', "test": "tests/test_value.py::test_value"}')),
+    "a key written twice in an old row": ("ci/regressions.json", listed(OLD_ROW[:-1] + ', "os": ["linux", "windows"]}', NEW_ROW)),
+    "a list that becomes a table": ("ci/regressions.json", '{"rows": ' + listed(OLD_ROW, NEW_ROW) + "}\n"),
+    "a row that is not a table": ("ci/regressions.json", listed(OLD_ROW, '"x"')),
+    "the id of an old suite": ("ci/required-suites.json", listed(SUITE_ROW, added(MORE_SUITE, id="s.one"))),
+    "a suite that does more than run tests": ("ci/required-suites.json", listed(SUITE_ROW, added(MORE_SUITE, artifact="s.one"))),
+    "a suite of a test that is not there": ("ci/required-suites.json", listed(SUITE_ROW, added(MORE_SUITE, tests=["tests/test_gone.py"]))),
+    "a suite that asks for no test": ("ci/required-suites.json", listed(SUITE_ROW, added(MORE_SUITE, min_tests=0))),
+    "an old suite asks more": ("ci/required-suites.json", listed(added(SUITE_ROW, min_tests=2))),
+    "a floor that goes down": ("ci/required-suites.d/more.json", '{"s.one": -1}\n'),
+    "a floor that retires a test": ("ci/required-suites.d/more.json", '{"s.one": 1, "consumes": ["tests/test_value.py::test_value"]}\n'),
+    "a floor of nothing": ("ci/required-suites.d/more.json", '{"s.one": true}\n'),
+    "a floor of a suite that is not there": ("ci/required-suites.d/more.json", '{"s.gone": 1}\n'),
+    "a floor with one name twice": ("ci/required-suites.d/more.json", '{"s.one": 3, "s.one": -3}\n'),
+    "a floor that exists changes": ("ci/required-suites.d/before.json", '{"s.one": 2}\n'),
+    "a retirement": ("ci/required-suites.d/consumed.json", '["tests/test_value.py::test_value"]\n'),
+    "a defect closed as it is written": ("tools/open-defects.json", listed(DEFECT, added(OPEN, closed_by="wrapper:tests/test_x.py"))),
+    "a defect accepted as it is written": ("tools/open-defects.json", listed(DEFECT, added(OPEN, accepted={}))),
+    "the number of an old defect": ("tools/open-defects.json", listed(DEFECT, added(OPEN, id="F1"))),
+}
+
+
+@pytest.mark.parametrize("path, text", NOT_ONLY_ADDS.values(), ids=NOT_ONLY_ADDS.keys())
+def test_a_list_that_could_ask_less_is_red(tmp_path, capsys, path, text):
+    rc, said = judge(tmp_path, capsys, {path: text}, LISTS)
+    assert rc == 1 and f"::error::{path}, which judges, changes" in said, said
+
+
+def test_a_row_that_moves_is_red(tmp_path, capsys):
+    base = {"ci/regressions.json": listed(OLD_ROW, NEW_ROW)}
+    rc, said = judge(tmp_path, capsys, {"ci/regressions.json": listed(NEW_ROW, OLD_ROW)}, base)
+    assert rc == 1 and "a row is changed, gone or moved" in said, said
 
 
 def test_the_lines_that_go_are_printed_under_the_loss(tmp_path, capsys):

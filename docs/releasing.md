@@ -121,10 +121,11 @@ A check added to the publication goes in a job or a step that both roads run:
 `guard.yml` holds the rules of the workflows on a change from outside it: it reads the change's files as data, takes the rules
 from `main` and their configuration from the base of the change, and is red when the change takes something from the verdict,
 naming each thing it takes. It lists what is free, and every other change takes something: the documents, the product
-(`src/<package>/`, except what is under `testing`, a `conftest.py` and what names pytest), a new test file, and a change of a test
-file that no other test imports and that loses no test and no assertion. A test file that can end or change the whole run is not
-free. It does not stop code written to deceive the tests it runs with; a reader of the diff does. An organization ruleset is what
-requires it, and in this repository it runs on every change.
+(`src/<package>/`, except what is under `testing`, a `conftest.py` and what names pytest), a new test file, a change of a test
+file that no other test imports and that loses no test and no assertion, and a list of proofs or of open defects that only gains
+rows. A test file that can end or change the whole run, or that uses pytest other than through a short list of its names, is not
+free. The guard reads text and runs nothing: what the code of a change does as it runs is left to the results of the run and to the
+review of the diff. An organization ruleset is what requires it, and in this repository it runs on every change.
 
 ## The map, written by `scripts/workflow_map.py`
 
