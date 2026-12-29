@@ -7,7 +7,7 @@ press: a page that was busy answered them late, and it read a gap between the
 pointer arriving and the button going down that no user's machine adds.
 
 `Actions.walking(hand)` moves the path inside the action. `hand.choose` picks
-the point once the checks passed, `hand.walk` draws the path to it, and from
+the point once the checks passed, told the action's own point, `hand.walk` draws the path to it, and from
 there to the press the page is asked nothing: the check of the target travels
 with the press itself (`onlyIf`).
 """
@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 
 from invisible_core.juggler._pacing import Ev
-from invisible_core.juggler.actions import Actions
+from invisible_core.juggler.actions import Actions, WrongHitTarget
 from test_juggler_actions import _Recorder
 from test_the_check_travels_with_the_press import _Keyboard
 
@@ -72,9 +72,9 @@ class _Hand:
         self.actions, self.page, self.offset, self.path = actions, page, offset, path
         self.asked, self.walked_to = [], []
 
-    def choose(self, frame, element, position, force):
+    def choose(self, frame, element, point, position, force):
         self.page.log.append("choose")
-        self.asked.append((frame, element, position, force))
+        self.asked.append((frame, element, point, position, force))
         return self.offset
 
     def walk(self, point):
@@ -111,7 +111,7 @@ def test_the_path_is_walked_after_the_checks_and_nothing_is_asked_before_the_pre
     events = page.mouse()
     assert [e["type"] for e in events] == ["mousemove"] * 3 + ["mousedown", "mouseup"]
     assert len({e["stroke"] for e in events}) == 1, "the path and the press did not leave as one gesture"
-    assert hand.asked == [("main", "element", None, False)] and hand.walked_to == [(400.0, 300.0)]
+    assert hand.asked == [("main", "element", (400.0, 300.0), None, False)] and hand.walked_to == [(400.0, 300.0)]
 
 
 def test_the_point_the_hand_chooses_is_the_one_pressed():
@@ -126,7 +126,7 @@ def test_the_hand_is_told_the_callers_point_and_may_leave_it():
     a, page, hand = _actions()
     with a.walking(hand):
         a.click("#x", position={"x": 3.0, "y": 4.0}, force=True)
-    assert hand.asked == [("main", "element", {"x": 3.0, "y": 4.0}, True)]
+    assert hand.asked == [("main", "element", (393.0, 299.0), {"x": 3.0, "y": 4.0}, True)]
     assert hand.walked_to == [(393.0, 299.0)]
     assert "check" not in page.log
 
@@ -152,6 +152,23 @@ def test_a_refused_press_looks_and_walks_again():
     with a.walking(hand):
         a.click("#x")
     assert len(hand.asked) == len(hand.walked_to) == 2
+    assert page.log.count("mousedown") == 1
+
+
+def test_a_hand_that_finds_the_actions_own_point_covered_looks_again_before_it_walks():
+    a, page, hand = _actions()
+    covered, chosen = ["<div> intercepts pointer events"], hand.choose
+
+    def choose(frame, element, point, position, force):
+        offset = chosen(frame, element, point, position, force)
+        if covered:
+            raise WrongHitTarget(covered.pop())
+        return offset
+
+    hand.choose = choose
+    with a.walking(hand):
+        a.click("#x")
+    assert len(hand.asked) == 2 and len(hand.walked_to) == 1
     assert page.log.count("mousedown") == 1
 
 

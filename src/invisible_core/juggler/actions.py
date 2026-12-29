@@ -592,7 +592,7 @@ class Actions:
                             chosen = position(f, element)
                             point = self._center_point(f, element, chosen, deadline)
                         elif gesture and self._client_hand is not None:
-                            chosen = self._client_hand.choose(f, element, position, force)
+                            chosen = self._client_hand.choose(f, element, point, position, force)
                             if chosen is not None:
                                 point = self._center_point(f, element, chosen, deadline)
                         if point is None:
@@ -1482,8 +1482,9 @@ class Actions:
     def walking(self, hand):
         """The actions inside are walked to by `hand`, a client's own cursor, from inside the action (`engine_approach` False).
 
-        `hand.choose(frame_id, element, position, force)`, once the element passed the action's checks: the offset to press, as
-        `position` is written, or None for the action's own point; `position` is the caller's. It may raise `WrongHitTarget`.
+        `hand.choose(frame_id, element, point, position, force)`, once the element passed the action's checks: the offset to
+        press, as `position` is written, or None for the action's own point. `point` is that own point, `position` is the
+        caller's. It may raise `WrongHitTarget`.
         It is where the client asks the page what it needs for the path: `walk` comes next and asks it nothing.
 
         `hand.walk(point)`, where the action moves the pointer: walks the path, leaving the arrival on `point` to the action,
