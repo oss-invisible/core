@@ -1391,9 +1391,9 @@ class Actions:
         turned on with `Browser.setTouchOverride`, which is a
         context-level operation."""
         def run(f, element, point):
-            # A client's hand comes to what it taps as it does to what it clicks; without one a tap moves no pointer.
+            # A client's hand comes to what it taps, and the tap is the arrival; without one a tap moves no pointer.
             if self._client_hand is not None:
-                self._approach(point)
+                self._client_hand.walk(point)
             self.c.send("Page.dispatchTapEvent",
                         {"x": point[0], "y": point[1],
                          "modifiers": self.keyboard.modifier_mask()},

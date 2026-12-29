@@ -203,9 +203,9 @@ def test_a_tap_is_walked_to_by_the_hand_and_is_the_one_it_was_without_it():
     with a.walking(hand):
         a.tap("#x")
     assert hand.walked_to == [(400.0, 300.0)]
-    assert [(e["x"], e["y"]) for e in page.mouse()] == [(100.0, 100.0), (300.0, 250.0), (400.0, 300.0)]
+    assert [(e["x"], e["y"]) for e in page.mouse()] == [(100.0, 100.0), (300.0, 250.0)]
     sent = [m for m, _ in page.sent if m in ("Page.dispatchMouseEvent", "Page.dispatchTapEvent")]
-    assert sent == ["Page.dispatchTapEvent", *["Page.dispatchMouseEvent"] * 3, "Page.dispatchTapEvent"]
+    assert sent == ["Page.dispatchTapEvent", *["Page.dispatchMouseEvent"] * 2, "Page.dispatchTapEvent"]
 
 
 @pytest.mark.parametrize("action", ["click", "dblclick", "hover"])
