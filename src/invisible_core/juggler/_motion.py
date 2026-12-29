@@ -677,6 +677,17 @@ def _reach_gain(axis: _Axis, st: MotionStyle) -> float:
     return min(1.0, math.sqrt(axis.dist / st.tremor_full_px))
 
 
+def _near_gain(dist: float, floor: float = 0.0) -> float:
+    """The share left of a length of the hand on a travel under the shortest one the landing was read at.
+
+    In proportion to the travel, or to ``floor`` under it. Across the travel the tremor follows the miss, floor
+    SHORTEST_FIT: it is what makes a short movement as wide as a hand's. Along the travel the tremor and the count
+    noise of the reports have no floor: with one, an aimed movement of 8-50 px goes a longer way than people's
+    (SapiMouse, MouseMoveCoalescing 7eec8ce). The count noise across the travel keeps its size.
+    """
+    return min(1.0, max(dist, floor) / LANDING_D[0])
+
+
 def _landing(rng: random.Random, axis: _Axis, st: MotionStyle, share: float = 1.0) -> _Axis:
     """The straight line of the reach: from the start to where it lands, which is near the target and not on it.
 
@@ -705,7 +716,7 @@ def _landing(rng: random.Random, axis: _Axis, st: MotionStyle, share: float = 1.
         # The way there and from there to the end, in shares of D.
         if math.hypot(1.0 + along, across) + math.hypot(along, across) < AIMED_WAY:
             break
-    scale = share * axis.dist * min(1.0, max(axis.dist, SHORTEST_FIT) / LANDING_D[0])
+    scale = share * axis.dist * _near_gain(axis.dist, SHORTEST_FIT)
     along *= scale
     across = math.copysign(across, side) * scale
     # A limit and not a clamp, of a high order: it leaves the tail people have and stops only what is far past it.
@@ -923,8 +934,9 @@ def _apply_tremor(rng: random.Random, raw: list[tuple[float, float, float]],
     and can be differenced point by point. That is how the zero-mean property and
     the tremor covariance are measured at all.
     """
-    across_px = st.tremor_across_px * _reach_gain(axis, st)
-    along_px = across_px * st.tremor_aniso
+    reach_px = st.tremor_across_px * _reach_gain(axis, st)
+    across_px = reach_px * _near_gain(axis.dist, SHORTEST_FIT)
+    along_px = reach_px * _near_gain(axis.dist) * st.tremor_aniso
     a_off, c_off = rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)
     before = 0.0
     for i in range(1, len(raw) - 1):
@@ -957,13 +969,14 @@ def _apply_report_noise(rng: random.Random, path: list[tuple[float, float, float
     (sx, sy, _), (tx, ty, _) = clean[0], clean[-1]
     length = math.hypot(tx - sx, ty - sy)
     ax, ay = ((tx - sx) / length, (ty - sy) / length) if length > 0.0 else (0.0, 0.0)
+    near = _near_gain(length)
     for i in range(1, len(path) - 1):
         vx = (clean[i + 1][0] - clean[i - 1][0]) / 2.0
         vy = (clean[i + 1][1] - clean[i - 1][1]) / 2.0
         late = rng.gauss(0.0, st.read_lag_ms * st.report_noise) / REPORT_PERIOD_MS
         speed = math.hypot(vx, vy)
         sd = st.count_noise_px * st.report_noise * math.sqrt(speed)
-        along, across = rng.gauss(0.0, sd), rng.gauss(0.0, sd * st.count_noise_aniso)
+        along, across = rng.gauss(0.0, sd * near), rng.gauss(0.0, sd * st.count_noise_aniso)
         ux, uy = (vx / speed, vy / speed) if speed > 0.0 else (0.0, 0.0)
         px, py, tm = path[i]
         nx, ny = px + vx * late + ux * along - uy * across, py + vy * late + uy * along + ux * across
