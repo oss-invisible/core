@@ -96,6 +96,12 @@ the page, `judge.PROFILE_IN_USE_PREFS`, each with the same value for every seed,
 all of them and none becomes another machine. The tests that find the digests of before run without them, with the report
 period (`judge.as_before_the_prefs_added_last`), and the wide judge of the old prefs takes them out too.
 
+The opening of the silent output moved for F554: every opening with no stream open or the card asleep takes a card's
+time, 100 to 173 ms, where only the first stream of a process waited, 137 to 552 ms. The same two values for every seed,
+so all of them move and none becomes another machine: `audio.start_delay_min_ms` and `_max_ms`, `prefs` and `prefs on
+Linux`, and `profile` with a pin. `BEFORE_THE_STREAM_WAIT` holds the digests of before. In `HELD_WIDE` the two fields are
+written here, and `prefs` and `prefs on Linux` are taken from the wide judge of CI.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -117,7 +123,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "4c734232d0ee0bc061a04e2aa22abb6662914ab1012a6d164ab9703f38fbdd04",
+        "prefs": "92813ad9919b7a83de0611fde0d119d9fec9de8c14a8d156007cf9d09c2f30a6",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -155,8 +161,8 @@ HELD = {
         "hardware.accessibility_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "audio.sample_rate": "fcac6aacbf869e12ce3ed558f9e7bdd83098ffe740fcb255adb23e7bbf50121c",
         "audio.output_latency_ms": "bb4600c3ee9a60101068923089da284438ef4ac9383165b6be950af807a2e68f",
-        "audio.start_delay_min_ms": "3c2d7c4352a91194282eb1e4acee807d76cb171db4315c84814a282ea3fadc96",
-        "audio.start_delay_max_ms": "2cb7d92677dd20a4210efc759d345e4811b4671b7de3f49e0b44150921dc3f24",
+        "audio.start_delay_min_ms": "cc9ad5bb37739267b91537021d92beb3e154af050cc37871830b0b5b2d098df0",
+        "audio.start_delay_max_ms": "ed16ac6a8933370950638b233c1701f701f31d3624fe4a72f47be2e7cff8ea02",
         "audio.max_channel_count": "b7d6c9a414c5c4eae188ad5ab59b23cd66c5fb44fe1fa22d7f506f0bfccd04c3",
         "codec.av1_enabled": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "codec.webm_encoder_enabled": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
@@ -195,7 +201,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "592ad40ba97bded49acf3ebcccb65cc48ab989a6ed95a4948a602b4e89313fbb",
+        "prefs on Linux": "82f38172c990752f612c6603ca315f0fc614b03204b9c3e9aefece95509ab86b",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "ddf527808393713ea04a90c02623b790aff04794e3aa9930b85840433a73b5b0",
                  "win32": "19acdf64003ee714c0d683210f601550693b1ca8b44aae75d42dfd8694efbf9f"},
@@ -203,32 +209,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "2c8ab0064f52fed9bb29bf7cbbe83bfb281b9f6d324edd41e567d4edb4a8e586",
-        "profile": "40a4a415e9c83b83b3d9a09bafc3a7f39a52f62af48209b17ab2dd2e803f7a1c",
+        "prefs": "9462299f89195c3f0c21f1ba1052952ac0cc426022efe4411f198ddfbcbc48b2",
+        "profile": "d9dd34c9ea7707319e0570c287bc449945b496311ff0a39451d04da0f8d28495",
     },
     "screen": {
-        "prefs": "9c0e7dba5d11912641f6ee0bcfa9153a33b1614fb15f3b9d5850800be1aa379e",
-        "profile": "e25a5733ca58c9dd588d5db4d04377c2cf80d90d6b72b7a406d093f9e93a61f3",
+        "prefs": "1120a8d4d0ac69e21e93cd5cdc57752872b5a6ec703a7bc09a7bf6529e06e579",
+        "profile": "d0ba442be57d665d35b9a70b4962b29e2baab7f6b49b94e948c589e6ff6b33d7",
     },
     "gpu.device": {
-        "prefs": "10768881244641b7eef9828ea3b1118777a8f156462cb79b4da604e92d76be14",
-        "profile": "017deb00552899ec4d1fe58bc2410601e407140ffd93261476d35b7787dfbbf2",
+        "prefs": "ca0dbe564f293adbafd72bc6fb42e15abcea8763b0e5b7a9ebb1a7782e1821fa",
+        "profile": "54ea674520a10e6eb38b34cffce620037c97dd054360f8f734d4626d8a19159a",
     },
     "screen.taskbar_px": {
-        "prefs": "2911ef246b09cc26f168c699a233cd433e548d07a4233686c8682cda70d836df",
-        "profile": "3bdad7ead6f16a36fee2fb2bbf6105c5a5fc3188e0a5338dd0dac5a80ce01a2b",
+        "prefs": "64728bc1e8aa267d3717ef627f023326b8c69bd4c95df70ba79749ed5d8c91e3",
+        "profile": "69545fd11d91d32065a7e707189ed7e72e6e7d34ec103d705c80f2c6053c6be3",
     },
     "codec": {
-        "prefs": "11a3e430d917ea8a5db5b1722c2c279e3dce29566a348a8cc29609a6a74b11e3",
-        "profile": "b97397a00fbf6b0bb57481a54255228130d3eae7da4e8de7b1081dd6abe25430",
+        "prefs": "ce444552f3481690cb62438bb5a74915abf79848161104ed68207efcd1811752",
+        "profile": "1f3abad3714c7ee710a22d8b940671a0020c0f1c9e4b825909a6e5a518380652",
     },
     "hardware.concurrency": {
-        "prefs": "b8cffab650114779b37f8fee4b99c5aef2ebd635825a204cdd920e03a7dfcf82",
-        "profile": "7c58b57dfbaaf566cda68d60f768456e236f74f79c7276a03be37fe115df1cd7",
+        "prefs": "0f1563e6981671afecb2dc1ed1f1b46a807a208b48f3992c950c5f97465f4bbe",
+        "profile": "101f7e1f0d5934f3a88bb73de54371f17ba1534167f65ba222c7c19b05f8eb5d",
     },
     "font": {
-        "prefs": "c8cd1db66369857c6090584a7eb6741971d848cbf16d3c0b65bc0b7a588144f5",
-        "profile": "8b77d5ba7075610f4810c7f7c0feea9a7689cbc937ab400a98712a0ab23373cc",
+        "prefs": "c4b155edb9065dcb7de1c4058d193d34ffdea66f6186cadfc9f604b1dfdd51f4",
+        "profile": "53c85d018cb3b8888c84fde410ab085200f62051e362537772f4362c3b00ab06",
     },
 }
 
@@ -291,8 +297,8 @@ HELD_WIDE = {
     "hardware.accessibility_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "audio.sample_rate": "cfc98d2823b90f6f3b21ae27f1772577de8820434223ed1573193d3e9138d4ac",
     "audio.output_latency_ms": "fc9f7a74d9cea7d2dbe6a200bd029f9ac503bba2fbdc5e33b32a1c5a73feaf84",
-    "audio.start_delay_min_ms": "6099ea82b5ba8f9815d1e6b8000c3abb7c7c8ef05819ebc16e3a513d525e2d71",
-    "audio.start_delay_max_ms": "2a6c0976c4c34ee369724e2a47c78f3234c634ecee654c3a64ab70f981d950c4",
+    "audio.start_delay_min_ms": "b47b661a6d43657b45235f22b545e5377913fbe63c2c16f47ff8988965f490f9",
+    "audio.start_delay_max_ms": "acf346a56729767a07b1f65e34420fecf9dd5782083b91dfeaaec9ff9632b404",
     "audio.max_channel_count": "567906323e5631e85be7c0cdf3e295163bbca8a942334941ab46d4d80581f000",
     "codec.av1_enabled": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
     "codec.webm_encoder_enabled": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
@@ -625,6 +631,22 @@ def _with_the_coverage_ladder(monkeypatch):
     monkeypatch.setattr(judge, "values", values)
 
 
+#: F554 (the 80): every opening of the silent output with no stream open or the card asleep takes a card's time, so the
+#: two ends of that time went from 137 and 552 ms to 100 and 173: the same for every seed, two fields and two prefs.
+#: `HELD` was taken again for the surfaces below and this holds what they were. The digests of before, here and above,
+#: are of the judge with the two ends of before (`stream_wait_of_before`).
+BEFORE_THE_STREAM_WAIT = {
+    "no pin": {"audio.start_delay_max_ms": "2cb7d92677dd20a4210efc759d345e4811b4671b7de3f49e0b44150921dc3f24", "audio.start_delay_min_ms": "3c2d7c4352a91194282eb1e4acee807d76cb171db4315c84814a282ea3fadc96", "prefs": "4c734232d0ee0bc061a04e2aa22abb6662914ab1012a6d164ab9703f38fbdd04", "prefs on Linux": "592ad40ba97bded49acf3ebcccb65cc48ab989a6ed95a4948a602b4e89313fbb"},
+    "gpu.renderer": {"prefs": "2c8ab0064f52fed9bb29bf7cbbe83bfb281b9f6d324edd41e567d4edb4a8e586", "profile": "40a4a415e9c83b83b3d9a09bafc3a7f39a52f62af48209b17ab2dd2e803f7a1c"},
+    "screen": {"prefs": "9c0e7dba5d11912641f6ee0bcfa9153a33b1614fb15f3b9d5850800be1aa379e", "profile": "e25a5733ca58c9dd588d5db4d04377c2cf80d90d6b72b7a406d093f9e93a61f3"},
+    "gpu.device": {"prefs": "10768881244641b7eef9828ea3b1118777a8f156462cb79b4da604e92d76be14", "profile": "017deb00552899ec4d1fe58bc2410601e407140ffd93261476d35b7787dfbbf2"},
+    "screen.taskbar_px": {"prefs": "2911ef246b09cc26f168c699a233cd433e548d07a4233686c8682cda70d836df", "profile": "3bdad7ead6f16a36fee2fb2bbf6105c5a5fc3188e0a5338dd0dac5a80ce01a2b"},
+    "codec": {"prefs": "11a3e430d917ea8a5db5b1722c2c279e3dce29566a348a8cc29609a6a74b11e3", "profile": "b97397a00fbf6b0bb57481a54255228130d3eae7da4e8de7b1081dd6abe25430"},
+    "hardware.concurrency": {"prefs": "b8cffab650114779b37f8fee4b99c5aef2ebd635825a204cdd920e03a7dfcf82", "profile": "7c58b57dfbaaf566cda68d60f768456e236f74f79c7276a03be37fe115df1cd7"},
+    "font": {"prefs": "c8cd1db66369857c6090584a7eb6741971d848cbf16d3c0b65bc0b7a588144f5", "profile": "8b77d5ba7075610f4810c7f7c0feea9a7689cbc937ab400a98712a0ab23373cc"},
+}
+
+
 #: The Windows versions were captured again on the versions of the engine, Firefox 162
 #: (scripts/tables/sources/windows-version.json): the share of each version changed with its source, so
 #: `windows_version` and the `profile` of a set with a pin moved and `HELD` was taken again for them; this holds what
@@ -642,7 +664,7 @@ BEFORE_THE_WINDOWS_DATA_162 = {
 
 
 def _held_before_the_ladder_went(pins):
-    return {**HELD[pins], **BEFORE_THE_WINDOWS_DATA_162[pins], **BEFORE_THE_LADDER_WENT[pins]}
+    return {**HELD[pins], **BEFORE_THE_STREAM_WAIT[pins], **BEFORE_THE_WINDOWS_DATA_162[pins], **BEFORE_THE_LADDER_WENT[pins]}
 
 
 #: The reading of Firefox 162.0.2 (the 80): the build has compression dictionaries on by itself, so the core declares

@@ -21,8 +21,10 @@ from test_every_value_of_a_seed_is_held import (
     _without_the_platform_authenticator,
 )
 
-# Every digest this file holds was taken before the core declared the report period of the mouse.
-pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("before_the_report_period", "windows_versions_of_159")]
+# Every digest this file holds was taken before the core declared the report period of the mouse, and before F554 changed
+# the two ends of the opening of the silent output.
+pytestmark = [pytest.mark.unit,
+              pytest.mark.usefixtures("before_the_report_period", "windows_versions_of_159", "stream_wait_of_before")]
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
