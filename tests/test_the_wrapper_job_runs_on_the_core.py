@@ -1227,10 +1227,11 @@ def test_the_wrapper_checkout_takes_the_commit_from_the_step_that_reads_what_the
     assert steps.index(chooser[0]) < steps.index(checkout)
     # the wrapper is checked out in the legs' job, in the unit suite's parts and in the job that judges them, and by `wrapper-job-needed` at the
     # commit ci/wrapper-proof.json declares (to check it, with the job's token); `package-round` reads the list and the judge of the package's
-    # main, which it takes as it is now; nowhere else in the workflow
+    # main, which it takes as it is now; `sibling-repos` puts the wrapper's line beside the core for the tests that read it; nowhere else in
+    # the workflow
     checkouts = {name: s["with"] for name, j in spec["jobs"].items() for s in j.get("steps") or []
                  if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"}
-    assert sorted(checkouts) == sorted(["wrapper-job-needed", JOB, UNIT_JOB, PART_JOB, "package-round"])
+    assert sorted(checkouts) == sorted(["wrapper-job-needed", JOB, UNIT_JOB, PART_JOB, "package-round", "sibling-repos"])
     assert len([1 for j in spec["jobs"].values() for s in j.get("steps") or []
                 if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]) == len(checkouts), "one checkout a job"
     assert (checkouts["package-round"]["ref"], checkouts["package-round"]["path"]) == ("main", "package-main")

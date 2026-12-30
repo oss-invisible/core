@@ -41,7 +41,7 @@ WRAPPER_CALLERS = ("wrapper-on-this-core", "wrapper-unit-on-this-core")
 #: tests/test_ci_reuse_verdict.py reads the same table from ci.yml, so a job or a leg added or taken away is red until it is written here
 #: (a table and not the file itself: the step runs on a bare Python, with nothing that reads YAML).
 JOBS = {
-    "short": 1, "tests": 40, "msix-host": 1, "repair-through-the-installer": 2, "wheel-carries-the-tables": 2, "engine-born-in-the-job": 1,
+    "short": 1, "tests": 40, "sibling-repos": 2, "msix-host": 1, "repair-through-the-installer": 2, "wheel-carries-the-tables": 2, "engine-born-in-the-job": 1,
     "linux-deps-headless": 1, "headless-display": 1, "arm64-host": 1, "package-dist": 1, "branding-is-retail": 1,
     "default-selection-stays-inside": 5, "default-selection-stays-inside-windows": 5, "images": 5, "wrapper-job-needed": 1,
     "wrapper-on-this-core": 1, "wrapper-unit-on-this-core": 1, "package-round": 1, "wide-judge-piece": 10, "wide-judge": 1,
