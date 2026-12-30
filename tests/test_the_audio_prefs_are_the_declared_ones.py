@@ -53,6 +53,14 @@ def test_the_audio_prefs_are_the_declared_ones(seed):
     assert violations(emitted(seed)) == []
 
 
+@pytest.mark.parametrize("seed", SEEDS)
+def test_an_opening_of_the_silent_output_takes_the_declared_time(seed):
+    """Sheet f554-every-stream-waits: with no stream open, or the card asleep, the silent output takes 100 to 173 ms to
+    open. Retail 162 takes 58 to 294 (RetailCaptures bac421788842, notes/audio-output-latency.md)."""
+    prefs = emitted(seed)
+    assert (prefs["zoom.stealth.audio.start_delay_min_ms"], prefs["zoom.stealth.audio.start_delay_max_ms"]) == (100, 173)
+
+
 def test_the_baseline_holds_no_audio_entry():
     assert {k for k in prefs_module._BASELINE if k.startswith(AUDIO)} == set()
 

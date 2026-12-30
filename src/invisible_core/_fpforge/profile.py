@@ -1190,8 +1190,8 @@ class HardwareProfile:
         return bool(self.reduced_motion or self.reduced_transparency or self.inverted_colors or self.accessibility_theme)
 
 
-#: retail 159.0, resume() to running of a launch's first AudioContext, the machine warm.
-_FIRST_STREAM = "oss-invisible/RetailCaptures bdc09d5, notes/audio-output-latency.md"
+#: retail 162, an opening of the output with no stream alive or the card asleep: 58 to 294 ms.
+_COLD_OPENING = "oss-invisible/RetailCaptures bac421788842, notes/audio-output-latency.md"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1204,10 +1204,10 @@ class AudioProfile:
     #: The output latency a page reads, in ms.
     output_latency_ms: int = drawn("audio_output_latency",
                                    domain=between(0, 1000, source='our limit on the pin: above a second, sound and picture of a page are visibly apart'))
-    #: The two ends of the time the first stream of a process takes to start, in ms; the engine draws one time
-    #: between them for each process.
-    start_delay_min_ms: int = constant(137, source=_FIRST_STREAM, domain=between(0, 10000, source='our limit on the pin: the first stream starts within ten seconds'))
-    start_delay_max_ms: int = constant(552, source=_FIRST_STREAM, domain=between(0, 10000, source='our limit on the pin: the first stream starts within ten seconds'))
+    #: The two ends of the time the silent output takes to open with no stream open or the card asleep, in ms; the
+    #: engine draws one time between them for each such opening. Both 0: no opening waits.
+    start_delay_min_ms: int = constant(100, source=_COLD_OPENING, domain=between(0, 10000, source='our limit on the pin: a stream opens within ten seconds'))
+    start_delay_max_ms: int = constant(173, source=_COLD_OPENING, domain=between(0, 10000, source='our limit on the pin: a stream opens within ten seconds'))
     #: The channels of the output.
     max_channel_count: int = constant(2, source="#419: one output for every Windows persona, stereo",
                                       domain=between(1, 32, source='our limit on the pin: 32 channels, the most Web Audio asks an implementation to support'))

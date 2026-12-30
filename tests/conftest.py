@@ -482,6 +482,26 @@ def before_the_report_period(monkeypatch):
 
 
 @pytest.fixture
+def stream_wait_of_before(monkeypatch):
+    """The judge with the two ends of the opening of the silent output as they were before F554, for the tests that find the
+    digests of before (`test_every_value_of_a_seed_of_*.py`)."""
+    import _every_value_of_a_seed as judge
+    real_prefs, real_values = judge._prefs, judge.values
+
+    def values(seed, pins="no pin"):
+        out = real_values(seed, pins)
+        fields = out if pins == "no pin" else dict(out["profile"])
+        for name, value in judge.STREAM_WAIT_OF_BEFORE.items():
+            if name not in fields:
+                raise KeyError(name)
+            fields[name] = value
+        return out if pins == "no pin" else dict(out, profile=fields)
+
+    monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.with_the_stream_wait_of_before(real_prefs(profile, platform)))
+    monkeypatch.setattr(judge, "values", values)
+
+
+@pytest.fixture
 def closed_to_this_user():
     """`closed_to_this_user(path)` leaves the directory `path` as an administrator terminal left one (F511): on Windows no permission for this user
     (SYSTEM alone), on POSIX mode 000. An elevated runner may hold SeBackupPrivilege and SeRestorePrivilege, which walk past any DACL: off while the
