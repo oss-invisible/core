@@ -26,10 +26,11 @@ pytestmark = pytest.mark.unit
 #: Then the table of the Windows versions was taken again for Firefox 162, the engine of the 80: the profile holds the
 #: version, so the profile section moved. With the table of 159 put back the digest before it is found, so no other
 #: value moved. The tests below read the digests of before with that table.
-#: Then F554: every opening of the silent output with no stream open or the card asleep takes the time of a card, which
-#: retail takes in 100 to 173 ms (oss-invisible/RetailCaptures bac421788842, notes/audio-output-latency.md), so the two
-#: ends of that time went from 137 and 552 ms to them, the same for every machine: the profile and the prefs sections
-#: moved. With the two ends of before put back (`before_the_stream_wait`) the digest before them is found.
+#: Then F554: every opening of the silent output with no stream open or the card asleep takes the time of a card, drawn
+#: between 100 and 173 ms, where retail takes 58 to 294 (oss-invisible/RetailCaptures bac421788842,
+#: notes/audio-output-latency.md), so the two ends of that time went from 137 and 552 ms to those, the same for every
+#: machine: the profile and the prefs sections moved. With the two ends of before put back (`before_the_stream_wait`)
+#: the digest before them is found.
 HELD = "23e8b3805fbf1f5e5560da75120403b1e7d5fdc6f929af10dcafa16ffb3bdc67"
 #: The digest of before F554, found with the two ends of before put back in every profile.
 BEFORE_THE_STREAM_WAIT = "2971018f8564da8eed2743abef0542dd093f12753722adb248f49dc8979a7974"
