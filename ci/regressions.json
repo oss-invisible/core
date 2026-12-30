@@ -159,7 +159,7 @@
   ],
   "defect": "The reader of the pipe copied the rest of its buffer at every message cut from it, and everything received of a large message at every read: 100 times the bytes of small events, 60 times those of an 8 MB message (F545)",
   "fix": "oss-invisible/core@790e5654730ce721ed1d7ea43338b99f8d7ac3b2",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#563",
   "added": "2026-12-28"
  },
  {
@@ -1590,7 +1590,7 @@
   ],
   "defect": "The lifecycle built the lists of the frames owed a quiet at every message of a page before looking at the requests in flight, and threw them away while the page loaded (F545)",
   "fix": "oss-invisible/core@c0b42ce959d11ea47ba4845c5683b114f17bf5fb",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#563",
   "added": "2026-12-28"
  },
  {
@@ -3109,7 +3109,7 @@
   ],
   "defect": "a new profile started without H.264 and Widevine until Firefox had downloaded them: the first page read codecs and an EME access that a browser a user has had for a while does not show",
   "fix": "oss-invisible/core@95f405a6ed93ecb1103b6b98a0fc5794bf656d06",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#563",
   "added": "2026-12-30"
  },
  {
@@ -4260,7 +4260,7 @@
   "why_os": "only a job object of Windows counts a process out before the process has ended",
   "defect": "the network script of the CI took a job count of zero for processes that had ended: the next try could start, and the lock of the ended one be removed, while a file was still held",
   "fix": "oss-invisible/core@0bf1b9e897512ffdc4589466ea562244a91d8d2b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#563",
   "added": "2026-12-30"
  },
  {
