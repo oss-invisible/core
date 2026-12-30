@@ -442,6 +442,8 @@ def test_every_build_declares_itself():
 @pytest.mark.parametrize("tag,build", [
     ("it-IT", "it"), ("de-AT", "de"), ("fr-FR", "fr"), ("ja-JP", "ja"), ("en-AU", "en-US"), ("es", "es-ES"),
     ("es-CO", "es-ES"), ("pt-AO", "pt-PT"), ("zh-HK", "zh-TW"), ("zh-SG", "zh-CN"), ("nb", "nb-NO"), ("sw-KE", "en-US"),
+    # the script before the region, after the exact build
+    ("zh-Hans-HK", "zh-CN"), ("zh-Hans-MO", "zh-CN"), ("zh-Hant-HK", "zh-TW"), ("zh-Hant-CN", "zh-CN"), ("zh-Hans-TW", "zh-TW"),
 ])
 def test_the_requested_locale_is_the_build_of_the_first_language(tag, build):
     """The interface texts a page reads are those of a Firefox that exists: shipped-locales has no it-IT."""

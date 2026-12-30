@@ -402,7 +402,7 @@ def take_machine(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Tup
     machine, ``extra_prefs``, excepted). Starts nothing and asks nothing of the network."""
     from . import __version__
     from ._fpforge import generate_profile
-    from ._fpforge.profile import VOICES, VOICES_BY_LANGUAGE
+    from ._fpforge.profile import admitted_voices
     from .prefs import translate_profile_to_prefs
     rest = dict(prefs)
     raw = rest.pop(MACHINE_PREF, None)
@@ -420,7 +420,7 @@ def take_machine(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Tup
     except (TypeError, ValueError, KeyError, AttributeError) as exc:
         raise PersonaFileError("%s cannot be read (%s): %s" % (MACHINE_PREF, exc, _REGENERATE % __version__)) from None
     declared = translate_profile_to_prefs(profile, timezone="UTC")
-    of_a_language = not profile.hardware.voices and rest.get(VOICES_PREF) in {VOICES, *VOICES_BY_LANGUAGE.values()}
+    of_a_language = not profile.hardware.voices and rest.get(VOICES_PREF) in admitted_voices()
     session = SESSION_LOCALE_PREFS if of_a_language else SESSION_LOCALE_PREFS - {VOICES_PREF}
     other = sorted(name for name, value in declared.items()
                    if name not in override and name not in session and rest.get(name) != value)
@@ -470,7 +470,7 @@ def _machine_value(name: str, value: Any) -> Any:
     (the table of the thread counts, the table of the media delay, the voices of the languages). The rest of its domain is the invariants'
     (``check_possible``, over the whole machine: even, family, quota)."""
     from ._fpforge.generate import TABLES
-    from ._fpforge.profile import VOICES, VOICES_BY_LANGUAGE
+    from ._fpforge.profile import admitted_voices
     if name in ("reduced_motion", "reduced_transparency"):
         if type(value) is not bool:
             raise PersonaFileError("%s must be true or false, got %r" % (name, value))
@@ -488,7 +488,7 @@ def _machine_value(name: str, value: Any) -> Any:
         return Gpu(**value)
     if name == "voices":
         _check_voice_records(value)
-        if not isinstance(value, str) or value not in {VOICES, *VOICES_BY_LANGUAGE.values()}:
+        if not isinstance(value, str) or value not in admitted_voices():
             raise PersonaFileError("voices must be the voices of one language of the table (`voices_for`), got %r" % (value,))
         return value
     if type(value) is not int:
@@ -527,9 +527,10 @@ def _check_voice_records(value: Any) -> None:
     """A voice list no Windows retail gives is refused with the reason, before the table is looked at: an empty list, and a record that is the
     default voice (``default`` 1) or not a local one (``localService`` 0). The SAPI service of Firefox registers every voice local
     (``dom/media/webspeech/synth/windows/SapiService.cpp:315-316``, ``AddVoice(..., true, true)``) and sets no default voice."""
+    from ._fpforge.profile import voice_records
     if not isinstance(value, str) or not value:
         raise PersonaFileError("voices must be the voices of one language of the table (`voices_for`), and not an empty list, got %r" % (value,))
-    for record in value.split(","):
+    for record in voice_records(value):
         fields = record.split("|")
         if len(fields) != 4:
             continue  # the table decides what a record is

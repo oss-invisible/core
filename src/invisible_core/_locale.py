@@ -114,6 +114,14 @@ class SessionLocale:
         return _regional_format(self.primary, self.country or self.region)
 
     @property
+    def voices_tag(self) -> str:
+        """The language of the Windows whose voices the machine lists (`voices_for`): the regional format, which names a
+        country. A Chinese one is named by its script, which the format does not keep: its Firefox build."""
+        if self.primary.split("-")[0].lower() == "zh":
+            return _build_of(self.primary)
+        return self.regional
+
+    @property
     def application_locale(self) -> str:
         """``intl.locale.requested``: the build this Firefox runs as, whose interface texts a page reads (validation messages,
         control labels, error pages). It is a build and not the first tag of the list: the Italian build is ``it`` and declares
@@ -411,7 +419,7 @@ def _build_of(tag: str) -> str:
     """The Firefox build of a user whose first language is ``tag``: one of `_FIREFOX_BUILDS`.
 
     The tag itself, ``language-REGION`` or ``language``, whichever is a build; else the only build of the language. Chinese
-    is chosen by script (Traditional is ``zh-TW``). English, Spanish and Portuguese take the build with the highest share in
+    is chosen by script (Traditional is ``zh-TW``), and by region only where the tag says no script. English, Spanish and Portuguese take the build with the highest share in
     the tag's country (`_COUNTRY_FIREFOX_BUILDS`), else the one most users of all countries run. A language no build ships
     runs the build most people of the tag's country run, else en-US.
     """
@@ -428,7 +436,8 @@ def _build_of(tag: str) -> str:
     if len(builds) == 1:
         return builds[0]
     if lang == "zh":
-        traditional = any(p.lower() == "hant" for p in parts[1:]) or region in ("TW", "HK", "MO")
+        scripts = {p.lower() for p in parts[1:]}
+        traditional = "hant" in scripts or ("hans" not in scripts and region in ("TW", "HK", "MO"))
         return "zh-TW" if traditional else "zh-CN"
     shares = _COUNTRY_FIREFOX_BUILDS.get(region, ())
     if builds:

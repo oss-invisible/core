@@ -105,7 +105,7 @@ NODES = (
     # The speechSynthesis voices, for the session's language: a machine that browses in a language has its voices; a
     # `hardware.voices` pin wins. Never empty: the engine's declaration gate refuses an empty list.
     pref("zoom.stealth.voices.list", ("hardware.voices", "asked.locale"),
-         lambda pinned, locale: pinned or voices_for(locale.languages[0]), live="voices"),
+         lambda pinned, locale: pinned or voices_for(locale.voices_tag), live="voices"),
 )
 
 

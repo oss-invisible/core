@@ -22,7 +22,7 @@ import pytest
 
 from invisible_core import generate_profile, translate_profile_to_prefs
 from invisible_core._fpforge.generate import TABLES
-from invisible_core._fpforge.profile import VOICES as _VOICES, VOICES_BY_LANGUAGE
+from invisible_core._fpforge.profile import VOICES as _VOICES, voices_for
 from invisible_core import _webgl_personas
 from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, compose_webgl_persona, parse_webgl_persona
 from invisible_core._invariants import _family_threads
@@ -72,7 +72,7 @@ OTHER = {
     "storage_quota_mb": 5000,
     "reduced_motion": True,
     "reduced_transparency": True,
-    "voices": _other(set(VOICES_BY_LANGUAGE.values()) | {_VOICES}, _prefs()["zoom.stealth.voices.list"]),
+    "voices": _other({voices_for("en-US"), voices_for("it-IT")}, _prefs()["zoom.stealth.voices.list"]),
 }
 
 

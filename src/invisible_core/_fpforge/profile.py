@@ -4,10 +4,11 @@ from __future__ import annotations
 import zipfile
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, Dict, List, Tuple, cast
+from typing import Any, Dict, FrozenSet, List, Tuple, cast
 
 from ..data import RETAIL, read
 from .._webgl_personas import _gfx_devices
+from .._windows_voices import DEFAULT, HOME, ITALIAN_ADDED, ROWS, SAME_AS
 from .. import constants
 from ..constants import MSAA_SAMPLES, TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
@@ -61,57 +62,45 @@ SCREEN_COLOR_DEPTH = 24
 #: An ordinary office monitor, see ScreenProfile.refresh_hz.
 SCREEN_REFRESH_HZ = 60
 
-#: The five Windows English (United States) voices, in the order the binary
-#: parses them (`name|lang|default|local`). See HardwareProfile.voices for why
-#: this is not per-locale yet.
-#:
-#: ⛔ NONE IS THE DEFAULT, AND MARK COMES BEFORE ZIRA, as retail Windows
-#: Firefox 151 lists them (measured 2026-10-13: David, Mark, Zira, then the
-#: Desktop voices, every one `default` false and `localService` true). Gecko's
-#: SAPI backend only ever calls AddVoice and never SetDefaultVoice
-#: (dom/media/webspeech/synth/windows/SapiService.cpp), so on Windows no voice
-#: is the default. Until 43.39.0 David was the default and Zira came second,
-#: and a page reads both from `speechSynthesis.getVoices()`.
-#:
-#: The rows are generated from the retail captures (`data/retail/voices.json`,
-#: R36 of captures/pinned.json) and written nowhere else.
+#: The voices of an English (United States) Windows as retail Firefox lists them (`name|lang|default|localService`): the
+#: retail capture R36 (`data/retail/voices.json`). Mark comes before Zira and no voice is the default: Gecko's SAPI backend
+#: only calls AddVoice (dom/media/webspeech/synth/windows/SapiService.cpp), so on Windows no voice is.
 _EN_VOICES = read("voices", RETAIL)["voices"]
 VOICES = ",".join(_EN_VOICES)
 
-#: The voices of an English (United States) Windows with the Italian language
-#: added, in the order retail Firefox 151 lists them - measured 2026-10-15 on
-#: such a machine (UI en-US, speech tokens for en-US and it-IT in
-#: HKLM/SOFTWARE/Microsoft/Speech and Speech_OneCore): the five en-US voices and
-#: Cosimo, Elsa and Elsa Desktop, interleaved as SAPI enumerates them, none the
-#: default. A REAL configuration and nothing more: an Italian-UI Windows has not
-#: been measured and may list different voices (70-known-bugs.md [B315]).
-#: The five en-US rows are the generated table's (`_EN_VOICES`); the three Italian
-#: rows are typed here, a measurement the registry keeps as R36.it (by hand).
-VOICES_IT = ",".join([
-    _EN_VOICES[0],
-    _EN_VOICES[1],
-    _EN_VOICES[2],
-    "Microsoft Cosimo - Italian (Italy)|it-IT|0|1",
-    "Microsoft Elsa - Italian (Italy)|it-IT|0|1",
-    _EN_VOICES[3],
-    _EN_VOICES[4],
-    "Microsoft Elsa Desktop - Italian (Italy)|it-IT|0|1",
-])
-
-#: The voices a session declares, by the primary language of its first
-#: language tag. Only what has been measured on a real Windows is here; a
-#: language with no row gets VOICES, the en-US set every session declared until
-#: 2026-10-16, because inventing another language's voice names is the guess
-#: this table exists to avoid. Each new row is a measurement, never a guess.
-VOICES_BY_LANGUAGE = {
-    "en": VOICES,
-    "it": VOICES_IT,
-}
+_ROW_TAGS = {tag.lower(): tag for tag in ROWS}
+_SAME_AS = {tag.lower(): row for tag, row in SAME_AS.items()}
 
 
 def voices_for(language_tag: str) -> str:
-    """The declared voices for a session whose first language is `language_tag`."""
-    return VOICES_BY_LANGUAGE.get(language_tag.split("-")[0].lower(), VOICES)
+    """The voices a Windows of the language of ``language_tag`` lists (`_windows_voices`): the row of the tag, else the row
+    of its language, else English (United States) for a language Windows has no voice for. A session asks with its
+    `SessionLocale.voices_tag`."""
+    tag = language_tag.lower()
+    row = _ROW_TAGS.get(tag) or _SAME_AS.get(tag) or HOME.get(tag.split("-")[0], DEFAULT)
+    return ",".join(ROWS[row])
+
+
+def admitted_voices() -> FrozenSet[str]:
+    """The lists a pin or a persona file may name: every row, and the list release 79 wrote for Italian (`ITALIAN_ADDED`)."""
+    return frozenset(",".join(records) for records in (*ROWS.values(), ITALIAN_ADDED))
+
+
+def voice_records(value: str) -> List[str]:
+    """The records of a list of voices, as the engine parses it (`StealthSpeechService.cpp`): a record ends at the first comma
+    after its first `|`, since a name holds commas and never a `|`; spaces and commas around a record are not of it, and an
+    empty one is none."""
+    records, start = [], 0
+    while start < len(value):
+        bar = value.find("|", start)
+        end = value.find(",", bar) if bar >= 0 else -1
+        if end < 0:
+            end = len(value)
+        record = value[start:end].strip(" \t\r\n,")
+        if record:
+            records.append(record)
+        start = end + 1
+    return records
 
 #: One fake audio input and one fake video input, on every host.
 FAKE_MEDIA_DEVICES = True
@@ -1163,11 +1152,11 @@ class HardwareProfile:
     speech_available_ms: Tuple[int, ...] = derived(_speech_later_ms, parents=("seed",),
                                         source="sixteen draws from the measured times of a HEAD on an open connection (data/machine/speech_available_ms.json)",
                                         domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
-    #: The speechSynthesis voices, "name|lang|default|localService" records. Empty is the voices of the session's
-    #: language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
-    voices: str = constant("", source="voices_for, from data/retail/voices.json (R36)",
-                           domain=matching(r"(?:%s\|[^,|]*\|[01]\|[01](?:,%s\|[^,|]*\|[01]\|[01])*)?" % ("[^,|]+", "[^,|]+"),
-                                           source="the records voices_for writes, which the prefs composition splits"))
+    #: The speechSynthesis voices, "name|lang|default|localService" records (`voice_records`). Empty is the voices of the
+    #: session's language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
+    voices: str = constant("", source="voices_for, from the voice tokens of Windows (`_windows_voices`)",
+                           domain=matching(r"[^|]+\|[^,|]*\|[01]\|[01]", each=voice_records,
+                                           source="the records voices_for writes, which the engine parses"))
     #: One fake audio input and one fake video input, on every host (media.navigator.streams.fake).
     fake_media_devices: bool = constant(FAKE_MEDIA_DEVICES, source="the pair every host answers with",
                                         domain=_FLAG)

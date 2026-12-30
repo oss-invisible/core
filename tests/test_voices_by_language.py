@@ -2,17 +2,18 @@
 
 A machine that browses in Italian has Italian voices, and an it-IT session that
 declared only the five American ones contradicted itself in one
-`speechSynthesis.getVoices()`. The table holds only what was measured on a real
-Windows: the en-US set, and the set of an en-US Windows with Italian added
-(measured 2026-10-15 on retail Firefox 151). A language with no measurement
-keeps the en-US set, as every session did before.
+`speechSynthesis.getVoices()`. The rows are the voice tokens a Windows of each
+language holds (`_windows_voices`, read from the installed images). The list of an
+en-US Windows with Italian added (measured 2026-10-15 on retail Firefox 151),
+which release 79 declared for Italian, stays a list a persona file may hold.
 """
 from __future__ import annotations
 
 import pytest
 
 from invisible_core._fpforge import generate_profile
-from invisible_core._fpforge.profile import VOICES, VOICES_IT, voices_for
+from invisible_core._fpforge.profile import VOICES, voices_for
+from invisible_core._windows_voices import ITALIAN_ADDED
 from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
@@ -21,30 +22,34 @@ PREF = "zoom.stealth.voices.list"
 
 
 def _names(voices):
-    return [v.split("|")[0].split(" - ")[0] for v in voices.split(",")]
+    return [v.split("|")[0].split(" - ")[0].replace("Microsoft ", "") for v in voices.split(",")]
 
 
 def test_the_italian_set_is_the_measured_one_in_its_order():
-    assert _names(VOICES_IT) == [
-        "Microsoft David", "Microsoft Mark", "Microsoft Zira",
-        "Microsoft Cosimo", "Microsoft Elsa",
-        "Microsoft David Desktop", "Microsoft Zira Desktop", "Microsoft Elsa Desktop"]
-    rows = [v.split("|") for v in VOICES_IT.split(",")]
+    italian_added = ",".join(ITALIAN_ADDED)
+    assert _names(italian_added) == [
+        "David", "Mark", "Zira", "Cosimo", "Elsa", "David Desktop", "Zira Desktop", "Elsa Desktop"]
+    rows = [v.split("|") for v in ITALIAN_ADDED]
     assert {r[2] for r in rows} == {"0"}, "Gecko's SAPI backend makes no voice the default"
     assert {r[3] for r in rows} == {"1"}
     assert {r[1] for r in rows} == {"en-US", "it-IT"}
 
 
+ITALIAN = ["Cosimo", "Elsa", "Elsa Desktop", "Zira Desktop"]
+ENGLISH = _names(VOICES)
+
+
 @pytest.mark.parametrize("locale,expected", [
-    ("it-IT", VOICES_IT), ("it", VOICES_IT), ("it-CH", VOICES_IT),
-    ("en-US", VOICES), ("en-GB", VOICES),
-    # Not measured: the en-US set, as before 2026-10-16, never an invented one.
-    ("de-DE", VOICES), ("fr-FR", VOICES),
+    ("it-IT", ITALIAN), ("it", ITALIAN), ("it-CH", ITALIAN),
+    ("en-US", ENGLISH),
+    ("en-GB", ["George", "Hazel", "Susan", "Hazel Desktop", "Zira Desktop"]),
+    ("de-DE", ["Hedda", "Katja", "Stefan", "Hedda Desktop", "Zira Desktop"]),
+    ("fr-FR", ["Hortense", "Julie", "Paul", "Hortense Desktop", "Zira Desktop"]),
 ])
 def test_a_session_declares_the_voices_of_its_language(locale, expected):
     prefs = translate_profile_to_prefs(generate_profile(seed=42), locale=locale, timezone="America/New_York")
-    assert prefs[PREF] == expected
-    assert voices_for(locale) == expected
+    assert _names(prefs[PREF]) == expected
+    assert voices_for(locale) == prefs[PREF]
 
 
 def test_an_explicit_pin_wins_over_the_language():

@@ -126,7 +126,7 @@ the module that needs it loads through `invisible_core.data.read(name, invisible
 | R22 WebGPU features and limits | `webgpu.json` | `prefs.media._WIN_WEBGPU_FEATURES`, `prefs.media._WIN_WEBGPU_LIMITS`, and the WebGPU test |
 | R23 WebGL extension lists | `webgl_extensions.json` | `_webgl_personas._gpu_pool` (every Windows persona), and the extensions test |
 | R32 system fonts (shell font, form-control font, monospace size) | `system_fonts.json` | `_fpforge/profile.py` (`FONT_UI_*`, `FONT_DIALOG_FAMILY`, `FONT_MONOSPACE_SIZE`) |
-| R36 en-US voices | `voices.json` | `_fpforge/profile.py` (`VOICES`, and the en-US rows of `VOICES_IT`) |
+| R36 en-US voices | `voices.json` | `_fpforge/profile.py` (`VOICES`) |
 | R37 storage quota | `storage_quota.json` | `_fpforge/profile.py` (`STORAGE_QUOTA_MB`, the constant of the profile's quota) |
 
 ```
