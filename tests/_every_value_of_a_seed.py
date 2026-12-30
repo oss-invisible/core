@@ -150,6 +150,7 @@ def _prefs(profile, platform):
         prefs = hevc_of_before(prefs)
     if not os.environ.get(AS_THREE):
         return prefs
+    prefs = with_the_stream_wait_of_before(prefs)
     prefs = {k: v for k, v in as_before_the_prefs_added_last(prefs).items() if k not in PLATFORM_AUTHENTICATOR_PREFS + SPEECH_TIME_PREFS}
     prefs = without_the_data_of_engine_162(prefs)
     before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
@@ -501,6 +502,21 @@ def _hand(seed):
     }
     return {"pointer": pointer, "typist": typist, "latency": latency, "style": motion.style,
             "plans": _plain(plans)}
+
+
+#: The two ends of the time the silent output took to open before F554 gave every opening a card's time: the same for every seed.
+STREAM_WAIT_OF_BEFORE = {"audio.start_delay_min_ms": 137, "audio.start_delay_max_ms": 552}
+
+
+def with_the_stream_wait_of_before(prefs):
+    """The prefs with `STREAM_WAIT_OF_BEFORE` put back. Each pref has to be there: a name that is not puts nothing back."""
+    prefs = dict(prefs)
+    for field_name, value in STREAM_WAIT_OF_BEFORE.items():
+        name = "zoom.stealth." + field_name
+        if name not in prefs:
+            raise KeyError(name)
+        prefs[name] = value
+    return prefs
 
 
 def _field(profile, f):
