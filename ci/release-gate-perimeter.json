@@ -1042,6 +1042,17 @@
       ]
     },
     {
+      "id": "ci-gate-sibling-repos-is-green",
+      "source": "ci.yml:gate",
+      "check": "sibling-repos=success",
+      "kind": "positive",
+      "covers": "a round where the tests that read the sibling repositories did not pass on both systems",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "publish-prebuilt-is-taken",
       "source": "release.py",
       "check": "_prebuilt: (function level) -> return (whls[0], tars[0])",

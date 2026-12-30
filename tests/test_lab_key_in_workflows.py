@@ -28,6 +28,7 @@ CLOSED = {
         "headless-display": "a real Xvfb and no engine",
         "branding-is-retail": "reads the source of the engine: nothing runs it",
         "wrapper-job-needed": "decides whether the jobs below run",
+        "sibling-repos": "the tests of the core that read the sibling repositories and the trees of an engine: no command channel",
     },
     "publish.yml": {"gate": "checks the proof of the wrapper"},
     "user-install.yml": {"install": "installs the published core and reads its version and seal: no engine"},

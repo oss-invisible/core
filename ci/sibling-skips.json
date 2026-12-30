@@ -1,0 +1,7 @@
+[
+ {"node": "tests/test_marker_vocabulary.py::test_a_doc_that_names_a_test_function_names_the_file_holding_it", "os": null, "python": null, "reason": "reads documents that are not in this repository: no job can have them"},
+ {"node": "tests/test_marker_vocabulary.py::test_every_open_bug_says_how_to_re_check_it", "os": null, "python": null, "reason": "reads documents that are not in this repository: no job can have them"},
+ {"node": "tests/test_marker_vocabulary.py::test_the_workbench_docs_name_no_test_that_does_not_exist", "os": null, "python": null, "reason": "reads documents that are not in this repository: no job can have them"},
+ {"node": "tests/test_requirement_parser_forks.py::test_the_sync_script_normalises_names_exactly_as_the_package_does", "os": null, "python": null, "reason": "reads a script that is in no repository: no job can have it"},
+ {"node": "tests/test_seal_real_engines.py::test_stock_firefox_of_the_sealed_base_version_is_refused_on_provenance", "os": null, "python": null, "reason": "needs the stock Firefox of the version the seal is built on, which the Playwright the wrapper pins does not ship"}
+]

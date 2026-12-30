@@ -43,9 +43,11 @@ if not hasattr(ssl, "enum_certificates"):
 
 # A test reaches the network, the engine or a display only when it is marked
 # e2e, and a default test that tries is refused before the call happens
-# (`invisible_core.testing.world`, [B345]). The install job, whose runner has
-# no invisible_core on purpose, blocks it with -p no:invisible_core.testing.world.
-pytest_plugins = ["invisible_core.testing.world"]
+# (`invisible_core.testing.world`, [B345]). The stack watchdog is loaded here too
+# and not in addopts, which every repository of the family writes the same. The
+# install job, whose runner has no invisible_core on purpose, blocks both with
+# -p no:<name>.
+pytest_plugins = ["invisible_core.testing.world", "invisible_core.testing.stack_watchdog"]
 
 _REPO = pathlib.Path(__file__).resolve().parents[1]
 
