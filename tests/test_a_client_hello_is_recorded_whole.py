@@ -101,7 +101,7 @@ def test_what_is_not_a_client_hello_is_described_not_raised():
     assert "client_hello" not in alert
     cut = ch.parse(CLIENT_HELLO[:100])
     assert cut["record"]["complete"] is False and cut["error"] and "client_hello" not in cut
-    assert ch.parse(b"")["error"] and ch.parse(b"")["error"]
+    assert ch.parse(b"")["error"] and ch.parse(b"\x16\x03")["error"]
     server_hello = bytearray(CLIENT_HELLO)
     server_hello[5] = 2  # handshake type: server_hello
     assert "not a client hello" in ch.parse(bytes(server_hello))["error"]
