@@ -63,7 +63,7 @@ def check_branches(chosen: dict[str, str]) -> None:
     for folder, branch in chosen.items():
         url = REMOTE.format(repo=REPOS[folder])
         asked = subprocess.run(["git", "ls-remote", "--exit-code", "--heads", url, f"refs/heads/{branch}"],
-                               capture_output=True, text=True, timeout=120)
+                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         if asked.returncode == 2:  # --exit-code: the repository answered, and it has no such branch
             gone.append(f"`{branch}` of {url}")
         elif asked.returncode != 0:
