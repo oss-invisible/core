@@ -513,80 +513,80 @@ def test_every_repo_runs_the_undefined_name_check():
 #
 # One row per file and value, with the reason. A row that matches nothing is red: an exception nobody uses any more is deleted.
 
-#: A routable address that is the case itself and not a stand-in for one: (file, address) -> why.
+#: A routable address that is the case itself and not a stand-in for one: (file, address) -> (how many times the file writes it, why).
 _ADDRESSES_ON_PURPOSE = {
     ("invisible_core/tests/test_a_real_site_is_attempted_in_a_file_of_its_own.py", "8.8.8.8"):
-        "a host that is an address has to count as a real site",
+        (1, "a host that is an address has to count as a real site"),
     ("invisible_core/tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py", "1.1.1.1"):
-        "an address the table of echoes of the product names: the proxy must be sent exactly it",
+        (3, "an address the table of echoes of the product names: the proxy must be sent exactly it"),
     ("invisible_core/tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py", "1.0.0.1"):
-        "an address of the table of echoes of the product, asserted as a whole",
+        (1, "an address of the table of echoes of the product, asserted as a whole"),
     ("invisible_core/tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py", "162.159.36.1"):
-        "an address of the table of echoes of the product, asserted as a whole",
+        (1, "an address of the table of echoes of the product, asserted as a whole"),
     ("invisible_core/tests/test_dns_over_https_through_the_proxy.py", "162.159.61.4"):
-        "the bootstrap address of the DNS over HTTPS service the preferences declare",
+        (1, "the bootstrap address of the DNS over HTTPS service the preferences declare"),
     ("invisible_core/tests/test_published_names.py", "8.8.8.8"):
-        "a public address in a text the scan of names must leave alone",
+        (1, "a public address in a text the scan of names must leave alone"),
     ("invisible_core/tests/test_the_twin_of_a_probe_is_found_without_a_cache.py", "1.1.1.1"):
-        "the form of an echo URL whose host is a public address",
+        (1, "the form of an echo URL whose host is a public address"),
     ("invisible_core/tests/test_the_udp_exit_is_measured_through_the_proxy.py", "141.101.90.1"):
-        "a default STUN server of the product, asserted as a value",
+        (1, "a default STUN server of the product, asserted as a value"),
     ("invisible_core/tests/test_the_udp_exit_is_measured_through_the_proxy.py", "162.159.207.1"):
-        "a default STUN server of the product, asserted as a value",
+        (1, "a default STUN server of the product, asserted as a value"),
     ("invisible_core/tests/test_the_udp_exit_is_measured_through_the_proxy.py", "162.159.207.0"):
-        "a default STUN server of the product, asserted as a value",
+        (1, "a default STUN server of the product, asserted as a value"),
     ("invisible_playwright/tests/test_a_cell_of_a_class_is_a_lab_error_when_its_rule_did_not_fire.py", "1.0.0.1"):
-        "a public literal a proxy is asked to reach",
+        (1, "a public literal a proxy is asked to reach"),
     ("invisible_playwright/tests/test_a_lab_proxy_and_a_doh_gateway_that_declared_their_exit_carry_the_question_of_the_exit_to_the_echo.py", "8.8.8.8"):
-        "a public address outside the lab: the case is that it is not carried",
+        (3, "a public address outside the lab: the case is that it is not carried"),
     ("invisible_playwright/tests/test_a_launch_asks_nobody_on_the_internet_where_it_leaves_from.py", "1.1.1.1"):
-        "the echo of the product whose destination is a literal address",
+        (1, "the echo of the product whose destination is a literal address"),
     ("invisible_playwright/tests/test_a_test_that_is_not_e2e_never_leaves_the_machine.py", "1.1.1.1"):
-        "the guard must refuse a public address before the system call",
+        (7, "the guard must refuse a public address before the system call"),
     ("invisible_playwright/tests/test_a_test_that_is_not_e2e_never_leaves_the_machine.py", "8.8.8.8"):
-        "the guard must refuse a public address before the system call",
+        (10, "the guard must refuse a public address before the system call"),
     ("invisible_playwright/tests/test_a_test_that_is_not_e2e_never_leaves_the_machine.py", "8.8.4.4"):
-        "the guard must refuse a public address before the system call",
+        (4, "the guard must refuse a public address before the system call"),
     ("invisible_playwright/tests/test_ab_host.py", "1.0.0.1"):
-        "a public destination in a footprint: the study must report it as public",
+        (1, "a public destination in a footprint: the study must report it as public"),
     ("invisible_playwright/tests/test_ab_host.py", "1.1.1.1"):
-        "a public destination in a line of a system trace: the study must report it as public",
+        (3, "a public destination in a line of a system trace: the study must report it as public"),
     ("invisible_playwright/tests/test_ab_host.py", "141.101.90.1"):
-        "a public STUN address in a footprint",
+        (4, "a public STUN address in a footprint"),
     ("invisible_playwright/tests/test_ab_host.py", "162.159.207.1"):
-        "a public STUN address in a footprint",
+        (1, "a public STUN address in a footprint"),
     ("invisible_playwright/tests/test_ab_host.py", "162.159.61.4"):
-        "the address of a DNS over HTTPS service in a footprint",
+        (1, "the address of a DNS over HTTPS service in a footprint"),
     ("invisible_playwright/tests/test_ab_host.py", "172.32.0.5"):
-        "the first addresses past the private range 172.16/12: it must be read as public",
+        (1, "the first addresses past the private range 172.16/12: it must be read as public"),
     ("invisible_playwright/tests/test_ab_host.py", "172.64.41.4"):
-        "a public destination in a footprint: the study must report it as public",
+        (1, "a public destination in a footprint: the study must report it as public"),
     ("invisible_playwright/tests/test_ab_host.py", "224.0.0.251"):
-        "the multicast DNS address: it must be read as multicast",
+        (1, "the multicast DNS address: it must be read as multicast"),
     ("invisible_playwright/tests/test_ab_host.py", "8.8.4.4"):
-        "a public destination in a footprint: the study must report it as public",
+        (5, "a public destination in a footprint: the study must report it as public"),
     ("invisible_playwright/tests/test_ab_host.py", "8.8.8.8"):
-        "a public destination in a line of a system trace: the study must report it as public",
+        (8, "a public destination in a line of a system trace: the study must report it as public"),
     ("invisible_playwright/tests/test_ab_network.py", "162.159.207.1"):
-        "a public address the study must call outside the lab",
+        (4, "a public address the study must call outside the lab"),
     ("invisible_playwright/tests/test_ci_real_geoip_check.py", "8.8.8.8"):
-        "the public address the check of the real database looks up",
+        (1, "the public address the check of the real database looks up"),
     ("invisible_playwright/tests/test_ci_real_geoip_exit_code.py", "8.8.8.8"):
-        "the public address the check of the real database looks up",
+        (1, "the public address the check of the real database looks up"),
     ("invisible_playwright/tests/test_doh_through_the_proxy_e2e.py", "162.159.61.4"):
-        "an address of the DNS over HTTPS service the preferences declare",
+        (1, "an address of the DNS over HTTPS service the preferences declare"),
     ("invisible_playwright/tests/test_the_gateways_of_the_tests_carry_only_the_lab.py", "1.1.1.1"):
-        "a public address the gateways must not carry",
+        (1, "a public address the gateways must not carry"),
     ("invisible_playwright/tests/test_the_gateways_of_the_tests_carry_only_the_lab.py", "8.8.8.8"):
-        "a public address the gateways must not carry",
+        (3, "a public address the gateways must not carry"),
     ("invisible_playwright/tests/test_the_gateways_of_the_tests_carry_only_the_lab.py", "162.159.61.4"):
-        "the address of DNS over HTTPS the gateway declares",
+        (2, "the address of DNS over HTTPS the gateway declares"),
     ("invisible_playwright/tests/test_the_lab_egress_answers_the_echoes_of_the_published_core.py", "8.8.8.8"):
-        "the exit an echo of the lab is asked to answer, a public address as an exit is",
+        (8, "the exit an echo of the lab is asked to answer, a public address as an exit is"),
     ("invisible_playwright/tests/test_the_lab_gateway_carries_an_ipv6_exit.py", "8.8.8.8"):
-        "a public address the relay must refuse",
+        (2, "a public address the relay must refuse"),
     ("invisible_playwright/tests/test_the_tcp_only_proxy_writes_down_every_connection_it_accepts.py", "8.8.8.8"):
-        "a public address the lab refuses",
+        (1, "a public address the lab refuses"),
 }
 
 #: A control character that string literals carry on purpose: (file, code) -> (how many literals of the file carry it, why).
@@ -642,30 +642,29 @@ _CONTROL_LITERALS_ON_PURPOSE = {
 }
 
 
-def _addresses_wrong(named: set, declared: dict) -> list:
-    """The rows of the table nothing matches: ``named`` holds the (file, address) pairs found."""
-    return ["declared and named nowhere: %s %s" % key for key in sorted(set(declared) - named)]
-
-
-def _literals_wrong(found: dict, declared: dict) -> list:
-    """What ``found`` ((file, code) -> line numbers, one per literal) holds that the table does not say, and the other way round."""
+def _counts_wrong(found: dict, declared: dict) -> list:
+    """What ``found`` ((file, value) -> line numbers, one per time the file writes it) holds that the table does not say, and the
+    other way round. A value is an address, or the code of a control character."""
     wrong = []
     for key in sorted(set(found) | set(declared)):
         lines, wanted = found.get(key, []), declared.get(key, (0, ""))[0]
         if len(lines) != wanted:
-            wrong.append("%s 0x%02X: %d literals (lines %s), %d declared" % (key[0], key[1], len(lines), sorted(lines), wanted))
+            value = "0x%02X" % key[1] if isinstance(key[1], int) else key[1]
+            wrong.append("%s %s: %d found (lines %s), %d declared" % (key[0], value, len(lines), sorted(lines), wanted))
     return wrong
 
 
 def test_a_row_nothing_matches_and_a_literal_nothing_declares_are_both_found():
     declared = {("r/f.py", 0): (1, "why")}
-    assert _literals_wrong({("r/f.py", 0): [3]}, declared) == []
-    assert _literals_wrong({("r/f.py", 0): [3, 9]}, declared) == ["r/f.py 0x00: 2 literals (lines [3, 9]), 1 declared"]
-    assert _literals_wrong({}, declared) == ["r/f.py 0x00: 0 literals (lines []), 1 declared"]
-    assert _literals_wrong({("r/f.py", 12): [4]}, {}) == ["r/f.py 0x0C: 1 literals (lines [4]), 0 declared"]
-    rows = {("r/t.py", "192.0.2.8"): "why"}
-    assert _addresses_wrong({("r/t.py", "192.0.2.8")}, rows) == []
-    assert _addresses_wrong(set(), rows) == ["declared and named nowhere: r/t.py 192.0.2.8"]
+    assert _counts_wrong({("r/f.py", 0): [3]}, declared) == []
+    assert _counts_wrong({("r/f.py", 0): [3, 9]}, declared) == ["r/f.py 0x00: 2 found (lines [3, 9]), 1 declared"]
+    assert _counts_wrong({}, declared) == ["r/f.py 0x00: 0 found (lines []), 1 declared"]
+    assert _counts_wrong({("r/f.py", 12): [4]}, {}) == ["r/f.py 0x0C: 1 found (lines [4]), 0 declared"]
+    rows = {("r/t.py", "192.0.2.8"): (2, "why")}
+    assert _counts_wrong({("r/t.py", "192.0.2.8"): [4, 4]}, rows) == []
+    assert _counts_wrong({("r/t.py", "192.0.2.8"): [4, 4, 7]}, rows) == ["r/t.py 192.0.2.8: 3 found (lines [4, 4, 7]), 2 declared"]
+    assert _counts_wrong({("r/t.py", "192.0.2.8"): [4]}, rows) == ["r/t.py 192.0.2.8: 1 found (lines [4]), 2 declared"]
+    assert _counts_wrong({}, rows) == ["r/t.py 192.0.2.8: 0 found (lines []), 2 declared"]
 
 
 def test_no_test_uses_a_globally_routable_placeholder_ip():
@@ -745,7 +744,7 @@ def test_no_test_uses_a_globally_routable_placeholder_ip():
                 return set(range(node.lineno, node.end_lineno + 1))
         return set()
 
-    offenders, named = [], set()
+    found = {}
     for repo in _REPOS:
         tests = (_SELF if repo == "invisible_core" else _RELEASE / repo) / "tests"
         if not tests.is_dir():
@@ -765,11 +764,8 @@ def test_no_test_uses_a_globally_routable_placeholder_ip():
                         continue
                     if is_documentation_or_private(*octets):
                         continue
-                    if (where, m.group(0)) in _ADDRESSES_ON_PURPOSE:
-                        named.add((where, m.group(0)))
-                        continue
-                    offenders.append(f"{where}:{i}: {m.group(0)}")
-    offenders += _addresses_wrong(named, _ADDRESSES_ON_PURPOSE)
+                    found.setdefault((where, m.group(0)), []).append(i)
+    offenders = _counts_wrong(found, _ADDRESSES_ON_PURPOSE)
     assert not offenders, (
         "these tests use a globally routable address as a placeholder; use an RFC "
         "5737 range (192.0.2.x, 198.51.100.x, 203.0.113.x) so a secrets scan can "
@@ -947,7 +943,7 @@ def test_no_string_LITERAL_evaluates_to_a_control_character():
                 for c in {c for c in node.value
                           if ord(c) < 0x20 and c not in allowed}:
                     found.setdefault((f"{repo}/{rel}", ord(c)), []).append(node.lineno)
-    offenders = _literals_wrong(found, _CONTROL_LITERALS_ON_PURPOSE)
+    offenders = _counts_wrong(found, _CONTROL_LITERALS_ON_PURPOSE)
     assert not offenders, (
         "these string literals evaluate to a control character, which is what a "
         "backslash in a non-raw literal does to a Windows path:\n  "
