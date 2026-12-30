@@ -25,14 +25,35 @@ pytestmark = pytest.mark.unit
 #: `font.alpha_ladder` in the profile): every section moved, by those names, and no seed became another machine.
 #: Then the table of the Windows versions was taken again for Firefox 162, the engine of the 80: the profile holds the
 #: version, so the profile section moved. With the table of 159 put back the digest before it is found, so no other
-#: value moved. The two tests below read the digests of before with that table.
-HELD = "2971018f8564da8eed2743abef0542dd093f12753722adb248f49dc8979a7974"
+#: value moved. The tests below read the digests of before with that table.
+#: Then F554: every opening of the silent output with no stream open or the card asleep takes the time of a card, which
+#: retail takes in 100 to 173 ms (oss-invisible/RetailCaptures bac421788842, notes/audio-output-latency.md), so the two
+#: ends of that time went from 137 and 552 ms to them, the same for every machine: the profile and the prefs sections
+#: moved. With the two ends of before put back (`before_the_stream_wait`) the digest before them is found.
+HELD = "23e8b3805fbf1f5e5560da75120403b1e7d5fdc6f929af10dcafa16ffb3bdc67"
+#: The digest of before F554, found with the two ends of before put back in every profile.
+BEFORE_THE_STREAM_WAIT = "2971018f8564da8eed2743abef0542dd093f12753722adb248f49dc8979a7974"
 #: The digest of before those prefs: found again with them taken out (`judge.as_before_the_prefs_added_last`). The code
 #: that drew the ladder is gone, so it is taken on the tree of before with only the ladder taken out.
 BEFORE_THE_PREFS_ADDED_LAST = "094ab6a46e8ab6e72d6a74a85f9128d7f811282d7b9bb70c5ea06668d438701a"
 #: The digest of before the build: found again with that one preference written as the first language of the session,
 #: and without the prefs added after it. Taken on the tree of before in the same way.
 BEFORE_THE_BUILD = "a5a185d99520115081d11a67d23c1a78fb65115eb15ca91f1053cd003e06cc30"
+
+
+@pytest.fixture
+def before_the_stream_wait(monkeypatch):
+    """The two ends of the opening of the silent output as they were before F554, put back where every profile is built,
+    so that the profile and the prefs made from it both have them: each has to be a field of the profile."""
+    generator = machine_digest.generate
+    build = generator.build
+
+    def of_before(registry, values):
+        ends = machine_digest.judge.STREAM_WAIT_OF_BEFORE
+        assert set(ends) <= set(values), "not fields of the profile: %r" % (set(ends) - set(values))
+        return build(registry, {**values, **ends})
+
+    monkeypatch.setattr(generator, "build", of_before)
 
 
 @pytest.fixture
@@ -56,13 +77,19 @@ def test_the_digest_is_the_one_held_here():
     assert machine_digest._sha(sections) == HELD, "the digest moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("windows_versions_of_159")
+@pytest.mark.usefixtures("before_the_stream_wait")
+def test_the_digest_of_before_is_found_with_the_stream_wait_of_before():
+    sections = machine_digest.digests(machine_digest.entries(seeds=200))
+    assert machine_digest._sha(sections) == BEFORE_THE_STREAM_WAIT, "something else moved; the sections are %r" % sections
+
+
+@pytest.mark.usefixtures("windows_versions_of_159", "before_the_stream_wait")
 def test_the_digest_of_before_is_found_without_the_prefs_added_last(before_the_prefs_added_last):
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_PREFS_ADDED_LAST, "something else moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("windows_versions_of_159")
+@pytest.mark.usefixtures("windows_versions_of_159", "before_the_stream_wait")
 def test_the_digest_of_before_is_found_with_the_build_written_as_the_first_language(monkeypatch, before_the_prefs_added_last):
     monkeypatch.setattr(SessionLocale, "application_locale",
                         property(lambda locale: locale.firefox_language or locale.primary))
