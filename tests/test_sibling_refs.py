@@ -1,11 +1,14 @@
-"""The job `sibling-repos` of ci.yml: which branch of each sibling repository it checks out.
+"""The job `sibling-repos` of ci.yml: which branch of each sibling repository it checks out, and which of its tests may skip.
 
 The tests that read the wrapper, the two clients and the MCP server beside this
 repository run in that job. The branch is decided in one place,
-`scripts/sibling_refs.py`, from one file, `ci/sibling-lines`.
+`scripts/sibling_refs.py`, from one file, `ci/sibling-lines`. A test of the
+job that skips is red (`scripts/ci_skips.py`), but for the ones
+`ci/sibling-skips.json` names.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -18,6 +21,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import ci_skips  # noqa: E402
 import sibling_refs  # noqa: E402
 
 SIBLINGS = ("invisible_playwright", "invisible_selenium", "invisible_puppeteer", "playwright_mcp")
@@ -125,3 +129,66 @@ def test_the_job_runs_on_both_systems_and_the_gate_requires_it():
     assert "sibling-repos" in jobs["gate"]["needs"]
     rows = "\n".join(str(step.get("run", "")) for step in jobs["gate"]["steps"])
     assert re.search(r'test "\$\{\{ needs\.sibling-repos\.result \}\}" = "success"', rows)
+
+
+# ── a test of the job that skips is red ──────────────────────────────────────
+
+SKIPS = ROOT / "ci" / "sibling-skips.json"
+MAY_SKIP = [
+    "tests/test_marker_vocabulary.py::test_a_doc_that_names_a_test_function_names_the_file_holding_it",
+    "tests/test_marker_vocabulary.py::test_every_open_bug_says_how_to_re_check_it",
+    "tests/test_marker_vocabulary.py::test_the_workbench_docs_name_no_test_that_does_not_exist",
+    "tests/test_requirement_parser_forks.py::test_the_sync_script_normalises_names_exactly_as_the_package_does",
+    "tests/test_seal_real_engines.py::test_stock_firefox_of_the_sealed_base_version_is_refused_on_provenance",
+]
+
+
+def _steps_of_the_run() -> tuple[dict, dict]:
+    """(the step that runs the tests of the job, the step that judges its skips)."""
+    steps = _workflow()["sibling-repos"]["steps"]
+    [run] = [i for i, step in enumerate(steps) if "--junitxml" in str(step.get("run", ""))]
+    [judge] = [i for i, step in enumerate(steps) if "ci_skips.py\" judge" in str(step.get("run", ""))]
+    assert run < judge
+    return steps[run], steps[judge]
+
+
+def _floor() -> int:
+    return int(re.search(r"--min-tests (\d+)", _steps_of_the_run()[1]["run"]).group(1))
+
+
+def _judged(tmp_path: Path, passed: int, skipped: list[str], os_: str) -> list[str]:
+    """What the judge of the job says of a junit with ``passed`` passed tests and the tests ``skipped``."""
+    def case(node: str, inside: str = "") -> str:
+        file, name = node.split("::")
+        return f'<testcase classname="{file[:-3].replace("/", ".")}" name="{name}">{inside}</testcase>'
+    cases = [case(f"tests/test_pin.py::test_case_{i}") for i in range(passed)]
+    cases += [case(node, '<skipped type="pytest.skip" message="not here"/>') for node in skipped]
+    junit = tmp_path / "junit.xml"
+    junit.write_text("<testsuites><testsuite>" + "".join(cases) + "</testsuite></testsuites>", encoding="utf-8")
+    return ci_skips.judge([str(junit)], str(SKIPS), os_, "3.12", _floor(), root=ROOT)
+
+
+def test_the_list_of_the_job_names_the_five_tests_that_may_skip():
+    assert [row["node"] for row in json.loads(SKIPS.read_text(encoding="utf-8"))] == MAY_SKIP
+
+
+@pytest.mark.parametrize("os_", ["linux", "windows"])
+def test_the_five_skips_are_green_and_one_more_is_red(tmp_path, os_):
+    assert _judged(tmp_path, _floor(), MAY_SKIP, os_) == []
+    another = "tests/test_hook_policy.py::test_a_test_that_found_a_reason_to_skip"
+    [said] = _judged(tmp_path, _floor(), MAY_SKIP + [another], os_)
+    assert another in said and "skipped" in said
+
+
+def test_a_test_that_is_not_collected_is_red(tmp_path):
+    [said] = _judged(tmp_path, _floor() - 1, MAY_SKIP, "linux")
+    assert "the floor is" in said
+
+
+def test_the_job_judges_the_junit_of_its_run_with_the_judge_and_the_list_of_main():
+    run, judge = _steps_of_the_run()
+    assert judge["if"] == "always()" and "continue-on-error" not in judge and "continue-on-error" not in run
+    assert judge["working-directory"] == run["working-directory"]
+    script = judge["run"]
+    assert "git show origin/main:scripts/ci_skips.py" in script and "git show origin/main:ci/sibling-skips.json" in script
+    assert '--junit "$RUNNER_TEMP/unit-junit.xml"' in script and '--junitxml="$RUNNER_TEMP/unit-junit.xml"' in run["run"]

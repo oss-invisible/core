@@ -259,6 +259,25 @@ jobs:
           python -m pytest -q -rs -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" \
             tests/test_consumer_contract.py tests/test_hook_policy.py tests/test_marker_vocabulary.py tests/test_pin.py \
             tests/test_release_gate.py tests/test_requirement_parser_forks.py tests/test_seal_real_engines.py
+      # A test of this job that skips has not run beside the siblings, which is what the job is for: red, but for the ones
+      # ci/sibling-skips.json names. The judge and the list are read from main, as everywhere; the list of the tree only while main has none.
+      - name: no test of this job skips but the ones ci/sibling-skips.json names
+        if: always()
+        shell: bash
+        working-directory: line/repos/invisible_core
+        env:
+          SUITE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+        run: |
+          d="$RUNNER_TEMP/judge"; mkdir -p "$d"
+          git show origin/main:scripts/ci_skips.py > "$d/ci_skips.py"
+          if git cat-file -e origin/main:ci/sibling-skips.json 2>/dev/null; then
+            git show origin/main:ci/sibling-skips.json > "$d/sibling-skips.json"
+          else
+            echo "main has no ci/sibling-skips.json yet: the list of this tree is read"
+            cp ci/sibling-skips.json "$d/sibling-skips.json"
+          fi
+          python "$d/ci_skips.py" judge --junit "$RUNNER_TEMP/unit-junit.xml" --allowed "$d/sibling-skips.json" \
+            --os "$SUITE_OS" --python 3.12 --min-tests 284
       - name: Upload the junit of the leg
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
