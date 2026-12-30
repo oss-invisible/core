@@ -155,7 +155,7 @@ jobs:
   # THE TESTS THAT READ THE SIBLING REPOSITORIES. The contract the consumers depend on, the hook and the pytest vocabulary the repositories share
   # and the guard on a real engine read the wrapper, selenium, puppeteer and the MCP server beside this one, or an engine already on the machine:
   # no other job has them, so those tests skipped in every round. Here the repositories sit side by side in line/repos/, on the branches
-  # scripts/sibling_refs.py chooses (ci/sibling-lines; their mains on a push to main), with the engine of the round in the cache and Playwright's
+  # scripts/sibling_refs.py chooses (ci/sibling-lines, on a push to main too; their mains without the file), with the engine of the round in the cache and Playwright's
   # own Firefox installed. The folder above line/repos/ holds nothing: the tests read it as the workbench, which a runner is not.
   # Never skipped on a reuse: the heads of the siblings are not in the key of the round.
   sibling-repos:
@@ -177,7 +177,7 @@ jobs:
           python-version: "3.12"
       - id: refs
         shell: bash
-        run: python scripts/sibling_refs.py --event "$GITHUB_EVENT_NAME" --ref "$GITHUB_REF" | tr -d '\r' >> "$GITHUB_OUTPUT"
+        run: python scripts/sibling_refs.py | tr -d '\r' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           path: line/repos/invisible_core

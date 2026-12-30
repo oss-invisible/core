@@ -1,6 +1,7 @@
 # The branch of each sibling repository (oss-invisible/playwright, selenium, puppeteer, playwright_mcp) that the job `sibling-repos` of ci.yml
-# checks out beside this one (scripts/sibling_refs.py): one line per folder, `folder branch`. A push to main reads their mains and not this file.
-# Change the lines when the release line of the siblings changes, and delete the file when that line is merged into their mains.
+# checks out beside this one (scripts/sibling_refs.py): one line per folder, `folder branch`. Every round reads it, a push to main too.
+# Change the lines when the release line of the siblings changes; the release deletes the file when that line is merged into their mains
+# (docs/releasing.md). A branch named here that is gone is red.
 invisible_playwright r80/wrapper-port-union-7
 invisible_selenium r80/selenium-union-7
 invisible_puppeteer r80/puppeteer-union-7

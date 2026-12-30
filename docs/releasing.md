@@ -113,6 +113,19 @@ removes a runtime dependency together with its lock is red in `pip check` of a r
 A check added to the publication goes in a job or a step that both roads run:
 `tests/test_the_dry_run_walks_the_whole_road.py` is red otherwise.
 
+## The branches of the sibling repositories
+
+The job `sibling-repos` of `ci.yml` runs the tests that read the wrapper, Selenium, Puppeteer and the MCP server beside the
+core. While the release line of the engine is not in the mains of those four, `ci/sibling-lines` names their branches
+(`scripts/sibling_refs.py`), and every round reads it, a push to `main` too: the pin of the wrapper (`tests/test_pin.py`) and
+the names the others take from the core are compared with the branch the file names. So a pull request that raises the number
+of the core needs that branch of the wrapper to pin the new number already.
+
+The release deletes the file: when the four branches are merged into their mains, a pull request of the core to `main` removes
+`ci/sibling-lines`, and the four branches are deleted after it. Until then the file stays, or `sibling-repos` is red on `main`:
+without it the job reads the siblings' mains, which pin an older core. A branch the file names that is gone is red in the first
+step of the job, with the words to delete the file.
+
 ## The other workflows
 
 `chain-guard.yml`, `noreply-identity.yml`, `sheets.yml`, `retail-capture.yml`, `retail-window-geometry.yml`;
