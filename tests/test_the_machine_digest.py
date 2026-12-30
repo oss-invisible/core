@@ -14,7 +14,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import machine_digest  # noqa: E402
+import invisible_core.prefs.session as session_prefs  # noqa: E402
+from invisible_core._fpforge.profile import VOICES  # noqa: E402
 from invisible_core._locale import SessionLocale  # noqa: E402
+from invisible_core._windows_voices import ITALIAN_ADDED  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -31,7 +34,13 @@ pytestmark = pytest.mark.unit
 #: notes/audio-output-latency.md), so the two ends of that time went from 137 and 552 ms to those, the same for every
 #: machine: the profile and the prefs sections moved. With the two ends of before put back (`before_the_stream_wait`)
 #: the digest before them is found.
-HELD = "23e8b3805fbf1f5e5560da75120403b1e7d5fdc6f929af10dcafa16ffb3bdc67"
+#: Then F557: a session declares the voices a Windows of its language holds (`_windows_voices`, read from the image of
+#: each language), where it declared the list of an en-US Windows with Italian added for Italian and the English one for
+#: every other language: the prefs of de-DE, ja-JP and it-IT moved, en-US and the profile did not. With the lists of before
+#: put back (`before_the_voices_of_windows`) the digest before them is found.
+HELD = "016ff23ea4fe1b679fee5afb6fe8574b8a2f2a8f27b3950fc8ab244b3750dafa"
+#: The digest of before F557, found with the lists of voices of before put back in every session.
+BEFORE_THE_VOICES = "23e8b3805fbf1f5e5560da75120403b1e7d5fdc6f929af10dcafa16ffb3bdc67"
 #: The digest of before F554, found with the two ends of before put back in every profile.
 BEFORE_THE_STREAM_WAIT = "2971018f8564da8eed2743abef0542dd093f12753722adb248f49dc8979a7974"
 #: The digest of before those prefs: found again with them taken out (`judge.as_before_the_prefs_added_last`). The code
@@ -40,6 +49,14 @@ BEFORE_THE_PREFS_ADDED_LAST = "094ab6a46e8ab6e72d6a74a85f9128d7f811282d7b9bb70c5
 #: The digest of before the build: found again with that one preference written as the first language of the session,
 #: and without the prefs added after it. Taken on the tree of before in the same way.
 BEFORE_THE_BUILD = "a5a185d99520115081d11a67d23c1a78fb65115eb15ca91f1053cd003e06cc30"
+
+
+@pytest.fixture
+def before_the_voices_of_windows(monkeypatch):
+    """The lists a session declared before F557, put back where every pref of the voices is composed: the Italian one for
+    Italian, the English one for every other language. A pin stays the pin."""
+    monkeypatch.setattr(session_prefs, "voices_for",
+                        lambda tag: ",".join(ITALIAN_ADDED) if tag.startswith("it") else VOICES)
 
 
 @pytest.fixture
@@ -78,19 +95,25 @@ def test_the_digest_is_the_one_held_here():
     assert machine_digest._sha(sections) == HELD, "the digest moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("before_the_stream_wait")
+@pytest.mark.usefixtures("before_the_voices_of_windows")
+def test_the_digest_of_before_is_found_with_the_voices_of_before():
+    sections = machine_digest.digests(machine_digest.entries(seeds=200))
+    assert machine_digest._sha(sections) == BEFORE_THE_VOICES, "something else moved; the sections are %r" % sections
+
+
+@pytest.mark.usefixtures("before_the_voices_of_windows", "before_the_stream_wait")
 def test_the_digest_of_before_is_found_with_the_stream_wait_of_before():
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_STREAM_WAIT, "something else moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("windows_versions_of_159", "before_the_stream_wait")
+@pytest.mark.usefixtures("windows_versions_of_159", "before_the_voices_of_windows", "before_the_stream_wait")
 def test_the_digest_of_before_is_found_without_the_prefs_added_last(before_the_prefs_added_last):
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_PREFS_ADDED_LAST, "something else moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("windows_versions_of_159", "before_the_stream_wait")
+@pytest.mark.usefixtures("windows_versions_of_159", "before_the_voices_of_windows", "before_the_stream_wait")
 def test_the_digest_of_before_is_found_with_the_build_written_as_the_first_language(monkeypatch, before_the_prefs_added_last):
     monkeypatch.setattr(SessionLocale, "application_locale",
                         property(lambda locale: locale.firefox_language or locale.primary))

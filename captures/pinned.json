@@ -935,7 +935,7 @@
         },
         {
           "file": "src/invisible_core/_fpforge/profile.py",
-          "symbol": "VOICES, VOICES_BY_LANGUAGE (the en row and the fallback)"
+          "symbol": "VOICES"
         }
       ],
       "status": "generated",
@@ -965,28 +965,6 @@
       ],
       "host_needed": "github-runner (runner-page: the runner lists exactly the five en-US voices of this table) or Windows 11 desktop",
       "note": "the public capture keeps the en-US rows only (capture_format.ROW_KEEP): the other voices are the capture host's own language packs. The runner capture of 2026-11-24 (workflow run 45499453030) lists five voices, all en-US, and each row (name, language, local service, default, in the same order) equals the matching row of the Windows 11 capture, so it regenerates this table byte for byte; the voices of a runner image are its language packs, so an image whose en-US voices change makes the check red"
-    },
-    {
-      "id": "R36.it",
-      "m5": "R36",
-      "repos": [
-        "core"
-      ],
-      "what": "speechSynthesis voices of an en-US Windows with a second language pack added: the five en-US voices and three more (8 rows)",
-      "targets": [
-        {
-          "file": "src/invisible_core/_fpforge/profile.py",
-          "symbol": "VOICES_IT, VOICES_BY_LANGUAGE (the it row)"
-        }
-      ],
-      "status": "by-hand",
-      "measurement": {
-        "file": null,
-        "missing": true,
-        "evidence": "measured 2026-10-15 on retail 151 on such a machine; the private raw 159 capture lists the same 8 voices in the same order, but the public capture keeps the en-US rows only, so no public file carries the other three. The five en-US rows of the set come from the generated table"
-      },
-      "host_needed": "Windows 11 desktop with the second language pack installed",
-      "note": "a Windows with another UI language has not been measured (a language with no row gets the en-US set); each new language row is a measurement"
     },
     {
       "id": "R37",

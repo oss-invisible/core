@@ -1,0 +1,800 @@
+{
+ "_meta": {
+  "source": "the speech voice tokens of Windows images (HKLM SOFTWARE, Speech_OneCore then Speech) and of a Windows en-US with a Language.TextToSpeech capability added; no browser",
+  "build": "26100.4349.250607-1500",
+  "catalogue": {
+   "file": "products.cab of the Media Creation Tool",
+   "sha256": "ba2cf7e6024ebd4aed58b387b4ddf41cb18b87d32fa8b044884701ee2568c9ae"
+  },
+  "sapi_dll": {
+   "version": "5.3.32405.00",
+   "sha256": "180e9f08d396d1a2f213ec5ef55498d8f5dbe591dbfd8e21474d3dbba235569d"
+  },
+  "image_runs": [52699478256, 52701700482],
+  "capability_runs": [52727100842, 52722036703, 52744361976],
+  "order_run": 52783847760,
+  "microsoft_page": {
+   "title": "Available Language Packs for Windows",
+   "url": "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/available-language-packs-for-windows",
+   "updated": "2023-09-04",
+   "read": "2026-12-30"
+  },
+  "lang": "the Language attribute of a token, as the name of that LANGID"
+ },
+ "tags": {
+  "1009": "en-CA",
+  "100c": "fr-CH",
+  "1809": "en-IE",
+  "4009": "en-IN",
+  "401": "ar-SA",
+  "402": "bg-BG",
+  "403": "ca-ES",
+  "404": "zh-TW",
+  "405": "cs-CZ",
+  "406": "da-DK",
+  "407": "de-DE",
+  "408": "el-GR",
+  "409": "en-US",
+  "40b": "fi-FI",
+  "40c": "fr-FR",
+  "40d": "he-IL",
+  "40e": "hu-HU",
+  "410": "it-IT",
+  "411": "ja-JP",
+  "412": "ko-KR",
+  "413": "nl-NL",
+  "414": "nb-NO",
+  "415": "pl-PL",
+  "416": "pt-BR",
+  "418": "ro-RO",
+  "419": "ru-RU",
+  "41a": "hr-HR",
+  "41b": "sk-SK",
+  "41d": "sv-SE",
+  "41e": "th-TH",
+  "41f": "tr-TR",
+  "421": "id-ID",
+  "424": "sl-SI",
+  "42a": "vi-VN",
+  "439": "hi-IN",
+  "43e": "ms-MY",
+  "449": "ta-IN",
+  "804": "zh-CN",
+  "807": "de-CH",
+  "809": "en-GB",
+  "80a": "es-MX",
+  "813": "nl-BE",
+  "816": "pt-PT",
+  "c01": "ar-EG",
+  "c04": "zh-HK",
+  "c07": "de-AT",
+  "c09": "en-AU",
+  "c0a": "es-ES",
+  "c0c": "fr-CA"
+ },
+ "images": {
+  "ar-SA": {
+   "image_sha256": "515105d22f3885ca2fe16d760e7cbb4ad9e57b938a5f64a23bac3e08175b2b93",
+   "software_hive_sha256": "8354e5a184abbbfe382bea5af2559d57aaaf3d36a41570dc37e4e4982481c0bc",
+   "onecore": [
+    ["MSTTS_V110_arEG_Hoda", "Microsoft Hoda - Arabic (Egypt)", "0c01"],
+    ["MSTTS_V110_arSA_NaayfM", "Microsoft Naayf - Arabic (Saudi)", "401"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "bg-BG": {
+   "image_sha256": "ce4c1d4345fa3d68c44c22832700c682eb7e105943122fc6852bbd5cf631c458",
+   "software_hive_sha256": "9f88c9e6d34e0ac0a01e8308b05b13ef3f49fdcc0eaad45e3901858e1af608d5",
+   "onecore": [
+    ["MSTTS_V110_bgBG_Ivan", "Microsoft Ivan - Bulgarian (Bulgaria)", "402"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "cs-CZ": {
+   "image_sha256": "2831aea45bc0b3ead03101ca1500bc416453a7cea317487184f5ec50929b481c",
+   "software_hive_sha256": "b6c6fbc91d5f488d897c8add9d9bd5e3d5623f3dfe4f004328a0b0626e233459",
+   "onecore": [
+    ["MSTTS_V110_csCZ_Jakub", "Microsoft Jakub - Czech (Czech Republic)", "405"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "da-DK": {
+   "image_sha256": "3d540a0199caeb11d2dd2ce05701f4be005e4e514989af9b620bcde9f1f135e5",
+   "software_hive_sha256": "a3930638f83bb9ddac9fb757d7b8e489c04fb416754035bb4304cc01c6221c65",
+   "onecore": [
+    ["MSTTS_V110_daDK_Helle", "Microsoft Helle - Danish (Denmark)", "0406"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "de-DE": {
+   "image_sha256": "c1b8e6e78fe2df851c0a173886c947f6f45088b2f51c5f134d4710cc6b1174fb",
+   "software_hive_sha256": "697019972590adde7024aa39e032a3be4aa3cfa8b6813d9837c3ccfb7bcd12f2",
+   "onecore": [
+    ["MSTTS_V110_deDE_HeddaM", "Microsoft Hedda - German (Germany)", "407"],
+    ["MSTTS_V110_deDE_KatjaM", "Microsoft Katja - German (Germany)", "407"],
+    ["MSTTS_V110_deDE_StefanM", "Microsoft Stefan - German (Germany)", "407"]
+   ],
+   "sapi": [
+    ["TTS_MS_DE-DE_HEDDA_11.0", "Microsoft Hedda Desktop - German", "407"],
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "el-GR": {
+   "image_sha256": "4076e4083ab2f2c08fd3114ce04916ce95ec2b54cef3c26b1f715ff1bdb95b1f",
+   "software_hive_sha256": "7c05247fd7a109d9d02bb552fbd3c4c8ce29f7f1fbe622bb6e55636880ce6e30",
+   "onecore": [
+    ["MSTTS_V110_elGR_Stefanos", "Microsoft Stefanos - Greek (Greece)", "408"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "en-GB": {
+   "image_sha256": "44fd2743b5e90ebfc131bea2ff40faeaf15e4477535682d75318ce5d470608a7",
+   "software_hive_sha256": "e06d5ee239325e63e1246e989ee62a3643c27ae836ae68262919e4df51afa781",
+   "onecore": [
+    ["MSTTS_V110_enGB_GeorgeM", "Microsoft George - English (United Kingdom)", "809"],
+    ["MSTTS_V110_enGB_HazelM", "Microsoft Hazel - English (United Kingdom)", "809"],
+    ["MSTTS_V110_enGB_SusanM", "Microsoft Susan - English (United Kingdom)", "809"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-GB_HAZEL_11.0", "Microsoft Hazel Desktop - English (Great Britain)", "809"],
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "en-US": {
+   "image_sha256": "ca2d2e563b9700f7ba0569c9dc05321b81e1495c52da06861c3dc88ef9ce6eab",
+   "software_hive_sha256": "f888a587203499b24a01319a8cb274e42c662b896873d5d10c59e15dc3328fce",
+   "onecore": [
+    ["MSTTS_V110_enUS_DavidM", "Microsoft David - English (United States)", "409"],
+    ["MSTTS_V110_enUS_MarkM", "Microsoft Mark - English (United States)", "409"],
+    ["MSTTS_V110_enUS_ZiraM", "Microsoft Zira - English (United States)", "409"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_DAVID_11.0", "Microsoft David Desktop - English (United States)", "409"],
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "es-ES": {
+   "image_sha256": "3a65a1875d180f29ef6720a4dfe30f31edaa2422631eafde7f2f7d59438e07e0",
+   "software_hive_sha256": "19688f33c1ca34f6a9202d9b4a614c8f5f392d30bee4c3151c404a6a7a0839c7",
+   "onecore": [
+    ["MSTTS_V110_esES_HelenaM", "Microsoft Helena - Spanish (Spain)", "C0A"],
+    ["MSTTS_V110_esES_LauraM", "Microsoft Laura - Spanish (Spain)", "C0A"],
+    ["MSTTS_V110_esES_PabloM", "Microsoft Pablo - Spanish (Spain)", "C0A"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_ES-ES_HELENA_11.0", "Microsoft Helena Desktop - Spanish (Spain)", "C0A"]
+   ]
+  },
+  "es-MX": {
+   "image_sha256": "ea4897e3eb4714dd7b442f26cbd049859d8b026cdc91aa76fe12225340804c57",
+   "software_hive_sha256": "e0bf5eaa746b06deef7b3ccaf347bf40752f0bc24cb3d6ee1fece4a9ef681f0a",
+   "onecore": [
+    ["MSTTS_V110_esMX_RaulMM", "Microsoft Raul - Spanish (Mexico)", "80A"],
+    ["MSTTS_V110_esMX_SabinaM", "Microsoft Sabina - Spanish (Mexico)", "80A"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_ES-MX_SABINA_11.0", "Microsoft Sabina Desktop - Spanish (Mexico)", "80A"]
+   ]
+  },
+  "et-EE": {
+   "image_sha256": "c5881341ab575534e21ddf80db4e8bd683a1b16388646e433db4ac5fb84edb8a",
+   "software_hive_sha256": "66402d57479317a7e8ca18c4f443a23e7239c508cb24286f04c49da121704a32",
+   "onecore": [],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "fi-FI": {
+   "image_sha256": "10df3505b5eb012fbe39f4d6c201148dd8c7b3f8b1d1e9c7223ce5046310c589",
+   "software_hive_sha256": "84aad9de6646fa41e71e5432bdf211ca44cfb0965f2ae6ac2fb085b6c5208208",
+   "onecore": [
+    ["MSTTS_V110_fiFI_Heidi", "Microsoft Heidi - Finnish (Finland)", "040b"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "fr-CA": {
+   "image_sha256": "850dce3401559e8469cf4d3b039d20f24bf56866ed76cfca0a22ecf2ff009bf1",
+   "software_hive_sha256": "1c63d1178b6a3d4223d0b6e19e78cefbd22cc1f06662cab06066cc80b8e555ab",
+   "onecore": [
+    ["MSTTS_V110_frCA_CarolineM", "Microsoft Caroline - French (Canada)", "C0C"],
+    ["MSTTS_V110_frCA_ClaudeM", "Microsoft Claude - French (Canada)", "C0C"],
+    ["MSTTS_V110_frCA_NathalieM", "Microsoft Nathalie - French (Canada)", "C0C"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "fr-FR": {
+   "image_sha256": "b33d9586780a14d69f678c6b41555e5050a32cc0672ef78737a13f922101738a",
+   "software_hive_sha256": "5dbb236a794d56d2d69f01c6cca491580cbc893d1f92c8cd8476889a0d98f2bd",
+   "onecore": [
+    ["MSTTS_V110_frFR_HortenseM", "Microsoft Hortense - French (France)", "40C"],
+    ["MSTTS_V110_frFR_JulieM", "Microsoft Julie - French (France)", "40C"],
+    ["MSTTS_V110_frFR_PaulM", "Microsoft Paul - French (France)", "40C"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_FR-FR_HORTENSE_11.0", "Microsoft Hortense Desktop - French", "40C"]
+   ]
+  },
+  "he-IL": {
+   "image_sha256": "d262c3b506f15a84066f6c31117aafa17bc9cc11146b4504a11dceeab7ac5d40",
+   "software_hive_sha256": "55f6c260b116be8dcb4094ed382a45946662fb7851104043e6fa303e68720f5d",
+   "onecore": [
+    ["MSTTS_V110_heIL_Asaf", "Microsoft Asaf - Hebrew (Israel)", "40D"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "hr-HR": {
+   "image_sha256": "3f3f7d30282d1d0f67a458988a0bea2d0e7bbc03be744c86e62e778dbbb4c41a",
+   "software_hive_sha256": "78dc59d08874a9f6bebb17198d6e9cfd7eb722242ffd5304653e70bb45e70160",
+   "onecore": [
+    ["MSTTS_V110_hrHR_Matej", "Microsoft Matej - Croatian (Croatia)", "41A"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "hu-HU": {
+   "image_sha256": "95bb7a4071f58f5090b7db863d637b2d8ff09aa947310025015444cae362fc58",
+   "software_hive_sha256": "4d36e0f0e024942ff59b74ffd8c96bcf8252eb93762a1a913786af821886bd10",
+   "onecore": [
+    ["MSTTS_V110_hu-HU_Szabolcs", "Microsoft Szabolcs - Hungarian (Hungary)", "40E"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "it-IT": {
+   "image_sha256": "9b4d3619fc1a28374521f271d6d8298ee177f47e486760a39812314daf976b09",
+   "software_hive_sha256": "37e8c63244312531ee8a8bae6e50891a482501ee50973a56cb767af5ba98c3a7",
+   "onecore": [
+    ["MSTTS_V110_itIT_CosimoM", "Microsoft Cosimo - Italian (Italy)", "410"],
+    ["MSTTS_V110_itIT_ElsaM", "Microsoft Elsa - Italian (Italy)", "410"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_IT-IT_ELSA_11.0", "Microsoft Elsa Desktop - Italian (Italy)", "410"]
+   ]
+  },
+  "ja-JP": {
+   "image_sha256": "da093d13eb3a9d7139535ec7c373b05fa3a830a2cac4c04befc9dd3e35810ed1",
+   "software_hive_sha256": "32e2ee9416c7fdf3147d54092324a950198379c585711729ca8906fe2c539afb",
+   "onecore": [
+    ["MSTTS_V110_jaJP_AyumiM", "Microsoft Ayumi - Japanese (Japan)", "411"],
+    ["MSTTS_V110_jaJP_HarukaM", "Microsoft Haruka - Japanese (Japan)", "411"],
+    ["MSTTS_V110_jaJP_IchiroM", "Microsoft Ichiro - Japanese (Japan)", "411"],
+    ["MSTTS_V110_jaJP_SayakaM", "Microsoft Sayaka - Japanese (Japan)", "411"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_JA-JP_HARUKA_11.0", "Microsoft Haruka Desktop - Japanese", "411"]
+   ]
+  },
+  "ko-KR": {
+   "image_sha256": "aa3a8bfff297950fce97d9402af7990d8408ac2b7147b7a380976be695ea09f5",
+   "software_hive_sha256": "8f5225a77d6e6d59b267d048b7ead51d0722da9eb160aa517acaa8dde1ba9bee",
+   "onecore": [
+    ["MSTTS_V110_koKR_HeamiM", "Microsoft Heami - Korean (Korean)", "412"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_KO-KR_HEAMI_11.0", "Microsoft Heami Desktop - Korean", "412"]
+   ]
+  },
+  "lt-LT": {
+   "image_sha256": "14890dae5387dfb060d505c79eb490d61039d4ac47ce95305b9070181222af4f",
+   "software_hive_sha256": "deca402dbc7fe2d9cc22f1479e0bd02d0da9422bdf3be478bb32c44511c4d907",
+   "onecore": [],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "lv-LV": {
+   "image_sha256": "1e4027c3a2bcce98f7f302216f898d5fde417a1a95474b3f902064411e92c455",
+   "software_hive_sha256": "6e478044074a84b5932611d51932fdcd132cbbd64c6da12c5bc23a4e4302d9d1",
+   "onecore": [],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "nb-NO": {
+   "image_sha256": "e4f4b64ea77bfb731598aabf18878cd712a9d65830cab1908849544aa74ddcf4",
+   "software_hive_sha256": "6dc8c6714c2442789693a85c09536fa08e068caeff0d71e837765c36aef40755",
+   "onecore": [
+    ["MSTTS_V110_nbNO_Jon", "Microsoft Jon - Norwegian (Bokmål)", "0414"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "nl-NL": {
+   "image_sha256": "539444adecfb3985f05a9b0377b164335d019757b2d5288149b32c453b49b7e5",
+   "software_hive_sha256": "fc1928e3938c4eaed345195b555b1c946b7ac049023ffdec8721ed487a5feda7",
+   "onecore": [
+    ["MSTTS_V110_nlNL_Frank", "Microsoft Frank - Dutch (Netherlands)", "0413"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "pl-PL": {
+   "image_sha256": "249bef53a93b34c77459da0d7132af3cc0fa02c6708ea257a9c4747d9dc71409",
+   "software_hive_sha256": "f04a15d0f24b513f306ffa0fe91a9d6b568588dcba9d228a2caa6767c65cda3c",
+   "onecore": [
+    ["MSTTS_V110_plPL_AdamM", "Microsoft Adam - Polish (Poland)", "415"],
+    ["MSTTS_V110_plPL_PaulinaM", "Microsoft Paulina - Polish (Poland)", "415"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_PL-PL_PAULINA_11.0", "Microsoft Paulina Desktop - Polish", "415"]
+   ]
+  },
+  "pt-BR": {
+   "image_sha256": "cf6f95b68ee6d21de71da131e2335a563f143b0584e801d924ef8a52a81a7b0c",
+   "software_hive_sha256": "95dd793b1167042a2c18a95a155e13bbb3fb2fe279dc58f41f756b05359d1424",
+   "onecore": [
+    ["MSTTS_V110_ptBR_DanielM", "Microsoft Daniel - Portuguese (Brazil)", "416"],
+    ["MSTTS_V110_ptBR_MariaM", "Microsoft Maria - Portuguese (Brazil)", "416"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_PT-BR_MARIA_11.0", "Microsoft Maria Desktop - Portuguese(Brazil)", "416"]
+   ]
+  },
+  "pt-PT": {
+   "image_sha256": "7102a926891c6e2fe167f0318e735288829a0e6882a447e085b66341aedfd071",
+   "software_hive_sha256": "4b05366df77e0a64d83aac41e355c32676d9e6b1d1befb784141eb43a9a03f67",
+   "onecore": [
+    ["MSTTS_V110_ptPT_Helia", "Microsoft Helia - Portuguese (Portugal)", "0816"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "ro-RO": {
+   "image_sha256": "6dd8f981ead97043dea9adf1bbf7c16a637c64a0b7a2944a77b20980623f2e8d",
+   "software_hive_sha256": "79fb16dffb5fa7eebca29508b79a4907c3d043b6459a208f45ffb3b63ab4dc9d",
+   "onecore": [
+    ["MSTTS_V110_roRO_Andrei", "Microsoft Andrei - Romanian (Romania)", "418"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "ru-RU": {
+   "image_sha256": "87a7001152426e12c38d7795c8d3c4acc7b3124ed87bb015ae65e643e18ed6ba",
+   "software_hive_sha256": "3b971349ca66b5a968c454204cbc8b052088dd173d81d14e07d0b12c7164720c",
+   "onecore": [
+    ["MSTTS_V110_ruRU_IrinaM", "Microsoft Irina - Russian (Russia)", "419"],
+    ["MSTTS_V110_ruRU_PavelM", "Microsoft Pavel - Russian (Russia)", "419"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_RU-RU_IRINA_11.0", "Microsoft Irina Desktop - Russian", "419"]
+   ]
+  },
+  "sk-SK": {
+   "image_sha256": "af9facff7df5de82965e236c35c831f0088720c31fe6b1a5b45a5de2126369e2",
+   "software_hive_sha256": "9483c27d192a9a816cfb03934eb9035f154663738f72b67f0f11eecec6f6e326",
+   "onecore": [
+    ["MSTTS_V110_skSK_Filip", "Microsoft Filip - Slovak (Slovakia)", "41B"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "sl-SI": {
+   "image_sha256": "04773821bcf01f0a15a657fcc1a6e484d1dbc31878be06b245ab33e209443782",
+   "software_hive_sha256": "8b5c93ea2f8bbba235a7c59f5a0eab3a7b3e87302c778f5672c3311c0a3c1ac9",
+   "onecore": [
+    ["MSTTS_V110_slSI_Lado", "Microsoft Lado - Slovenian (Slovenia)", "424"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "sr-Latn-RS": {
+   "image_sha256": "b6d3867f7d74fd9355ed22dde68046d58dfae3f4daa9c4f6298a82415118511e",
+   "software_hive_sha256": "4dbf336bdd2f59c542001700a0d58d6bb8b4451ab89e032c3540f3da615d3382",
+   "onecore": [],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "sv-SE": {
+   "image_sha256": "52d11e9028aed905be1ab195ed5195a169569de529469cd65bc61370744601f3",
+   "software_hive_sha256": "f62f78db01f5e634fba4ed708fd31c88306046cf39884e1aedd670b8abe7b560",
+   "onecore": [
+    ["MSTTS_V110_svSE_Bengt", "Microsoft Bengt - Swedish", "041d"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "th-TH": {
+   "image_sha256": "589fb19e7d60fc024b39f6b1cdfe012a12e931468ab798f4f3a7ba3e4e60e197",
+   "software_hive_sha256": "7c84780d4c701deb2c98bc31eff995123f2c1f9532cf25ad8bc7df258c684fc6",
+   "onecore": [
+    ["MSTTS_V110_thTH_Pattara", "Microsoft Pattara - Thai (Thailand)", "41E"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "tr-TR": {
+   "image_sha256": "156cf6eb6436ea5b677737f7b51eddee7418f64ee61afbc6efa2a8303d31e32f",
+   "software_hive_sha256": "808702068b2ed42978cf0f265d669373e3a6ca7d1a62ac30148439e416bc20d8",
+   "onecore": [
+    ["MSTTS_V110_trTR_Tolga", "Microsoft Tolga - Turkish (Turkey)", "041f"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "uk-UA": {
+   "image_sha256": "9f0cd65402f051aea7c7dee5cb3809032433425b55637678b3afa3b33832c7a6",
+   "software_hive_sha256": "cb20f16f019f754ec2ce801ea6a41171f69546372a9fda008dda0683edfcab35",
+   "onecore": [],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"]
+   ]
+  },
+  "zh-CN": {
+   "image_sha256": "8aca4d2f40b11a0afba51ee6757453cb640983597e34be939e25983d5206e8fc",
+   "software_hive_sha256": "a8cf1b95d6b6c73abaec5e2385a092f6b52153f51b3f39660bfde01fa7e8b809",
+   "onecore": [
+    ["MSTTS_V110_zhCN_HuihuiM", "Microsoft Huihui - Chinese (Simplified, PRC)", "804"],
+    ["MSTTS_V110_zhCN_KangkangM", "Microsoft Kangkang - Chinese (Simplified, PRC)", "804"],
+    ["MSTTS_V110_zhCN_YaoyaoM", "Microsoft Yaoyao - Chinese (Simplified, PRC)", "804"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_ZH-CN_HUIHUI_11.0", "Microsoft Huihui Desktop - Chinese (Simplified)", "804"]
+   ]
+  },
+  "zh-TW": {
+   "image_sha256": "5bfb5fecad8452551884d0f0cc3557a2782ead8fa140bb10492592909bb86743",
+   "software_hive_sha256": "2cdc0933615fedc8dcbd42054b751044430b8e5585bfa5a9bca74f90c3aa572c",
+   "onecore": [
+    ["MSTTS_V110_zhHK_DannyM", "Microsoft Danny - Chinese (Traditional, Hong Kong S.A.R.)", "C04"],
+    ["MSTTS_V110_zhHK_TracyM", "Microsoft Tracy - Chinese (Traditional, Hong Kong S.A.R.)", "C04"],
+    ["MSTTS_V110_zhTW_HanhanM", "Microsoft Hanhan - Chinese (Traditional, Taiwan)", "404"],
+    ["MSTTS_V110_zhTW_YatingM", "Microsoft Yating - Chinese (Traditional, Taiwan)", "404"],
+    ["MSTTS_V110_zhTW_ZhiweiM", "Microsoft Zhiwei - Chinese (Traditional, Taiwan)", "404"]
+   ],
+   "sapi": [
+    ["TTS_MS_EN-US_ZIRA_11.0", "Microsoft Zira Desktop - English (United States)", "409"],
+    ["TTS_MS_ZH-HK_TRACY_11.0", "Microsoft Tracy Desktop - Chinese(Traditional, HongKong SAR)", "C04"],
+    ["TTS_MS_ZH-TW_HANHAN_11.0", "Microsoft Hanhan Desktop - Chinese (Taiwan)", "404"]
+   ]
+  }
+ },
+ "capabilities": {
+  "ar-EG": {
+   "onecore": [
+    ["MSTTS_V110_arEG_Hoda", "Microsoft Hoda - Arabic (Egypt)", "0c01"]
+   ],
+   "sapi": []
+  },
+  "ca-ES": {
+   "onecore": [
+    ["MSTTS_V110_caES_Herena", "Microsoft Herena - Catalan (Catalan)", "0403"]
+   ],
+   "sapi": []
+  },
+  "de-AT": {
+   "onecore": [
+    ["MSTTS_V110_deAT_Michael", "Microsoft Michael - German (Austria)", "C07"]
+   ],
+   "sapi": []
+  },
+  "de-CH": {
+   "onecore": [
+    ["MSTTS_V110_deCH_Karsten", "Microsoft Karsten - German (Switzerland)", "807"]
+   ],
+   "sapi": []
+  },
+  "de-DE": {
+   "onecore": [
+    ["MSTTS_V110_deDE_HeddaM", "Microsoft Hedda - German (Germany)", "407"],
+    ["MSTTS_V110_deDE_KatjaM", "Microsoft Katja - German (Germany)", "407"],
+    ["MSTTS_V110_deDE_StefanM", "Microsoft Stefan - German (Germany)", "407"]
+   ],
+   "sapi": [
+    ["TTS_MS_DE-DE_HEDDA_11.0", "Microsoft Hedda Desktop - German", "407"]
+   ]
+  },
+  "en-AU": {
+   "onecore": [
+    ["MSTTS_V110_enAU_CatherineM", "Microsoft Catherine - English (Australia)", "C09"],
+    ["MSTTS_V110_enAU_JamesM", "Microsoft James - English (Australia)", "C09"]
+   ],
+   "sapi": []
+  },
+  "en-CA": {
+   "onecore": [
+    ["MSTTS_V110_enCA_LindaM", "Microsoft Linda - English (Canada)", "1009"],
+    ["MSTTS_V110_enCA_RichardM", "Microsoft Richard - English (Canada)", "1009"]
+   ],
+   "sapi": []
+  },
+  "en-IE": {
+   "onecore": [
+    ["MSTTS_V110_enIE_SeanM", "Microsoft Sean - English (Ireland)", "1809"]
+   ],
+   "sapi": []
+  },
+  "en-IN": {
+   "onecore": [
+    ["MSTTS_V110_enIN_HeeraM", "Microsoft Heera - English (India)", "4009"],
+    ["MSTTS_V110_enIN_RaviM", "Microsoft Ravi - English (India)", "4009"]
+   ],
+   "sapi": []
+  },
+  "fr-CH": {
+   "onecore": [
+    ["MSTTS_V110_frCH_Guillaume", "Microsoft Guillaume - French (Switzerland)", "100C"]
+   ],
+   "sapi": []
+  },
+  "hi-IN": {
+   "onecore": [
+    ["MSTTS_V110_hiIN_HemantM", "Microsoft Hemant - Hindi (India)", "439"],
+    ["MSTTS_V110_hiIN_KalpanaM", "Microsoft Kalpana - Hindi (India)", "439"]
+   ],
+   "sapi": []
+  },
+  "id-ID": {
+   "onecore": [
+    ["MSTTS_V110_idID_Andika", "Microsoft Andika - Indonesian (Indonesia)", "421"]
+   ],
+   "sapi": []
+  },
+  "ms-MY": {
+   "onecore": [
+    ["MSTTS_V110_msMY_Rizwan", "Microsoft Rizwan - Malay (Malaysia)", "43E"]
+   ],
+   "sapi": []
+  },
+  "nl-BE": {
+   "onecore": [
+    ["MSTTS_V110_nlBE_Bart", "Microsoft Bart - Dutch (Belgium)", "0813"]
+   ],
+   "sapi": []
+  },
+  "ta-IN": {
+   "onecore": [
+    ["MSTTS_V110_taIN_ValluvarM", "Microsoft Valluvar - Tamil (India)", "449"]
+   ],
+   "sapi": []
+  },
+  "vi-VN": {
+   "onecore": [
+    ["MSTTS_V110_viVN_An", "Microsoft An - Vietnamese (Vietnam)", "42A"]
+   ],
+   "sapi": []
+  },
+  "zh-HK": {
+   "onecore": [
+    ["MSTTS_V110_zhHK_DannyM", "Microsoft Danny - Chinese (Traditional, Hong Kong S.A.R.)", "C04"],
+    ["MSTTS_V110_zhHK_TracyM", "Microsoft Tracy - Chinese (Traditional, Hong Kong S.A.R.)", "C04"]
+   ],
+   "sapi": [
+    ["TTS_MS_ZH-HK_TRACY_11.0", "Microsoft Tracy Desktop - Chinese(Traditional, HongKong SAR)", "C04"]
+   ]
+  }
+ },
+ "interface_lcids": {
+  "ar-SA": "401",
+  "be-BY": "423",
+  "bg-BG": "402",
+  "ca-ES": "403",
+  "ca-ES-valencia": "803",
+  "cs-CZ": "405",
+  "da-DK": "406",
+  "de-DE": "407",
+  "el-GR": "408",
+  "en-GB": "809",
+  "en-US": "409",
+  "es-ES": "c0a",
+  "es-MX": "80a",
+  "et-EE": "425",
+  "eu-ES": "42d",
+  "fi-FI": "40b",
+  "fr-CA": "c0c",
+  "fr-FR": "40c",
+  "gl-ES": "456",
+  "he-IL": "40d",
+  "hi-IN": "439",
+  "hr-HR": "41a",
+  "hu-HU": "40e",
+  "id-ID": "421",
+  "it-IT": "410",
+  "ja-JP": "411",
+  "ko-KR": "412",
+  "lt-LT": "427",
+  "lv-LV": "426",
+  "ms-MY": "43e",
+  "nb-NO": "414",
+  "nl-NL": "413",
+  "nn-NO": "814",
+  "pl-PL": "415",
+  "pt-BR": "416",
+  "pt-PT": "816",
+  "ro-RO": "418",
+  "ru-RU": "419",
+  "sk-SK": "41b",
+  "sl-SI": "424",
+  "sr-Latn-RS": "241a",
+  "sv-SE": "41d",
+  "ta-IN": "449",
+  "th-TH": "41e",
+  "tr-TR": "41f",
+  "uk-UA": "422",
+  "vi-VN": "42a",
+  "zh-CN": "804",
+  "zh-TW": "404"
+ },
+ "rows": {
+  "ar-EG": {
+   "base": "ar-SA",
+   "interface": "ar-SA",
+   "source": "microsoft"
+  },
+  "be-BY": {
+   "base": "ru-RU",
+   "interface": "be-BY",
+   "source": "microsoft"
+  },
+  "ca-ES": {
+   "base": "es-ES",
+   "interface": "ca-ES",
+   "source": "microsoft"
+  },
+  "ca-ES-valencia": {
+   "base": "es-ES",
+   "interface": "ca-ES-valencia",
+   "source": "microsoft"
+  },
+  "de-AT": {
+   "base": "de-DE",
+   "interface": "de-DE",
+   "source": "analogy"
+  },
+  "de-CH": {
+   "base": "de-DE",
+   "interface": "de-DE",
+   "source": "analogy"
+  },
+  "en-AU": {
+   "base": "en-US",
+   "interface": "en-US",
+   "source": "analogy"
+  },
+  "en-CA": {
+   "base": "en-US",
+   "interface": "en-US",
+   "source": "analogy"
+  },
+  "en-IE": {
+   "base": "en-US",
+   "interface": "en-US",
+   "source": "analogy"
+  },
+  "en-IN": {
+   "base": "en-US",
+   "interface": "en-US",
+   "source": "analogy"
+  },
+  "eu-ES": {
+   "base": "es-ES",
+   "interface": "eu-ES",
+   "source": "microsoft"
+  },
+  "fr-CH": {
+   "base": "fr-FR",
+   "interface": "fr-FR",
+   "source": "analogy"
+  },
+  "gl-ES": {
+   "base": "es-ES",
+   "interface": "gl-ES",
+   "source": "microsoft"
+  },
+  "hi-IN": {
+   "base": "en-US",
+   "interface": "hi-IN",
+   "source": "microsoft"
+  },
+  "id-ID": {
+   "base": "en-US",
+   "interface": "id-ID",
+   "source": "microsoft"
+  },
+  "ms-MY": {
+   "base": "en-US",
+   "interface": "ms-MY",
+   "source": "microsoft"
+  },
+  "nl-BE": {
+   "base": "nl-NL",
+   "interface": "nl-NL",
+   "source": "analogy"
+  },
+  "nn-NO": {
+   "base": "nb-NO",
+   "interface": "nn-NO",
+   "source": "microsoft"
+  },
+  "ta-IN": {
+   "base": "en-US",
+   "interface": "ta-IN",
+   "source": "microsoft"
+  },
+  "tg-Cyrl-TJ": {
+   "base": "ru-RU",
+   "interface": "ru-RU",
+   "source": "microsoft"
+  },
+  "vi-VN": {
+   "base": "en-US",
+   "interface": "vi-VN",
+   "source": "microsoft"
+  }
+ },
+ "home": {
+  "ca": "ca-ES",
+  "en": "en-US",
+  "es": "es-ES",
+  "fr": "fr-FR",
+  "pt": "pt-BR",
+  "zh": "zh-CN"
+ },
+ "same_as": {
+  "es-419": "es-MX",
+  "es-AR": "es-MX",
+  "es-BO": "es-MX",
+  "es-BR": "es-MX",
+  "es-BZ": "es-MX",
+  "es-CL": "es-MX",
+  "es-CO": "es-MX",
+  "es-CR": "es-MX",
+  "es-CU": "es-MX",
+  "es-DO": "es-MX",
+  "es-EC": "es-MX",
+  "es-GT": "es-MX",
+  "es-HN": "es-MX",
+  "es-NI": "es-MX",
+  "es-PA": "es-MX",
+  "es-PE": "es-MX",
+  "es-PR": "es-MX",
+  "es-PY": "es-MX",
+  "es-SV": "es-MX",
+  "es-US": "es-MX",
+  "es-UY": "es-MX",
+  "es-VE": "es-MX"
+ },
+ "default": "en-US",
+ "italian_added": {
+  "base": "en-US",
+  "add": "it-IT",
+  "interface": "en-US"
+ }
+}
