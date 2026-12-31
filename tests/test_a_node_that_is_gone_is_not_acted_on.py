@@ -20,6 +20,7 @@ from invisible_core.juggler import actions as actions_module
 from invisible_core.juggler import deadline as deadline_module
 from invisible_core.juggler.actions import Actions, ElementNotActionable
 from invisible_core.juggler.connection import ProtocolError
+from invisible_core.juggler import injected as injected_module
 from invisible_core.juggler.injected import ContextDestroyed, EvaluationError
 
 pytestmark = pytest.mark.unit
@@ -322,3 +323,15 @@ def test_a_handle_that_is_not_ready_yet_is_waited_for_and_acted_on_once(first):
     page = _Page(states=states, scroll=refuse_once, gone=())
     _actions(page).press("#e", "a", element_id="old")
     assert [e for e in page.log if e[0] == "key"] == [("key", "a")]
+
+
+@pytest.mark.parametrize("said, gone", [
+    ('Failed "callFunction": browser::page[0f2a]/10/23622320129/17 is disposed.', True),
+    ('Failed "getContentQuads": browser::page[0f2a]/root-23622320129 is disposed.', True),
+    ('Failed "getFrameQuads": connector for namespace "page" in channel "browser::page[0f2a]/10/23622320129/17" is disposed.', False),
+    ('Failed "send": content::10/23622320129/1 is disposed.', False),
+    ('the object is disposed', False),
+])
+def test_only_the_engines_sentence_for_a_root_that_left_is_read_as_one(said, gone):
+    """The sentence is `SimpleChannel.dispose` with the name a page gives the channel of a root (`ContentMux`, `bindToActor`)."""
+    assert bool(injected_module.ROOT_GONE.search("Runtime.callFunction: " + said)) is gone
