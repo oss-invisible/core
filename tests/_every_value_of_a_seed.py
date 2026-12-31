@@ -499,6 +499,9 @@ def _hand(seed):
         "shift": hand.plan_shift(typist, 2, nonce=acts.next("typing-shift")),
         "hesitation": hand.plan_hesitation(typist, "field", nonce=acts.next("field")),
         "latency": latency.draw(acts.next("latency")),
+        # The two draws for the keys nobody timed (`Keyboard._emit`): a key's dwell, and a lead with a lag.
+        "typing-chord": [hand.plan_typing("x", typist, nonce=acts.next("typing-chord"), act="typing-chord"),
+                         hand.plan_shift(typist, 1, nonce=acts.next("typing-chord"), act="typing-chord")],
     }
     return {"pointer": pointer, "typist": typist, "latency": latency, "style": motion.style,
             "plans": _plain(plans)}

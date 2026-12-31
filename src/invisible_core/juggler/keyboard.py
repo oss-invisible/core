@@ -84,6 +84,12 @@ def _wait(seconds: float) -> None:
     time.sleep(seconds)
 
 
+def _within(room: float, ms: float, other: float) -> float:
+    """How much of the gap `room` one time of a Shift run takes: the whole of `ms` when it fits, else its share of the gap, `ms`
+    against `other`, the run's other time."""
+    return ms if ms <= room else room * ms / (ms + other)
+
+
 class UnknownKey(ValueError):
     """The name is not in the layout. ⛔ It is REJECTED instead of inventing
     an empty event: a `keyCode: 0` does not fail, it lies."""
@@ -373,11 +379,13 @@ class Keyboard:
         #: ⛔ THE STROKE THE KEY EVENTS GO OUT IN (`_stroke.Stroke`), None outside one. Each event carries its planned instant and is
         #: written at once, or EARLY_MS before it when that is further (`_stroke.Stroke.send`): the engine holds it for the instant, and
         #: its reply is collected when the stroke ends, so the schedule is never the engine's replies. `_at` is the instant
-        #: (ms from the start of the stroke) of the last event sent, `_mark` the earliest instant the next one may have: `_hold` and
-        #: `_due` only raise it, they do not sleep.
+        #: (ms from the start of the stroke) of the last event sent and `_last` that event, `(type, code)`. `_mark` is the instant
+        #: somebody has set for the next one, None while nobody has: `_hold` and `_due` set it, they do not sleep, and `_emit`,
+        #: which empties it, gives the hand's time to an event that has none.
         self._stroke = None
         self._at = 0.0
-        self._mark = 0.0
+        self._mark = None
+        self._last = None
 
     def _set_profiles(self, layout) -> None:
         """The input profiles of the persona and everything derived from them, in one place: the constructor and
@@ -637,14 +645,33 @@ class Keyboard:
     def _stroking(self):
         """The stroke this event goes out in: the one running (a `type`, a `press`), or its own, ended with the event."""
         if self._stroke is None:
-            self._at = self._mark = 0.0
+            self._at, self._mark, self._last = 0.0, None, None
         with Stroke.within(self, self.c, self.session, now=_now, wait=_wait) as stroke:
             yield stroke
 
-    def _emit(self, params: dict) -> None:
-        """Send one key event at its instant of the stroke: not before the mark, and never before the event sent last."""
-        self._at = self._mark = max(self._mark, self._at)
-        self._stroke.send("Page.dispatchKeyEvent", params, self._at)
+    def _emit(self, method: str, params: dict) -> None:
+        """Send one key event, or one inserted text, at its instant of the stroke.
+
+        ⛔ TWO EVENTS OF ONE COMMAND NEVER SHARE AN INSTANT, AND THIS IS THE ONE PLACE THAT GIVES AN INSTANT (F607). The instant is the
+        time somebody set since the event before (`_hold`, zero included, or `_due` with an instant not yet past); when nobody did,
+        it is the hand's: the release of the key that has just gone down takes its dwell, a key that goes down and a text put in
+        take the lead, another key coming up takes the lag. It used to be "not before the event sent last", so wherever no time was
+        set (a caller's modifiers, Shift and AltGr around `down("@")`, after a keyboard switch) or the planned one had passed, the
+        two events fell on one instant. Only the first event of a stroke goes out at once.
+
+        The hand's times come from a stream of their own, `typing-chord`, drawn only where one is needed: from the streams of `type`
+        a modifier alone would move the numbers of every text typed after it. Without a persona they are zero."""
+        kind, code = params.get("type"), params.get("code")
+        if self._mark is None and self._last is not None:
+            if kind == "keyup" and self._last == ("keydown", code):
+                self._hold(self._dwell_ms("typing-chord"))
+            else:
+                lead_ms, lag_ms = self._plan_shift(1, "typing-chord")[0]
+                self._hold(lag_ms if kind == "keyup" else lead_ms)
+        if self._mark is not None:
+            self._at = self._mark
+        self._mark, self._last = None, (kind, code)
+        self._stroke.send(method, params, self._at)
 
     def down(self, key: str) -> None:
         with self._stroking():
@@ -687,7 +714,7 @@ class Keyboard:
                              "keyCode": d["keyCodeWithoutLocation"],
                              "location": d["location"], "repeat": repeat,
                              "text": text})
-        self._emit(params)
+        self._emit("Page.dispatchKeyEvent", params)
 
     def up(self, key: str) -> None:
         with self._stroking():
@@ -708,7 +735,7 @@ class Keyboard:
         params = self._born({"type": "keyup", "key": d["key"], "code": d["code"],
                              "keyCode": d["keyCodeWithoutLocation"],
                              "location": d["location"], "repeat": False})
-        self._emit(params)
+        self._emit("Page.dispatchKeyEvent", params)
         if d["code"] in self._implicit_shift:
             self._implicit_shift.discard(d["code"])
             self.up("Shift")
@@ -728,26 +755,29 @@ class Keyboard:
         return params
 
     def _hold(self, ms: float) -> None:
-        """Keep a key (or Shift) down `ms` milliseconds: the next event is `ms` after the one sent last.
+        """Keep a key (or Shift) down `ms` milliseconds: the next event is `ms` after the one sent last, zero included, which is a
+        time too.
 
         ⛔ ON THE PLAN, NOT ON ANY REPLY. The engine answers a key event after it has held it for its `latency` (PageAgent
         `_dispatchKeyEvent`), and a loaded host answers later still; the hold counts from the instant the event was PLANNED, and
         nothing here sleeps: the instant is carried by the command, and the engine holds it until it comes."""
-        self._mark = max(self._mark, self._at + ms)
+        self._due(self._at + ms, held=True)
 
-    def _due(self, planned_ms: float) -> None:
+    def _due(self, planned_ms: float, held: bool = False) -> None:
         """The next event is at `planned_ms` after the start of the stroke, and no sooner.
 
         The instant is absolute (the start of the stroke plus the plan), so what an earlier reply cost is not paid again: no reply is
-        waited for. An instant already behind the last event sent leaves the next one right after it (the calls are sequential, so
-        the order is the plan's)."""
-        self._mark = max(self._mark, planned_ms)
+        waited for. An instant not after the last event sent sets no time, and the next event takes the hand's (`_emit`); `held`
+        is a time the caller sets whatever its value (`_hold`)."""
+        if held or planned_ms > self._at:
+            self._mark = planned_ms if self._mark is None else max(self._mark, planned_ms)
 
-    def press(self, key: str, *, dwell_ms: Optional[float] = None, _start_ms: Optional[float] = None) -> None:
+    def press(self, key: str, *, dwell_ms: Optional[float] = None) -> None:
         """`press("a")`, `press("Enter")`, `press("Control+Shift+KeyA")`.
 
         The modifiers are held down for the whole final key and released
-        in reverse order, the way a hand would.
+        in reverse order, the way a hand would, each event at the hand's time
+        from the one before (`_emit`).
 
         ⛔ `dwell_ms` IS HOW LONG THE KEY STAYS DOWN, and the unit is in the
         name on purpose: see the note on `type`. Zero was the only value this
@@ -759,9 +789,10 @@ class Keyboard:
         second statement about the same duration.
         """
         with self._stroking():
-            self._press(key, dwell_ms, _start_ms)
+            self._press(key, dwell_ms)
 
-    def _press(self, key: str, dwell_ms: Optional[float], _start_ms: Optional[float]) -> None:
+    def _press(self, key: str, dwell_ms: Optional[float]) -> float:
+        """`press` inside the running stroke. Gives the instant the final key came up, from which `type` counts its next one."""
         pieces = key.split("+")
         final, held = pieces[-1], pieces[:-1]
         # ⛔ A trailing `+` is the plus key, not a separator: `press("+")`
@@ -796,15 +827,10 @@ class Keyboard:
                 self.down(m)
                 self._hold(lead_ms)
             try:
-                if _start_ms is not None:
-                    self._due(_start_ms)
                 self.down(final)
-                if _start_ms is None:
-                    self._hold(dwell_ms)
-                else:
-                    # The keyup is on its own deadline: the keydown's planned time plus its dwell.
-                    self._due(_start_ms + dwell_ms)
+                self._hold(dwell_ms)
                 self.up(final)
+                released = self._at
             finally:
                 for m, (_, lag_ms) in reversed(list(zip(holds, timings))):
                     self._hold(lag_ms)
@@ -812,6 +838,7 @@ class Keyboard:
         finally:
             for m in reversed(held):
                 self.up(m)
+        return released
 
     def type(self, text: str, *, delay_ms: float = 0.0) -> None:
         """One key per character, with the rhythm of a hand.
@@ -863,7 +890,9 @@ class Keyboard:
         # SHIFT, the way a hand types `ABC` or `!!` (B270). Shift goes down
         # its lead before the run's first key and comes up its lag after the
         # run's last; both are taken out of the gaps around the run, so the
-        # per-key rhythm `plan_typing` drew stays what it was.
+        # per-key rhythm `plan_typing` drew stays what it was. A gap too
+        # short for one of them is shared between the two, in their
+        # proportion, so Shift never falls on the letter beside it (F607).
         shifted = [board is not None
                    and bool(self._closures[board][ch].get("needs_shift"))
                    and "Shift" not in self.modifiers
@@ -875,52 +904,54 @@ class Keyboard:
         ends = [s and (i == len(units) - 1 or not shifted[i + 1]
                        or boards[i + 1] != boards[i])
                 for i, s in enumerate(shifted)]
+        waits = [delay_ms if delay_ms else gap for _dwell, gap in plan]
         timing = iter(self._plan_shift(_floats.exact_sum(starts)))
         lead_at, lag_at = {}, {}
         for i in range(len(units)):
             if starts[i]:
-                lead_at[i], lag = next(timing)
+                lead, lag = next(timing)
+                # Before the first key of the text there is no gap to stay inside: the text starts with Shift.
+                lead_at[i] = _within(waits[i - 1], lead, lag) if i else lead
             if ends[i]:
-                lag_at[i] = lag
+                lag_at[i] = _within(waits[i], lag, lead) if i < len(units) - 1 else lag
         # ⛔ EVERY EVENT CARRIES ITS PLANNED TIME FROM THE START OF THE ACTION, the engine holds it until then, and none waits for the reply of
         # another. The engine holds the reply of a key event for its `latency` (about 11 ms, PageAgent `_dispatchKeyEvent`) and a loaded
         # host answers later still (1.7 s, measured, with the page already holding the key): sending the next key behind that reply
-        # made every key after it late, and what a page read as the rhythm was the host's. Key i goes down at `start`, the sum of the
-        # plan's `dwell + gap` before it; its keyup at `start + dwell`; a Shift run's Shift goes down `lead` before its first key and
+        # made every key after it late, and what a page read as the rhythm was the host's. A key goes down the plan's gap after the
+        # release of the key before it and comes up its `dwell` later; a Shift run's Shift goes down `lead` before its first key and
         # up `lag` after the last keyup. The instants are the stroke's (`_stroke.Stroke`): each command carries its own, and the
         # replies are collected when the text is typed.
-        # The first key is at 0; a first Shift run's Shift goes down `lead` before it, so the plan starts that much later.
-        base = lead_at[0] if starts and starts[0] else 0.0
+        # ⛔ COUNTED FROM THE RELEASE THAT WAS SENT, NOT FROM THE START OF THE TEXT (F607): what the plan does not hold (a keyboard
+        # switch, AltGr with its lead and lag) makes the text later once, there, and the keys after it keep their gaps. Counted from
+        # the start, the late keys were given instants already past and fell on the event before them.
         with self._stroking():
-            start = 0.0
+            released = 0.0
             for i, ch in enumerate(units):
-                dwell_ms, gap_ms = plan[i]
-                wait_ms = delay_ms if delay_ms else gap_ms
-                # A keyboard switch (Alt+Shift, `_switch_to`) is not in the plan: its keys go at this character's turn, after the
-                # event before them, and the key is late by what they take, as it always was; the keys after it are not.
-                self._due(base + start - (lead_at[i] if starts[i] else 0.0))
+                dwell_ms = plan[i][0]
+                if i:
+                    self._due(released + waits[i - 1] - lead_at.get(i, 0.0))
                 self._switch_to(boards[i])
                 if starts[i]:
                     self.down("Shift")
+                    self._hold(lead_at[i])
                 if boards[i] is not None:
-                    self.press(ch, dwell_ms=dwell_ms, _start_ms=base + start)
+                    released = self._press(ch, dwell_ms)
                 else:
-                    self._due(base + start)
                     self.insert_text(ch)
+                    released = self._at + dwell_ms
                 if ends[i]:
-                    self._due(base + start + dwell_ms + lag_at[i])
+                    self._hold(lag_at[i])
                     self.up("Shift")
-                start += dwell_ms + wait_ms
 
-    def _dwell_ms(self) -> float:
+    def _dwell_ms(self, act: str = "typing") -> float:
         """How long ONE key stays down, for a press that is not part of typed
         text. Zero without a persona, which is what turning humanising off
         means."""
         if self.persona is None:
             return 0.0
-        return self._plan("x")[0][0]
+        return self._plan("x", act)[0][0]
 
-    def _plan(self, text: str):
+    def _plan(self, text: str, act: str = "typing"):
         """One `(dwell_ms, gap_ms)` per character, from the session's persona.
 
         ⛔ Falls back to no rhythm rather than to a made-up one. A default
@@ -931,10 +962,18 @@ class Keyboard:
         if self.persona is None:
             return [(0.0, 0.0)] * len(text)
         from ._behaviour import plan_typing
-        return plan_typing(text, self.persona, nonce=self.acts.next("typing"),
-                           layout=self.layout)
+        return plan_typing(text, self.persona, nonce=self.acts.next(act),
+                           layout=self.layout, act=act)
 
-    def _plan_shift(self, runs: int):
+    @contextlib.contextmanager
+    def one_command(self):
+        """The keys of the calls made inside are one command: one stroke, so the times of `_emit` hold from one call to the next, a
+        modifier alone included, and the client sleeps for none of them. Gives `answered()`, which reads the replies of what has
+        been sent and raises the first failure: a client calls it after each piece, before it writes the next."""
+        with self._stroking() as stroke:
+            yield stroke.finish
+
+    def _plan_shift(self, runs: int, act: str = "typing-shift"):
         """One `(lead_ms, lag_ms)` per run typed under Shift, from the
         session's persona; no timing without one, which is what turning
         humanising off means. Its own act stream, so drawing it moves no
@@ -942,7 +981,7 @@ class Keyboard:
         if self.persona is None or runs == 0:
             return [(0.0, 0.0)] * runs
         from ._behaviour import plan_shift
-        return plan_shift(self.persona, runs, nonce=self.acts.next("typing-shift"))
+        return plan_shift(self.persona, runs, nonce=self.acts.next(act), act=act)
 
     def insert_text(self, text: str) -> None:
         """The text goes in without key events. This is what is needed for
@@ -950,5 +989,4 @@ class Keyboard:
         # Born as a key is: it carries the latency of the session and the instant of its stroke, so its composition events are
         # created with the keys of the plan and not at their delivery, and the engine holds it in the page's one order of input.
         with self._stroking():
-            self._at = self._mark = max(self._mark, self._at)
-            self._stroke.send("Page.insertText", self._born({"text": text}), self._at)
+            self._emit("Page.insertText", self._born({"text": text}))

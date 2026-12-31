@@ -204,7 +204,7 @@ HELD = {
         "prefs on Linux": "82f38172c990752f612c6603ca315f0fc614b03204b9c3e9aefece95509ab86b",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "ddf527808393713ea04a90c02623b790aff04794e3aa9930b85840433a73b5b0",
-                 "win32": "19acdf64003ee714c0d683210f601550693b1ca8b44aae75d42dfd8694efbf9f"},
+                 "win32": "5063391d938f3404aac672ac4e0d896651f8d9406a6a055df0669c3007bc174a"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -403,10 +403,10 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 #: and for the reach and its corrections and the constants of the planned stop (a value per system, each taken on that system),
 #: and for how unlike a hand's corrections are in length, now the seed's; the Windows ones once more when the `erf` of the
 #: quantiles stopped being the one of the C library; and for the landing of the reach, the rest after it and what shakes
-#: a short movement.
+#: a short movement; and for the stream of the keys nobody timed (`typing-chord`, F607), a plan more in the hand.
 MAIN = {
     "hand": {"linux": "ddf527808393713ea04a90c02623b790aff04794e3aa9930b85840433a73b5b0",
-             "win32": "19acdf64003ee714c0d683210f601550693b1ca8b44aae75d42dfd8694efbf9f"},
+             "win32": "5063391d938f3404aac672ac4e0d896651f8d9406a6a055df0669c3007bc174a"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }

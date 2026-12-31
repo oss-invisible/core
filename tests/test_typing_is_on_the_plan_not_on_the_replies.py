@@ -50,7 +50,8 @@ def _type(monkeypatch, text=TEXT, rtt_ms=5.0, late=None, fail=None, delay_ms=0.0
 
 def _expected(text):
     """(type, key, at ms) of every command the plan asks for, worked out here from the plan alone: a Shift run's Shift goes down `lead`
-    before its first key and up `lag` after its last keyup; the plan starts when the first Shift goes down."""
+    before its first key and up `lag` after its last keyup, and where the gap on that side is shorter the gap is shared between that
+    Shift's lead and lag, in their proportion; the plan starts when the first Shift goes down."""
     persona = TypingPersona.from_seed(SEED)
     plan = plan_typing(text, persona, nonce=PageActs(0).next("typing"))
     closure = kb.closure_for("us")
@@ -58,12 +59,17 @@ def _expected(text):
     starts = [s and (i == 0 or not shifted[i - 1]) for i, s in enumerate(shifted)]
     ends = [s and (i == len(text) - 1 or not shifted[i + 1]) for i, s in enumerate(shifted)]
     timing = iter(plan_shift(persona, sum(starts), nonce=PageActs(0).next("typing-shift")))
+
+    def within(room, ms, other):
+        return ms if ms <= room else room * ms / (ms + other)
+
     lead_at, lag_at = {}, {}
     for i in range(len(text)):
         if starts[i]:
-            lead_at[i], lag = next(timing)
+            lead, lag = next(timing)
+            lead_at[i] = within(plan[i - 1][1], lead, lag) if i else lead
         if ends[i]:
-            lag_at[i] = lag
+            lag_at[i] = within(plan[i][1], lag, lead) if i < len(text) - 1 else lag
     base = lead_at[0] if starts[0] else 0.0
     out, start = [], 0.0
     for i, ch in enumerate(text):
@@ -75,11 +81,7 @@ def _expected(text):
         if ends[i]:
             out.append(("keyup", "Shift", base + start + dwell + lag_at[i]))
         start += dwell + gap
-    floor, fixed = 0.0, []
-    for typ, key, at in out:       # an instant behind the event before it goes right after it, as the stroke does
-        floor = max(floor, at)
-        fixed.append((typ, key, floor))
-    return fixed
+    return out
 
 
 def _commands(engine):

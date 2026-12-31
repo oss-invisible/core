@@ -764,7 +764,7 @@ def plan_press_settle(persona: PointerPersona, nonce: int = 0) -> float:
 
 
 def plan_typing(text: str, persona: TypingPersona,
-                nonce: int = 0, layout: str = "us") -> List[Tuple[float, float]]:
+                nonce: int = 0, layout: str = "us", act: str = "typing") -> List[Tuple[float, float]]:
     """One `(dwell_ms, gap_ms)` per character of `text`.
 
     `dwell_ms` is how long that key stays down; `gap_ms` is the wait before the
@@ -776,7 +776,7 @@ def plan_typing(text: str, persona: TypingPersona,
     obeys. That is the same division the cursor already uses, and it is what
     keeps one session's rhythm from being a property of the machine.
     """
-    r = _rng(persona.seed, "typing", nonce)
+    r = _rng(persona.seed, act, nonce)
     out: List[Tuple[float, float]] = []
     for i, ch in enumerate(text):
         dwell = _log_normal(r, persona.dwell_median_ms, persona.dwell_sigma)
@@ -799,8 +799,8 @@ def plan_typing(text: str, persona: TypingPersona,
 
 
 def plan_shift(persona: TypingPersona, runs: int,
-               nonce: int = 0) -> List[Tuple[float, float]]:
-    """One `(lead_ms, lag_ms)` per run of characters typed under Shift.
+               nonce: int = 0, act: str = "typing-shift") -> List[Tuple[float, float]]:
+    """One `(lead_ms, lag_ms)` per run of characters typed under Shift, or per key `act` times this way (`_emit`, `typing-chord`).
 
     `lead_ms` is how long Shift is down before the run's first key goes down,
     `lag_ms` how long it stays down after the run's last key comes up. The
@@ -810,7 +810,7 @@ def plan_shift(persona: TypingPersona, runs: int,
     ⛔ ITS OWN TAGGED STREAM (`typing-shift`), so the per-key plan of
     `plan_typing` stays exactly what it was for the same seed and nonce.
     """
-    r = _rng(persona.seed, "typing-shift", nonce)
+    r = _rng(persona.seed, act, nonce)
     return [(_log_normal(r, persona.shift_lead_median_ms, persona.shift_sigma),
              _log_normal(r, persona.shift_lag_median_ms, persona.shift_sigma))
             for _ in range(runs)]
