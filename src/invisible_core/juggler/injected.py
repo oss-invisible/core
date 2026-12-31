@@ -149,6 +149,12 @@ _CONTEXT_GONE = ("Failed to find execution context with id",
 #: and `waitForSelector`'s own check in the driver bundle).
 NOT_ATTACHED = "Element is not attached to the DOM"
 
+#: The engine's refusals of a node it no longer has: an object id the world asked does not know (`Runtime.js`, `FrameTree.js`;
+#: `Page.getContentQuads` and `Page.describeNode` say it of a node of a document that went), and a scroll of a node that left
+#: its document.
+NODE_UNKNOWN = "Cannot find object with id"
+NODE_DETACHED = "Node is detached from document"
+
 #: What every call that looks inside a root runs first: the root is judged
 #: before anything is resolved against it, on every turn, in the same command
 #: as the read, so no navigation or removal can fall between the two.
