@@ -365,6 +365,9 @@ CONTRACT = {
         # judged as JavaScript judges it, once here (late, as above).
         "js_truthy",
         "CALLER_WORLD", "FrameDetached", "init_script_list",
+        # F595: the engine's two refusals of a node it no longer has, which the
+        # wrapper words as Playwright does.
+        "NODE_DETACHED", "NODE_UNKNOWN",
     },
     # Since 41.37.0: the browser module selenium and puppeteer each carried a
     # copy of, here once.
