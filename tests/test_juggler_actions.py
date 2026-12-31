@@ -24,7 +24,7 @@ from _stroke_fakes import Clock
 
 import invisible_core.juggler as juggler
 from invisible_core.juggler import keyboard as keyboard_module
-from invisible_core.juggler._behaviour import PageActs
+from invisible_core.juggler._behaviour import PageActs, TypingPersona
 from invisible_core.juggler.actions import Actions, ElementNotActionable
 from invisible_core.juggler.keyboard import Keyboard
 
@@ -570,7 +570,8 @@ def test_a_trial_presses_the_modifiers_and_nothing_else(act):
 
 def test_with_a_persona_the_keys_lead_the_action_and_lag_behind_it(monkeypatch):
     a, rec = _with_a_keyboard()
-    a.keyboard.persona = object()  # a hand: its timing is the one below
+    a.keyboard.persona = TypingPersona.from_seed(1)  # a hand: its timing is the one below
+    a.keyboard.acts = PageActs(1)  # and its numbering, for the pause its keys carry
     a.keyboard._plan_shift = lambda runs: [(120.0, 80.0)] * runs
     clock = Clock()
     monkeypatch.setattr(keyboard_module, "time", clock)

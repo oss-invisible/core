@@ -378,6 +378,8 @@ class Keyboard:
         self._stroke = None
         self._at = 0.0
         self._mark = 0.0
+        #: The `pauseAfterFocus` of the command whose stroke is running, None until a key of it needs one (`_coming_back`).
+        self._come_back = None
 
     def _set_profiles(self, layout) -> None:
         """The input profiles of the persona and everything derived from them, in one place: the constructor and
@@ -638,6 +640,7 @@ class Keyboard:
         """The stroke this event goes out in: the one running (a `type`, a `press`), or its own, ended with the event."""
         if self._stroke is None:
             self._at = self._mark = 0.0
+            self._come_back = None
         with Stroke.within(self, self.c, self.session, now=_now, wait=_wait) as stroke:
             yield stroke
 
@@ -687,7 +690,7 @@ class Keyboard:
                              "keyCode": d["keyCodeWithoutLocation"],
                              "location": d["location"], "repeat": repeat,
                              "text": text})
-        self._emit(params)
+        self._emit(self._coming_back(params))
 
     def up(self, key: str) -> None:
         with self._stroking():
@@ -725,6 +728,19 @@ class Keyboard:
         The draw is the one `_behaviour.born` makes, in the same order."""
         if self.latency is not None:
             params["latency"] = self.latency.draw(self.acts.next("latency"))
+        return params
+
+    def _coming_back(self, params: dict) -> dict:
+        """A key down's (or an inserted text's) parameters with `pauseAfterFocus`: how long this hand takes to reach the key if the
+        engine finds that the focus has left the page and has to give it back first (a Tab past the last field takes it to the
+        window's chrome, where no key reaches the page). Only the engine knows whether it had to, so every key down and text carries
+        it and the engine waits it only then. One hesitation per command, its own act stream, so drawing it moves no number another
+        act draws; without a persona none is sent, as with humanising off everywhere else."""
+        if self.persona is not None:
+            if self._come_back is None:
+                from ._behaviour import plan_hesitation
+                self._come_back = plan_hesitation(self.persona, "come-back", self.acts.next("come-back"))
+            params["pauseAfterFocus"] = self._come_back
         return params
 
     def _hold(self, ms: float) -> None:
@@ -951,4 +967,4 @@ class Keyboard:
         # created with the keys of the plan and not at their delivery, and the engine holds it in the page's one order of input.
         with self._stroking():
             self._at = self._mark = max(self._mark, self._at)
-            self._stroke.send("Page.insertText", self._born({"text": text}), self._at)
+            self._stroke.send("Page.insertText", self._coming_back(self._born({"text": text})), self._at)
