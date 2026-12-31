@@ -27,6 +27,7 @@ that tells you what to look at.
 from __future__ import annotations
 
 import time
+import contextlib
 from contextlib import contextmanager, nullcontext
 from functools import wraps
 from typing import Optional, Sequence
@@ -366,7 +367,13 @@ class Actions:
             result = self.inj.element_states(frame_id, element, states)
         return result
 
-    def _retry(self, selector: str, run, *, states=None,
+    def _retry(self, selector: str, run, **kwargs):
+        """`_turns` within the action's time (PROBE F634). A client that tries once has no such bound on its original."""
+        timeout = kwargs.get("timeout", 30.0)
+        with self.c.action_time(Deadline(None if kwargs.get("once") else timeout)):
+            return self._turns(selector, run, **kwargs)
+
+    def _turns(self, selector: str, run, *, states=None,
                timeout: Optional[float] = 30.0, frame_id: Optional[str] = None,
                position=None, element_id: Optional[str] = None,
                trial: bool = False, strict: bool = False,
@@ -630,9 +637,13 @@ class Actions:
                 # The page did not answer a question of this turn within what
                 # was left of the action's time: the action's own timeout,
                 # reported as one. Inside `run` something may have happened.
-                if acting:
+                if acting and not self.c.out_of_time():
                     raise
                 reason = "the page did not answer in time (%s)" % e
+                if acting:
+                    raise ElementNotActionable(
+                        "%r not actionable in %.0fs after %d attempts. Last "
+                        "reason: %s" % (selector, timeout, turns, reason)) from e
             except ProtocolError as e:
                 # ⛔ THE PAGE TOOK THE NODE AWAY BETWEEN ITS QUAD AND THE SCROLL, and the engine refuses the scroll with one of two
                 # sentences (`_NODE_GONE`). It is "notconnected" and "no quad" again, said by the engine: a page that draws its
@@ -1609,6 +1620,18 @@ class Actions:
             self._retry(target, lambda f, el, p: p, timeout=timeout,
                         frame_id=frame_id, position=target_position, **opts)
             return None
+        with self.c.action_time(Deadline(timeout)):
+            try:
+                return self._drag(source, target, timeout=timeout, frame_id=frame_id,
+                                  source_position=source_position, target_position=target_position, steps=steps, **opts)
+            except ReplyTimeout as e:
+                if not self.c.out_of_time():
+                    raise
+                raise ElementNotActionable(
+                    "%r not actionable in %.0fs after 1 attempts. Last reason: the page did not answer in time (%s)"
+                    % (source, timeout, e)) from e
+
+    def _drag(self, source: str, target: str, *, timeout, frame_id, source_position, target_position, steps, **opts):
         # Until the button goes down a drag is a click: what is out of view is brought in with the wheel. With the button held the
         # target is scrolled to as before.
         start = self._retry(source, lambda f, el, p: p, timeout=timeout,
@@ -1618,9 +1641,6 @@ class Actions:
         # the page in one.
         self._glide(start)
         self._settle_before_press()
-        self._mouse_event("mousedown", start, buttons=BUTTON_MASK[0],
-                          click_count=1)
-
         def run(f, element, point):
             # `steps` above 1 is Playwright's, on the travel to the target only, as there
             if steps is not None and steps > 1:
@@ -1630,12 +1650,15 @@ class Actions:
             self._mouse_event("mouseup", point, buttons=0, click_count=1)
             return point
         try:
+            self._mouse_event("mousedown", start, buttons=BUTTON_MASK[0],
+                              click_count=1)
             return self._retry(target, run, timeout=timeout, frame_id=frame_id,
                                position=target_position, **opts)
         except BaseException:
             # ⛔ A button left down poisons EVERY subsequent action: the
             # `buttons` field of every event after would say "pressed".
-            self._mouse_event("mouseup", start, buttons=0, click_count=1)
+            with contextlib.suppress(Exception):
+                self._mouse_event("mouseup", start, buttons=0, click_count=1)
             raise
 
     # ── the pointer, by coordinates ─────────────────────────────────────────

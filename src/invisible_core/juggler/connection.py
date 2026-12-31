@@ -560,7 +560,7 @@ def _no_response(method: str, timeout: float) -> "ReplyTimeout":
 class PendingReply:
     """The reply of a command already written (`Connection.send_async`), waited on whenever the caller chooses."""
 
-    __slots__ = ("_connection", "method", "_msg_id", "_ready", "_box")
+    __slots__ = ("_connection", "method", "_msg_id", "_ready", "_box", "answerable")
 
     def __init__(self, connection: "Connection", method: str, msg_id: int, ready: threading.Event, box: list) -> None:
         self._connection = connection
@@ -568,6 +568,8 @@ class PendingReply:
         self._msg_id = msg_id
         self._ready = ready
         self._box = box
+        #: `time.monotonic()` of the earliest instant the reply can come: the write, or the instant a stroke plans.
+        self.answerable = time.monotonic()
 
     def done(self) -> bool:
         """Whether the reply, or what ends the wait for it, is in: `wait(0)` then answers without waiting."""
@@ -611,7 +613,15 @@ class PendingReply:
         ready = self._ready
         if not ready.is_set():
             waiting.about_to_wait(True)
+        gesture = self._connection._gesture
+        end, ours = getattr(gesture, "end", None), False
+        if end is not None:
+            left = 0.0 if gesture.late else max(end.left(), self.answerable + 1.0 - time.monotonic(), 0.0)
+            if timeout is None or left < timeout:
+                timeout, ours = left, True
         if not ready.wait(timeout):
+            if ours:
+                gesture.late = True
             self._connection._expire(self._msg_id, timeout)
             raise _no_response(self.method, timeout)
         return self.outcome()
@@ -803,6 +813,24 @@ class Connection(EventListeners):
             yield
         finally:
             self._gesture.of = None
+
+    @contextlib.contextmanager
+    def action_time(self, end: Deadline):
+        """The time of one action on this thread (PROBE F634): a wait for a reply inside it ends when the action's does,
+        never sooner than a second after the reply could first come. Once it has ended one, what is still written is not
+        waited for. Inside another one the outer is kept."""
+        if end.seconds is None or getattr(self._gesture, "end", None) is not None:
+            yield
+            return
+        self._gesture.end, self._gesture.late = end, False
+        try:
+            yield
+        finally:
+            self._gesture.end, self._gesture.late = None, False
+
+    def out_of_time(self) -> bool:
+        """Whether the action's time has ended a wait on this thread."""
+        return getattr(self._gesture, "late", False)
 
     def _cut_the_gesture(self, msg_id: int) -> None:
         """Before a wait: end it as the read loop would have, if this thread's gesture was cut before the command was written."""

@@ -99,7 +99,10 @@ class Stroke:
         send_async = getattr(self._c, "send_async", None)
         try:
             if send_async is not None:
-                self._sent.append((send_async(method, params, self._session), None, on_result))
+                reply = send_async(method, params, self._session)
+                if hasattr(reply, "answerable"):
+                    reply.answerable = max(reply.answerable, time.monotonic() + at_ms / 1000.0 - self.elapsed_ms() / 1000.0)
+                self._sent.append((reply, None, on_result))
             else:
                 # A stand-in that has only `send` (a test's fake) answers at once: its reply is already here.
                 self._sent.append((None, (self._c.send(method, params, session=self._session, timeout=None),), on_result))
