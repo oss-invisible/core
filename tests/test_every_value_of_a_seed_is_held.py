@@ -203,7 +203,7 @@ HELD = {
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
         "prefs on Linux": "82f38172c990752f612c6603ca315f0fc614b03204b9c3e9aefece95509ab86b",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
-        "hand": {"linux": "ddf527808393713ea04a90c02623b790aff04794e3aa9930b85840433a73b5b0",
+        "hand": {"linux": "571a4bc356c3b466ffc512a4b91943f5850efab92eaa6639a1b116a6d93db8b3",
                  "win32": "5063391d938f3404aac672ac4e0d896651f8d9406a6a055df0669c3007bc174a"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
@@ -339,8 +339,8 @@ HELD_WIDE = {
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
     "prefs on Linux": "b2f4a923805c4d9a3cefba505bd00eaf079a640e6d3863b7648688713cce9f58",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
-    "hand": {"linux": "5d4ff663ff97a6e28d8633de2e94a69dee4ede63c96cc4dd73cc4efedff9cd9c",
-             "win32": "41f3c4048c9f3ac978df9e20e003b228f3084de6550acff9e6f330568ba270a3"},
+    "hand": {"linux": "3bfb59526e8d31b66e5cdfaa5dbd77e7cbbc8926d7d32aaa415ce1c0f9a3b150",
+             "win32": "eaf4b6e9be1ee80c60d9bdbac5f2d6cdc4f031298c43b7e0e6c6d6c922b38127"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -405,14 +405,14 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 #: quantiles stopped being the one of the C library; and for the landing of the reach, the rest after it and what shakes
 #: a short movement; and for the stream of the keys nobody timed (`typing-chord`, F607), a plan more in the hand.
 MAIN = {
-    "hand": {"linux": "ddf527808393713ea04a90c02623b790aff04794e3aa9930b85840433a73b5b0",
+    "hand": {"linux": "571a4bc356c3b466ffc512a4b91943f5850efab92eaa6639a1b116a6d93db8b3",
              "win32": "5063391d938f3404aac672ac4e0d896651f8d9406a6a055df0669c3007bc174a"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
-    "hand": {"linux": "5d4ff663ff97a6e28d8633de2e94a69dee4ede63c96cc4dd73cc4efedff9cd9c",
-             "win32": "41f3c4048c9f3ac978df9e20e003b228f3084de6550acff9e6f330568ba270a3"},
+    "hand": {"linux": "3bfb59526e8d31b66e5cdfaa5dbd77e7cbbc8926d7d32aaa415ce1c0f9a3b150",
+             "win32": "eaf4b6e9be1ee80c60d9bdbac5f2d6cdc4f031298c43b7e0e6c6d6c922b38127"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
