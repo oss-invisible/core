@@ -17,6 +17,7 @@ import re
 import pytest
 
 from invisible_core.juggler import actions as actions_module
+from invisible_core.juggler import deadline as deadline_module
 from invisible_core.juggler.actions import Actions, ElementNotActionable
 from invisible_core.juggler.connection import ProtocolError
 from invisible_core.juggler.injected import ContextDestroyed, EvaluationError
@@ -27,6 +28,27 @@ _DETACHED = "Protocol error (Page.scrollIntoViewIfNeeded): Node is detached from
 _NO_LAYOUT = "Protocol error (Page.scrollIntoViewIfNeeded): Node does not have a layout object"
 _QUAD = {"p1": {"x": 390, "y": 295}, "p2": {"x": 410, "y": 295},
          "p3": {"x": 410, "y": 305}, "p4": {"x": 390, "y": 305}}
+
+
+class _Clock:
+    """The clock of the action's deadline and of its pauses: only a pause moves
+    it, so an action that keeps retrying reaches its limit at once."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+@pytest.fixture(autouse=True)
+def _no_real_time(monkeypatch):
+    clock = _Clock()
+    monkeypatch.setattr(actions_module, "time", clock)
+    monkeypatch.setattr(deadline_module, "time", clock)
 
 
 class _Page:
@@ -175,7 +197,7 @@ def test_every_call_on_the_element_is_one_of_the_known_places():
 def test_a_selector_acts_on_the_node_that_took_its_place(site):
     call, act = _SITES[site]
     page = _Page()
-    act(_actions(page), timeout=5)
+    act(_actions(page))
     assert page.found == ["old", "new"]
     calls = [e[2] for e in page.log if e[0] == "call" and e[1] == call]
     assert calls == ["old", "new"]
@@ -190,7 +212,7 @@ def test_a_handle_is_told_at_the_first_turn_and_nothing_goes_out(site):
     call, act = _SITES[site]
     page = _Page()
     with pytest.raises(EvaluationError, match="error:notconnected"):
-        act(_actions(page), timeout=5, element_id="old")
+        act(_actions(page), element_id="old")
     assert [e for e in page.log if e[0] == "call" and e[1] == call] == [("call", call, "old")]
     assert not [e for e in page.log if e[0] in ("key", "send")]
 
@@ -198,7 +220,7 @@ def test_a_handle_is_told_at_the_first_turn_and_nothing_goes_out(site):
 def test_blur_of_a_handle_answers_as_before():
     """Selenium's `clear` blurs the handle after its text is gone."""
     page = _Page()
-    assert _actions(page).blur("#e", timeout=5, element_id="old") == "error:notconnected"
+    assert _actions(page).blur("#e", element_id="old") == "error:notconnected"
 
 
 @pytest.mark.parametrize("frame_id, states", [
@@ -208,7 +230,7 @@ def test_blur_of_a_handle_answers_as_before():
 def test_a_handle_gone_at_the_checks_is_told_at_once(frame_id, states):
     page = _Page(states=states)
     with pytest.raises(EvaluationError, match="error:notconnected"):
-        _actions(page).press("#e", "a", timeout=5, element_id="old", frame_id=frame_id)
+        _actions(page).press("#e", "a", element_id="old", frame_id=frame_id)
     assert page.state_turns == len(states)
     assert page.log == []
 
@@ -216,7 +238,7 @@ def test_a_handle_gone_at_the_checks_is_told_at_once(frame_id, states):
 def test_a_handle_in_a_frame_that_navigated_is_told_at_once():
     page = _Page(states=[ContextDestroyed("Execution context was destroyed")])
     with pytest.raises(ContextDestroyed):
-        _actions(page).press("#e", "a", timeout=5, element_id="old")
+        _actions(page).press("#e", "a", element_id="old")
     assert page.state_turns == 1
 
 
@@ -226,7 +248,7 @@ def test_a_handle_the_engine_will_not_scroll_because_it_is_detached_is_told_at_o
 
     page = _Page(scroll=refuse)
     with pytest.raises(ProtocolError, match="Node is detached"):
-        _actions(page).press("#e", "a", timeout=5, element_id="old")
+        _actions(page).press("#e", "a", element_id="old")
     assert page.state_turns == 1
 
 
@@ -240,7 +262,7 @@ def test_a_forced_handle_with_no_quad_asks_the_engine_and_is_told_it_is_detached
 
     page = _Page(scroll=refuse, quads=[])
     with pytest.raises(ProtocolError, match="Node is detached"):
-        _actions(page).click("#e", timeout=5, element_id="old", force=True)
+        _actions(page).click("#e", element_id="old", force=True)
     assert asked == [None]
 
 
@@ -251,7 +273,7 @@ def test_a_forced_node_with_no_layout_ends_at_its_timeout_with_our_sentence(opts
 
     page = _Page(scroll=refuse, quads=[], gone=())
     with pytest.raises(ElementNotActionable, match="has no quad"):
-        _actions(page).click("#e", timeout=0.3, force=True, **opts)
+        _actions(page).click("#e", force=True, **opts)
 
 
 def test_a_forced_handle_tried_once_asks_no_scroll():
@@ -259,7 +281,7 @@ def test_a_forced_handle_tried_once_asks_no_scroll():
     asked = []
     page = _Page(scroll=asked.append, quads=[])
     with pytest.raises(ElementNotActionable, match="has no quad"):
-        _actions(page).click("#e", timeout=5, element_id="old", force=True, once=True)
+        _actions(page).click("#e", element_id="old", force=True, once=True)
     assert asked == []
 
 
@@ -282,7 +304,7 @@ def test_a_handle_whose_field_goes_during_the_pause_gets_no_key():
 
     page.call = goes
     with pytest.raises(EvaluationError, match="error:notconnected"):
-        actions.type_text("#e", "x", timeout=3, element_id="old")
+        actions.type_text("#e", "x", element_id="old")
     assert len(reads) == 2
     assert not [e for e in page.log if e[0] == "key"]
 
@@ -298,5 +320,5 @@ def test_a_handle_that_is_not_ready_yet_is_waited_for_and_acted_on_once(first):
 
     states = [first] if isinstance(first, dict) else []
     page = _Page(states=states, scroll=refuse_once, gone=())
-    _actions(page).press("#e", "a", timeout=5, element_id="old")
+    _actions(page).press("#e", "a", element_id="old")
     assert [e for e in page.log if e[0] == "key"] == [("key", "a")]
