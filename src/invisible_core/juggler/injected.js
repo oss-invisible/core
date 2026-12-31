@@ -7293,17 +7293,14 @@ var InjectedScript = class {
     if (element.nodeName.toLowerCase() === "input") {
       const input = element;
       input.select();
-      input.focus();
       return "done";
     }
     if (element.nodeName.toLowerCase() === "textarea") {
       const textarea = element;
       textarea.selectionStart = 0;
       textarea.selectionEnd = textarea.value.length;
-      textarea.focus();
       return "done";
     }
-    element.focus();
     const range = element.ownerDocument.createRange();
     range.selectNodeContents(element);
     const selection = element.ownerDocument.defaultView.getSelection();
@@ -7327,7 +7324,6 @@ var InjectedScript = class {
     if (node.isContentEditable && !wasFocused && activeElement && activeElement.blur) {
       activeElement.blur();
     }
-    node.focus();
     node.focus();
     if (resetSelectionIfNotFocused && !wasFocused && node.nodeName.toLowerCase() === "input") {
       try {
