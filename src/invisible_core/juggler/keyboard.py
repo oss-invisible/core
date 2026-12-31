@@ -513,11 +513,13 @@ class Keyboard:
         what it says: with Shift held, by the caller or by `held`, nothing
         changes. Only A-Z; any other character that needs Shift is a symbol and
         keeps its Shift.
+
+        ⛔ WHATEVER KEYBOARD IS ACTIVE: the lowercase name then resolves as it
+        does when it is asked for by itself, on the keyboard that has it (the
+        switch of the hand) or as `UnknownKey` where none has it (F618).
         """
         if len(key) != 1 or not (key.isascii() and key.isupper()):
             return key
-        if key.lower() not in self._closure:
-            return key  # the active keyboard has no such lowercase key: nothing is lowered, the key resolves as before
         names = set(self.modifiers)
         for m in held:
             try:
@@ -685,6 +687,7 @@ class Keyboard:
         # false`, which no keyboard produces. Released by `up` of the same key.
         asked = key
         key = self._shortcut_letter(key)
+        self._switch_for(key)  # first: the entry is the one of the keyboard the key is pressed on
         entry = self._closure.get(key)
         if entry:
             # The entry of `_lowered` is for the `down` that made it: a new `down` of the same key that is not a shortcut
@@ -693,7 +696,6 @@ class Keyboard:
                 self._lowered.add(entry["code"])
             else:
                 self._lowered.discard(entry["code"])
-        self._switch_for(key)
         if self.needs_altgr(key) and "AltGraph" not in self.modifiers:
             self.down("AltGraph")
             self._implicit_altgr.add(self._closure[key]["code"])

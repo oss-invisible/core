@@ -6,14 +6,21 @@
 which is not the select-all command. Playwright's own Firefox selects all with `Control+A`. A hand that presses the shortcut holds no Shift,
 and the key reports `key: "a"`.
 
+It holds on every keyboard: what is done with the capital of a shortcut is what is done with the small letter, also where the letter is on
+another keyboard of the persona, or on none (F618: with a Russian, Greek, Arabic or Hebrew keyboard active the capital was still sent with
+Shift).
+
 These tests read the protocol messages the keyboard sends. The B270 floor stays everywhere else: a bare `A`, a symbol under Control, Alt+A.
 """
 from __future__ import annotations
 
+import string
+
 import pytest
 
 from invisible_core.juggler._behaviour import PageActs
-from invisible_core.juggler.keyboard import Keyboard
+from invisible_core.juggler.keyboard import Keyboard, UnknownKey
+from invisible_core.juggler.keylayouts_windows import LOCALE_KEYBOARDS
 
 pytestmark = pytest.mark.unit
 
@@ -27,9 +34,9 @@ class _Fake:
         return {}
 
 
-def _kb():
+def _kb(layout="us"):
     c = _Fake()
-    return c, Keyboard(c, "S", None, acts=PageActs(1))
+    return c, Keyboard(c, "S", None, acts=PageActs(1), layout=layout)
 
 
 def _keys(events):
@@ -95,36 +102,60 @@ def test_the_floor_of_the_shifted_character_is_where_it_was():
         assert ("keydown", key) in _keys(c.events), "%s: %r" % (chord, _keys(c.events))
 
 
-def test_a_keyboard_without_the_lowercase_key_resolves_the_capital_as_before_and_never_raises_a_key_error(monkeypatch):
-    full = _kb()[1]._closure
-    reduced = {k: v for k, v in full.items() if k != "a"}
-    monkeypatch.setattr(Keyboard, "_closure", property(lambda self: reduced))
-    c, kb = _kb()
-    kb.press("Control+A")  # nothing is lowered: the capital keeps resolving, with the Shift of B270, as it did
-    assert ("keydown", "A") in _keys(c.events)
-    assert ("keydown", "Shift") in _keys(c.events)
-    c, kb = _kb()
-    kb.down("Control")
-    kb.down("A")
-    kb.up("A")
-    kb.up("Control")
-    assert ("keydown", "A") in _keys(c.events) and not kb._lowered
+def _press(letter):
+    return lambda kb: kb.press("Control+" + letter)
 
 
-def test_a_down_that_was_never_closed_does_not_change_the_key_of_a_bare_capital_pressed_later():
-    c, kb = _kb()
-    kb.down("Control")
-    kb.down("A")  # the shortcut key, never released
-    kb.up("Control")
-    assert kb._lowered, "the lowered key is remembered for its up"
-    c.events.clear()
-    kb.press("A")  # a bare capital: Shift, the capital key, and its up is the capital too
-    assert _keys(c.events) == [("keydown", "Shift"), ("keydown", "A"), ("keyup", "A"), ("keyup", "Shift")]
-    assert not kb._lowered
-    # The entry is for the `down` that made it: a later `down` of the same key that is not a shortcut clears it at once.
-    c, kb = _kb()
-    kb.down("Control")
-    kb.down("A")
-    kb.up("Control")
-    kb.down("A")
-    assert not kb._lowered, "the entry of a down that was never closed outlived the next down of the same key"
+def _down_and_up(letter):
+    def act(kb):
+        kb.down("Control")
+        kb.down(letter)
+        kb.up(letter)
+        kb.up("Control")
+    return act
+
+
+def _done(layout, act):
+    """What `act` sends on a persona with these keyboards, whether it ends in `UnknownKey`, and the keyboard it leaves."""
+    c, kb = _kb(layout)
+    try:
+        act(kb)
+    except UnknownKey:
+        return (c.events, "UnknownKey"), kb
+    return (c.events, "sent"), kb
+
+
+def test_on_every_keyboard_of_windows_the_capital_of_a_shortcut_does_what_the_small_letter_does():
+    """Every different set of input profiles a row of Windows' table gives a persona, and every letter, with `press` and with a raw
+    `down` and `up`."""
+    sets = {}
+    for row, profiles in LOCALE_KEYBOARDS.items():
+        if row:
+            sets.setdefault(tuple(tuple(p) for p in profiles), []).append(row)
+    differ, unknown = {}, set()
+    for profiles, rows in sets.items():
+        for letter in string.ascii_uppercase:
+            for how in (_press, _down_and_up):
+                capital, _ = _done(list(profiles), how(letter))
+                small, _ = _done(list(profiles), how(letter.lower()))
+                if capital != small:
+                    differ.setdefault(rows[0], set()).add(letter)
+                if small[1] == "UnknownKey":
+                    unknown.update(rows)
+    assert not differ, "the capital does something else than the small letter, on %d sets of keyboards: %r" % (
+        len(differ), {row: "".join(sorted(letters)) for row, letters in sorted(differ.items())[:12]})
+    # No keyboard of these rows has a Latin letter at all, so neither name can be pressed (F627). When that is closed, this line goes red.
+    assert unknown == {"hy", "hy-AM", "ne-IN"}
+
+
+def test_a_keyboard_without_the_lowercase_key_does_with_the_capital_what_it_does_with_the_lowercase():
+    """The Hebrew keyboard a persona file can hold alone has `A` (with Shift) and no `a`: under Control neither name is a key of it."""
+    hebrew = "040d:0002040d"
+    for how in (_press, _down_and_up):
+        capital, kb = _done(hebrew, how("A"))
+        small, _ = _done(hebrew, how("a"))
+        assert capital == small and capital[1] == "UnknownKey", (capital, small)
+        assert not [e for e in capital[0] if e[1] in ("Shift", "A")], capital
+        assert not kb._lowered
+    shifted, _ = _done(hebrew, lambda kb: kb.press("Control+Shift+A"))  # with Shift asked for, the capital is what it was
+    assert shifted[1] == "sent" and ("Shift", "A") == tuple(e[1] for e in shifted[0] if e[0] == "keydown")[1:], shifted

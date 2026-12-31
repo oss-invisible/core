@@ -152,7 +152,7 @@ CASES = {
 }
 
 #: The cases a keyboard has no key for, so the call raises: neither Armenian keyboard nor the Russian one beside them types a Latin
-#: letter (a text of them is inserted instead; `press` of one is `UnknownKey`, a shortcut included, F618).
+#: letter (a text of them is inserted instead; `press` of one is `UnknownKey`, a shortcut included, F627).
 NO_KEY = {("hy-AM", case) for case in ("1 press Control+A", "1 press Control+Shift+K", "2 press x", "2 press Control+a",
                                        "4 a modifier alone then a key", "4 Shift alone then a key")}
 
