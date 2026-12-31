@@ -5237,5 +5237,16 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_node_that_is_gone_is_not_acted_on.py::test_a_handle_is_told_at_the_first_turn_and_nothing_goes_out",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "An action on the handle of a node the page had removed went on: it waited for its whole timeout, or sent the gesture to a node that was no longer in the document (F595)",
+  "fix": "oss-invisible/core@0de4a4e711a8c2c74a4b57673e2fe2b083c15dbe",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-31"
  }
 ]
