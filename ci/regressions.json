@@ -2056,6 +2056,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_shortcut_letter_is_pressed_without_shift.py::test_on_every_keyboard_of_windows_the_capital_of_a_shortcut_does_what_the_small_letter_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "press(\"Control+A\") sent Control+Shift+A, another command, where the lowercase letter was not on the active keyboard of the persona (Russian, Greek, Arabic, Hebrew), so select-all, copy and paste did something else",
+  "fix": "oss-invisible/core@f5a96e4f41139215419a45465e57980b8d3dbe9b",
+  "pr": "oss-invisible/core#569",
+  "added": "2026-12-31"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_the_proxy_of_a_context_is_the_last_command_about_it_before_its_first_page",
   "os": [
    "linux",
