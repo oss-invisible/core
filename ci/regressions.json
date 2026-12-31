@@ -4401,6 +4401,17 @@
   }
  },
  {
+  "test": "tests/test_two_keys_of_one_command_never_share_an_instant.py::test_no_sequence_of_the_verbs_puts_two_events_on_one_instant",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two events of one keyboard command reached the page at the same instant (a caller's modifiers, AltGr around down(\"@\"), a keyboard switch, a Shift run in a short gap), which no hand on a keyboard does",
+  "fix": "oss-invisible/core@9af29db0031c7ea867c255d11157ad5239ee8546",
+  "pr": "oss-invisible/core#569",
+  "added": "2026-12-31"
+ },
+ {
   "test": "tests/test_verdict_action.py::test_a_job_that_ended_is_judged_by_its_conclusion_whatever_its_status_says",
   "os": [
    "linux",
@@ -5237,15 +5248,5 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
- },
- {
-  "test": "tests/test_two_keys_of_one_command_never_share_an_instant.py::test_no_sequence_of_the_verbs_puts_two_events_on_one_instant",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "two events of one keyboard command reached the page at the same instant (a caller's modifiers, AltGr around down(\"@\"), a keyboard switch, a Shift run in a short gap), which no hand on a keyboard does",
-  "fix": "oss-invisible/core@9af29db0031c7ea867c255d11157ad5239ee8546",
-  "added": "2026-12-31"
  }
 ]
