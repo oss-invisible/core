@@ -7253,7 +7253,7 @@ var InjectedScript = class {
     return { indices: selectedOptions.map((option) => options.indexOf(option)),
              values: selectedOptions.map((option) => option.value) };
   }
-  fill(node, value) {
+  fill(node, value, always) {
     const element = this.retarget(node, "follow-label");
     if (!element)
       return "error:notconnected";
@@ -7273,7 +7273,6 @@ var InjectedScript = class {
         value = value.toLowerCase();
       if (kInputTypesToSetValue.has(type)) {
         value = value.trim();
-        input.focus();
         // MODIFIED by invisible_playwright: does not set the value. The engine
         // commits it through Firefox's user path (Page.setUserInput), which
         // refuses a malformed value before the page sees anything.
@@ -7283,7 +7282,7 @@ var InjectedScript = class {
     } else if (!element.isContentEditable) {
       throw this.createStacklessError("Element is not an <input>, <textarea> or [contenteditable] element");
     }
-    if (this._activelyFocused(element).activeElement === element || element.parentElement?.isContentEditable)
+    if (always || this._activelyFocused(element).activeElement === element || element.parentElement?.isContentEditable)
       this.selectText(element);
     return "needsinput";
   }

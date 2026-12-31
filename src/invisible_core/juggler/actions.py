@@ -1907,10 +1907,10 @@ class Actions:
         deadline = Deadline(timeout)
 
         def run(f, element, point):
-            self._reach_field(f, element, deadline)
+            self._reach_field(f, element, deadline, "injected.retarget(el, 'follow-label') || el")
             result = _heard("fill", self.inj.call(
-                f, "(injected, el, v) => injected.fill(el, v)",
-                {"objectId": element}, text, own_task=True))
+                f, "(injected, el, v, always) => injected.fill(el, v, always)",
+                {"objectId": element}, text, bool(opts.get("once")), own_task=True))
             if isinstance(result, dict) and "setUserInput" in result:
                 self.c.send("Page.setUserInput",
                             {"frameId": f, "objectId": element,
@@ -1946,7 +1946,7 @@ class Actions:
         "  const n = e.nodeName.toLowerCase();"
         "  return (n === 'input' || n === 'textarea') ? e.value : e.textContent; }")
 
-    def _reach_field(self, f, element, deadline: Deadline) -> None:
+    def _reach_field(self, f, element, deadline: Deadline, field: str = "el") -> None:
         """Focus a field, then wait the time a person takes before the first
         key, and longer while the field visibly changes.
 
@@ -1986,7 +1986,7 @@ class Actions:
                 raise EvaluationError("field: error:notconnected")
             return got
 
-        _heard("focus", self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
+        _heard("focus", self.inj.call(f, "(injected, el) => injected.focusNode(%s, true)" % field,
                                            {"objectId": element}, own_task=True))
         if self.typing_persona is None:
             return
