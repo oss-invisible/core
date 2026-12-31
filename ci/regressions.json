@@ -5246,7 +5246,7 @@
   ],
   "defect": "An action on the handle of a node the page had removed went on: it waited for its whole timeout, or sent the gesture to a node that was no longer in the document (F595)",
   "fix": "oss-invisible/core@0de4a4e711a8c2c74a4b57673e2fe2b083c15dbe",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#563",
   "added": "2026-12-31"
  }
 ]

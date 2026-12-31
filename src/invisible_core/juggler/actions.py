@@ -409,20 +409,20 @@ class Actions:
         the caller once would be stale the moment the page moved, which is
         precisely the case this loop exists to absorb.
 
-        ⛔ `element_id` IS THE ElementHandle CASE, and it changes exactly two
+        ⛔ `element_id` IS THE ElementHandle CASE, and it changes exactly three
         things. The node is not looked up again - a handle names one node, and
         re-querying the selector would be a different element with the same
-        description, which is not what `handle.click()` means - and the node is
-        NOT disposed at the end, because it belongs to the caller and disposing
-        it would destroy the handle they still hold.
+        description, which is not what `handle.click()` means. The node is NOT
+        disposed at the end, because it belongs to the caller and disposing it
+        would destroy the handle they still hold. And what says the node is GONE
+        ends the loop at once, `once` or not (`error:notconnected`, its world
+        destroyed, the engine's "detached"): a selector finds the node that took
+        its place, a handle names that one, and stock Playwright raises there.
 
         Everything else is deliberately shared: states, the point, the scroll,
         the hit-target check. A second loop for handles would be a second
         definition of "actionable" and a second click path, and two click paths
-        are two fingerprints. Only what says the node is GONE ends a handle's
-        loop at once, `once` or not (`error:notconnected`, its world destroyed,
-        the engine's "detached"): a selector finds the node that took its place,
-        a handle names that one, and stock Playwright raises there.
+        are two fingerprints.
         """
         f = frame_id or self.lifecycle.main_frame
         if f is None:
