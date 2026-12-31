@@ -7283,7 +7283,7 @@ var InjectedScript = class {
     } else if (!element.isContentEditable) {
       throw this.createStacklessError("Element is not an <input>, <textarea> or [contenteditable] element");
     }
-    if (this._activelyFocused(element).isFocused || element.parentElement?.isContentEditable)
+    if (this._activelyFocused(element).activeElement === element || element.parentElement?.isContentEditable)
       this.selectText(element);
     return "needsinput";
   }
