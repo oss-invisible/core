@@ -35,7 +35,7 @@ from .. import _floats
 from . import _pacing, _reach_by_wheel, waiting
 from .connection import ProtocolError, ReplyTimeout
 from .deadline import Deadline
-from .injected import ContextDestroyed, EvaluationError, WorldNotBorn
+from .injected import NODE_DETACHED, ContextDestroyed, EvaluationError, WorldNotBorn
 from ._motion import REPORT_PERIOD_MS
 from ._stroke import Stroke
 from .keyboard import BUTTON_MASK, Keyboard
@@ -45,7 +45,7 @@ from .keyboard import BUTTON_MASK, Keyboard
 #: because it is also the one that most often isn't true yet.
 ACTION_STATES = ["visible", "stable", "enabled"]
 #: What `Page.scrollIntoViewIfNeeded` says of a node the page has taken away, and the reason the loop gives for it.
-_NODE_GONE = (("Node is detached from document", "the node detached while I was using it"),
+_NODE_GONE = ((NODE_DETACHED, "the node detached while I was using it"),
               ("Node does not have a layout object", "the element has no quad (it isn't visible)"))
 
 
@@ -145,6 +145,14 @@ def _as_one_gesture(method):
         with gesture(self.session):
             return method(self, *args, **kwargs)
     return run
+
+
+def _heard(what: str, answer):
+    """What a call on the element answered, given back. The injected script's `error:` answers are raised, so nothing goes out
+    after them: `error:notconnected` starts a selector's loop over and ends a handle's (`Actions._retry`)."""
+    if isinstance(answer, str) and answer.startswith("error:"):
+        raise EvaluationError("%s: %s" % (what, answer))
+    return answer
 
 
 class Actions:
@@ -401,17 +409,20 @@ class Actions:
         the caller once would be stale the moment the page moved, which is
         precisely the case this loop exists to absorb.
 
-        ⛔ `element_id` IS THE ElementHandle CASE, and it changes exactly two
+        ⛔ `element_id` IS THE ElementHandle CASE, and it changes exactly three
         things. The node is not looked up again - a handle names one node, and
         re-querying the selector would be a different element with the same
-        description, which is not what `handle.click()` means - and the node is
-        NOT disposed at the end, because it belongs to the caller and disposing
-        it would destroy the handle they still hold.
+        description, which is not what `handle.click()` means. The node is NOT
+        disposed at the end, because it belongs to the caller and disposing it
+        would destroy the handle they still hold. And what says the node is GONE
+        ends the loop at once, `once` or not (`error:notconnected`, its world
+        destroyed, the engine's "detached"): a selector finds the node that took
+        its place, a handle names that one, and stock Playwright raises there.
 
         Everything else is deliberately shared: states, the point, the scroll,
-        the hit-target check, the retry on detachment. A second loop for handles
-        would be a second definition of "actionable" and a second click path,
-        and two click paths are two fingerprints.
+        the hit-target check. A second loop for handles would be a second
+        definition of "actionable" and a second click path, and two click paths
+        are two fingerprints.
         """
         f = frame_id or self.lifecycle.main_frame
         if f is None:
@@ -480,6 +491,8 @@ class Actions:
                     # user chooses it before moving the mouse, and only when the page says it is hidden: a page in front gets no command,
                     # and another page driven at the same time keeps its focus. A page that stays hidden waits as before.
                     result = self._states(f, element, now)
+                    if element_id is not None:
+                        _heard("elementStates", result.get("missing"))
                     if not result.get("ok"):
                         reason = "missing %s" % result.get("missing",
                                                             "a state")
@@ -532,12 +545,18 @@ class Actions:
                         point = moved
                     if later and point is not None:
                         result = self._states(f, element, ["stable"])
+                        if element_id is not None:
+                            _heard("elementStates", result.get("missing"))
                         if not result.get("ok"):
                             reason = "missing %s" % result.get("missing", "a state")
                             continue
                         point = self._center_point(f, element, position, deadline)
                     if point is None:
                         reason = "the element has no quad (it isn't visible)"
+                        # `force` asked for no check that would say the handle's node is gone, and a node that is gone has no quad:
+                        # the engine's scroll refuses it as detached. Of a node with no layout it says that, and the wait goes on.
+                        if force and element_id is not None and not once:
+                            self.inj.scroll_into_view(f, element)
                     elif trial:
                         # ⛔ TRIAL STOPS HERE, AND HERE IS THE ONLY PLACE IT CAN.
                         #
@@ -597,14 +616,14 @@ class Actions:
                 # the box again AFTER its click, and a click that submits a
                 # form destroys that world, so absorbing it there would click
                 # a second time on the next page. There it is the caller's.
-                if acting:
+                if acting or element_id is not None:
                     raise
                 reason = "the frame navigated while the element was resolved"
             except EvaluationError as e:
                 # ⛔ "notconnected" means the node disappeared BETWEEN the
                 # resolution and the use: it's the case the loop exists to
                 # absorb, not a failure. Everything else propagates.
-                if "notconnected" not in str(e):
+                if "notconnected" not in str(e) or element_id is not None:
                     raise
                 reason = "the node detached while I was using it"
             except ReplyTimeout as e:
@@ -621,7 +640,7 @@ class Actions:
                 # same two sentences as `error:notconnected` and `error:notvisible`. Any other refusal is the caller's, and so are
                 # these two for a client that tries once: Selenium's stale element is the engine's sentence.
                 gone = next((said for text, said in _NODE_GONE if text in str(e)), None)
-                if acting or once or gone is None:
+                if acting or once or gone is None or (element_id is not None and NODE_DETACHED in str(e)):
                     raise
                 reason = gone
             except WrongHitTarget as e:
@@ -1136,29 +1155,30 @@ class Actions:
         element, and imposing the pointer states would time out an action
         that would have succeeded. Playwright does the same."""
         def run(f, element, point):
-            return self.inj.call(
+            return _heard("focus", self.inj.call(
                 f, "(injected, el) => injected.focusNode(el, true)",
-                {"objectId": element}, own_task=True)
+                {"objectId": element}, own_task=True))
         return self._retry(selector, run, states=[], timeout=timeout, frame_id=frame_id,
                            element_id=element_id, needs_point=False, **opts)
 
     def blur(self, selector: str, *, timeout: Optional[float] = 30.0,
              frame_id: Optional[str] = None, **opts):
         def run(f, element, point):
-            return self.inj.call(
+            answer = self.inj.call(
                 f, "(injected, el) => injected.blurNode(el)",
                 {"objectId": element}, own_task=True)
+            # A caller's handle is Selenium's `clear`, blurred after its text is gone: it keeps the answer it had.
+            return answer if opts.get("element_id") else _heard("blur", answer)
         return self._retry(selector, run, states=[], timeout=timeout, frame_id=frame_id,
                            needs_point=False, **opts)
 
     def select_text(self, selector: str, *, timeout: Optional[float] = 30.0,
                     frame_id: Optional[str] = None, **opts):
         def run(f, element, point):
-            r = self.inj.call(f, "(injected, el) => injected.selectText(el)",
-                              {"objectId": element}, own_task=True)
-            if isinstance(r, str) and r.startswith("error:"):
-                raise EvaluationError("selectText: %s" % r)
-            return r
+            # `selectText` does not look: the same call asks whether the node is still in its document.
+            return _heard("selectText", self.inj.call(
+                f, "(injected, el) => el.isConnected ? injected.selectText(el) : 'error:notconnected'",
+                {"objectId": element}, own_task=True))
         return self._retry(selector, run, states=["visible"],
                            timeout=timeout, frame_id=frame_id, **opts)
 
@@ -1195,11 +1215,11 @@ class Actions:
             if not target:
                 raise EvaluationError("selectOptions: error:notconnected")
             try:
-                r = self.inj.call(
-                    f, "(injected, el, o, ...nodes) => injected.selectOptions(el, [...nodes, ...o])",
-                    {"objectId": target}, wanted, *nodes)
-                if isinstance(r, str) and r.startswith("error:"):
-                    raise EvaluationError("selectOptions: %s" % r)
+                # `selectOptions` does not look either.
+                r = _heard("selectOptions", self.inj.call(
+                    f, "(injected, el, o, ...nodes) => el.isConnected ? injected.selectOptions(el, [...nodes, ...o]) "
+                       ": 'error:notconnected'",
+                    {"objectId": target}, wanted, *nodes))
                 self.c.send("Page.selectOptions",
                             {"frameId": f, "objectId": target,
                              "indices": r["indices"]},
@@ -1247,8 +1267,8 @@ class Actions:
         leaves it to the session's hand, as `keyboard.press` does.
         """
         def run(f, element, point):
-            self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
-                          {"objectId": element}, own_task=True)
+            _heard("focus", self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
+                                               {"objectId": element}, own_task=True))
             self.keyboard.press(key, dwell_ms=dwell_ms)
             return key
         return self._retry(selector, run,
@@ -1888,11 +1908,9 @@ class Actions:
 
         def run(f, element, point):
             self._reach_field(f, element, deadline)
-            result = self.inj.call(
+            result = _heard("fill", self.inj.call(
                 f, "(injected, el, v) => injected.fill(el, v)",
-                {"objectId": element}, text, own_task=True)
-            if isinstance(result, str) and result.startswith("error:"):
-                raise EvaluationError("fill: %s" % result)
+                {"objectId": element}, text, own_task=True))
             if isinstance(result, dict) and "setUserInput" in result:
                 self.c.send("Page.setUserInput",
                             {"frameId": f, "objectId": element,
@@ -1968,8 +1986,8 @@ class Actions:
                 raise EvaluationError("field: error:notconnected")
             return got
 
-        self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
-                      {"objectId": element}, own_task=True)
+        _heard("focus", self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
+                                           {"objectId": element}, own_task=True))
         if self.typing_persona is None:
             return
         from ._behaviour import plan_hesitation

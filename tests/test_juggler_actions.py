@@ -407,7 +407,7 @@ def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
     (lambda a: a.blur("#x"),
      ["(injected, el) => injected.blurNode(el)"]),
     (lambda a: a.select_text("#x"),
-     ["(injected, el) => injected.selectText(el)"]),
+     ["(injected, el) => el.isConnected ? injected.selectText(el) : 'error:notconnected'"]),
     (lambda a: a.press("#x", "Enter"),
      ["(injected, el) => injected.focusNode(el, true)"]),
     (lambda a: a.fill("#d", "2026-01-15"),
