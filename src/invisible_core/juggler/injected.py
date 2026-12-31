@@ -45,7 +45,6 @@ from __future__ import annotations
 import contextlib
 import json
 import pathlib
-import re
 import threading
 from collections import OrderedDict
 from typing import Any, Callable, Optional
@@ -155,10 +154,6 @@ NOT_ATTACHED = "Element is not attached to the DOM"
 #: its document.
 NODE_UNKNOWN = "Cannot find object with id"
 NODE_DETACHED = "Node is detached from document"
-#: And of a command that waited on the root of a frame of another site when the root left (the frame removed or its process
-#: gone): `SimpleChannel.dispose` on the channel a page gives each root (`ContentMux`). The whole sentence: other things are
-#: disposed too, and are not said this way.
-ROOT_GONE = re.compile(r'Failed "\w+": browser::page\[[^\]]+\](?:/root-\d+|(?:/\d+){3}) is disposed\.')
 
 #: What every call that looks inside a root runs first: the root is judged
 #: before anything is resolved against it, on every turn, in the same command
