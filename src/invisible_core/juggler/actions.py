@@ -1177,7 +1177,7 @@ class Actions:
         def run(f, element, point):
             # `selectText` does not look: the same call asks whether the node is still in its document.
             return _heard("selectText", self.inj.call(
-                f, "(injected, el) => el.isConnected ? (injected.focusNode(el), injected.selectText(el)) : 'error:notconnected'",
+                f, "(injected, el) => el.isConnected ? injected.selectText(el) : 'error:notconnected'",
                 {"objectId": element}, own_task=True))
         return self._retry(selector, run, states=["visible"],
                            timeout=timeout, frame_id=frame_id, **opts)

@@ -7283,7 +7283,8 @@ var InjectedScript = class {
     } else if (!element.isContentEditable) {
       throw this.createStacklessError("Element is not an <input>, <textarea> or [contenteditable] element");
     }
-    this.selectText(element);
+    if (this._activelyFocused(element).isFocused || element.parentElement?.isContentEditable)
+      this.selectText(element);
     return "needsinput";
   }
   selectText(node) {
@@ -7293,14 +7294,17 @@ var InjectedScript = class {
     if (element.nodeName.toLowerCase() === "input") {
       const input = element;
       input.select();
+      input.focus();
       return "done";
     }
     if (element.nodeName.toLowerCase() === "textarea") {
       const textarea = element;
       textarea.selectionStart = 0;
       textarea.selectionEnd = textarea.value.length;
+      textarea.focus();
       return "done";
     }
+    element.focus();
     const range = element.ownerDocument.createRange();
     range.selectNodeContents(element);
     const selection = element.ownerDocument.defaultView.getSelection();
