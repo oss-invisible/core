@@ -379,7 +379,7 @@ class Hand:
                 self._line.append(me)
             sleeps = waiting.Sleeps(self._turn)
             while self._line[0] != me:
-                if time.monotonic() >= self._free_at:
+                if time.monotonic() >= self._free_at or not self.down.get(self._line[0], lambda: True)():
                     self.let_go(self._line[0])
                 elif deadline.passed():
                     self._line.remove(me)

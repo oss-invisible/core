@@ -9,6 +9,7 @@ import pytest
 from invisible_core.juggler import keyboard, waiting
 from invisible_core.juggler._behaviour import PageActs
 from invisible_core.juggler.actions import Actions
+from invisible_core.juggler.connection import Connection
 from invisible_core.juggler.deadline import Deadline
 
 pytestmark = pytest.mark.timeout(60)    # only bounds a hang
@@ -73,6 +74,7 @@ class _Wire:
 
     def __init__(self):
         self.sent = []
+        self._lock, self._pending, self._ended_sessions = threading.Lock(), {}, set()   # what `_end_session` records in
 
     def send(self, method, params=None, *, session=None, timeout=None):
         self.sent.append((session, (params or {}).get("type") or method))
@@ -168,4 +170,21 @@ def test_a_page_that_keeps_something_down_and_says_no_more_loses_the_hand(monkey
     other = _meanwhile(monkeypatch, lambda: b.move(1, 1))
     assert "b" not in [session for session, _ in wire.sent]
     other.join()
+    assert wire.sent[-1][0] == "b"
+
+
+def test_a_page_born_after_the_only_other_one_closed_is_not_brought_to_the_front():
+    hand, wire = keyboard.Hand(), _Wire()
+    Actions(wire, "a", None, wire, acts=PageActs(1), hand=hand)
+    Connection._end_session(wire, "a")
+    Actions(wire, "b", None, wire, acts=PageActs(1), hand=hand).move(1, 1)
+    assert wire.sent == [("b", "mousemove")]
+
+
+def test_the_hand_left_with_a_page_that_closed_is_free(monkeypatch):
+    monkeypatch.setattr(keyboard, "SILENT_S", 3600)      # only the close can let go: without it the join hangs and the test fails
+    wire, (a, b) = _pages(keyboard.Hand())
+    a.mouse_down()
+    Connection._end_session(wire, "a")
+    _meanwhile(monkeypatch, lambda: b.move(1, 1)).join()
     assert wire.sent[-1][0] == "b"
