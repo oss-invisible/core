@@ -291,6 +291,12 @@ class Pacer:
             if last and not self._emit_last:
                 self._i = n
                 break
+            # The point between two visits of one pixel may have been dropped: a mouse that has not moved by a pixel reports
+            # nothing, as Firefox has it (`LastMouseMoveData::ShouldIgnoreMouseMoveOf`, widget/windows/nsWindow.cpp).
+            if (self._last_emit is not None and not ev.is_wheel
+                    and (round(ev.x), round(ev.y)) == (round(self._ref[0]), round(self._ref[1]))):
+                self._advance()
+                continue
             return (EMIT, ev)
         return (DONE, None)
 

@@ -153,6 +153,16 @@ def test_one_overslept_sample_is_still_dropped_and_the_plan_still_ends_on_time()
         "the plan overran: %.3f s past its last deadline" % (clock.now() - last_planned))
 
 
+@pytest.mark.parametrize("after", [[Ev(264, 430, 219)], []], ids=["and on", "and ends"])
+def test_a_point_dropped_between_two_on_one_pixel_leaves_one_report(after):
+    """A mouse that has not moved by a pixel reports nothing: Firefox on Windows drops such a message. The plan goes away from a
+    pixel and comes back to it (the one of seed 4251 to a button); a machine 16 ms late drops the point between, and the pixel
+    would reach the page twice in a row. On time, all of them go."""
+    evs = [Ev(224, 433, 218), Ev(240, 433, 217), Ev(248, 433, 218)] + after
+    assert [(ev.x, ev.y) for ev, _ in run(evs, Clock())] == [(ev.x, ev.y) for ev in evs]
+    assert [(ev.x, ev.y) for ev, _ in run(evs, Clock(drift=0.016))] == [(433, 218)] + [(ev.x, ev.y) for ev in after]
+
+
 def test_the_reach_covers_the_same_time_when_the_plan_is_sampled_more_often():
     """⛔ A ceiling counted in samples shrinks when the samples get closer. At
     the report period, two steps are 16 ms of movement: a machine that wakes
