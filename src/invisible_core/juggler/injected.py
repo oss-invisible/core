@@ -277,7 +277,7 @@ class PendingRemote:
         except ReplyTimeout:
             raise
         except ProtocolError as exc:
-            gone = self._injected._context_gone(exc, self._reply.method, self._context)
+            gone = self._injected._context_gone(exc, self._context)
             if gone is None:
                 raise
             raise gone from exc
@@ -539,20 +539,18 @@ class InjectedScript:
         except ReplyTimeout:
             raise
         except ProtocolError as exc:
-            gone = self._context_gone(exc, method, params.get("executionContextId"))
+            gone = self._context_gone(exc, params.get("executionContextId"))
             if gone is None:
                 raise
             raise gone from exc
 
-    def _context_gone(self, exc: Exception, method: str, context: Any) -> Optional[ContextDestroyed]:
+    def _context_gone(self, exc: Exception, context: Any) -> Optional[ContextDestroyed]:
         """`ContextDestroyed` when `exc` is the engine's answer for a context that has gone, which leaves the registry here;
         None for any other refusal."""
         if not any(shape in str(exc) for shape in _CONTEXT_GONE):
             return None
         self._forget_context(context)
-        return ContextDestroyed(
-            "Execution context was destroyed, most likely because of a "
-            "navigation (%s, context %s)" % (method, context))
+        return ContextDestroyed("Execution context was destroyed, most likely because of a navigation")
 
     def _forget_context(self, context: Any) -> None:
         # The walk and the pops in one hold: a world announced under the same
@@ -650,8 +648,7 @@ class InjectedScript:
                     if self._page_gone:
                         break           # raised below: only the registry is read under the guard
                     if frame_id in self._gone:
-                        raise FrameDetached("Frame was detached: %s is not attached "
-                                            "to the page" % frame_id)
+                        raise FrameDetached("Frame was detached")
                     if key in self.contexts:
                         return self.contexts[key]
                     if deadline.passed():
