@@ -13,7 +13,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 served = load("port_release").served
 
 
-@pytest.mark.parametrize("pref", ["network.http.happy_eyeballs_enabled"])
+@pytest.mark.parametrize("pref", ["network.http.happy_eyeballs_enabled", "dom.fetch.streaming_upload"])
 def test_a_session_is_born_with_the_pref_of_the_rollout(pref):
     assert translate_profile_to_prefs(generate_profile(1), timezone="America/New_York").get(pref) is True
 

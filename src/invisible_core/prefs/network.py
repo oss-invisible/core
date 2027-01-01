@@ -40,6 +40,8 @@ class Rollout(NamedTuple):
 ROLLOUTS = (
     Rollout("happy-eyeballs-release-rollout", "network.http.happy_eyeballs_enabled", True, 10000,
             "release channel, Firefox 157 or later", "2026-09-28", "2026-12-26", "162.0.2"),
+    Rollout("fetch-streaming-upload-rollout", "dom.fetch.streaming_upload", True, 10000,
+            "release channel, Firefox 159 or later, pref not set by the user", "2026-11-02", "2027-01-01", "162.0.2"),
 )
 
 BASELINE = (
