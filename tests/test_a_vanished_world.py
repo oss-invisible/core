@@ -32,7 +32,7 @@ from invisible_core.juggler import PageActs, deadline
 from invisible_core.juggler.actions import Actions, ElementNotActionable
 from invisible_core.juggler.connection import EventListeners, ProtocolError
 from invisible_core.juggler.injected import (
-    CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, InjectedScript)
+    CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, EvaluationError, InjectedScript)
 
 pytestmark = pytest.mark.unit
 
@@ -179,20 +179,48 @@ def test_the_action_loop_starts_over_when_the_world_goes_during_resolution():
     assert acted == ["element"]
 
 
-def test_the_action_loop_does_not_act_twice_when_the_world_goes_after_acting():
+@pytest.mark.parametrize("gone", [ContextDestroyed("Execution context was destroyed"),
+                                  ProtocolError("Runtime.callFunction: Cannot find object with id = 7")])
+def test_a_check_does_not_click_twice_when_its_click_takes_the_world_away(monkeypatch, gone):
     """`check` reads the box after its click; a click that submits a form
-    destroys that world. Starting over there would click on the next page."""
+    destroys that world. Starting over there would click on the next page.
+    Playwright says the element is not attached (`_setChecked`, `isChecked`)."""
+    clicked = []
+    actions = _actions(_Resolver())
+
+    def element_state(frame, element, state):
+        if clicked:
+            raise gone
+        return False
+
+    actions.inj.element_state = element_state
+    monkeypatch.setattr(actions, "_act_on_target", lambda *a, **kw: clicked.append("click"))
+    retry = actions._retry
+    monkeypatch.setattr(actions, "_retry", lambda selector, run, **how: retry(selector, run, needs_point=False, states=["visible"],
+                                                                              timeout=how["timeout"]))
+    with pytest.raises(EvaluationError, match="not attached"):
+        actions.check("#b", timeout=5)
+    assert clicked == ["click"]
+
+
+def test_what_was_done_to_an_element_of_a_document_that_left_is_done_again_in_the_next():
+    """A `fill` that the page reloads under: the field it wrote in is gone, and Playwright fills the one of the next document
+    (`evaluateInUtility` answers `error:notconnected`, and the selector starts over). A handle names the one that is gone."""
     acted = []
 
     def run(f, element, point):
         acted.append(element)
-        raise ContextDestroyed("Execution context was destroyed")
+        if len(acted) == 1:
+            raise ContextDestroyed("Execution context was destroyed")
+        return "done"
 
     actions = _actions(_Resolver())
+    assert actions._retry("#b", run, states=["visible"], needs_point=False, timeout=5) == "done"
+    assert len(acted) == 2
+    del acted[:]
     with pytest.raises(ContextDestroyed):
-        actions._retry("#b", run, states=["visible"], needs_point=False,
-                       timeout=5)
-    assert acted == ["element"]
+        actions._retry("<element>", run, states=["visible"], needs_point=False, timeout=5, element_id="E")
+    assert acted == ["E"]
 
 
 class _Box:

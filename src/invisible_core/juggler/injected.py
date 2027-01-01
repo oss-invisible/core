@@ -51,7 +51,7 @@ from typing import Any, Callable, Optional
 
 from . import waiting
 from .connection import TARGET_GONE, PendingReply, ProtocolError, ReplyTimeout, TargetClosedError
-from .deadline import Deadline
+from .deadline import Deadline, within
 from .protocol import COMMANDS
 
 # The parameters the engine of this package's mirror declares for a call. An engine refuses a
@@ -154,8 +154,11 @@ NOT_ATTACHED = "Element is not attached to the DOM"
 #: its document.
 NODE_UNKNOWN = "Cannot find object with id"
 NODE_DETACHED = "Node is detached from document"
-#: The look of `check_hit_target`, and of the pause of a hand (`Actions._pause_question`), which does not wait for it.
+#: The look of `check_hit_target`, and of a hand on its way (`Actions._looks_at`), which does not wait for it.
 CHECK_HIT_TARGET_JS = "(injected, el, x, y) => injected.checkHitTarget(el, {x, y})"
+#: The same look for an action with `force`: is the point still in the element's box, whatever covers it?
+CHECK_BOX_JS = ("(injected, el, x, y) => { const box = el.getBoundingClientRect(); return !el.isConnected || x < box.left"
+                " || x > box.right || y < box.top || y > box.bottom ? 'the element moved' : 'done'; }")
 
 #: What every call that looks inside a root runs first: the root is judged
 #: before anything is resolved against it, on every turn, in the same command
@@ -601,12 +604,13 @@ class InjectedScript:
                 if deadline.passed():
                     raise
 
-    def context_id(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
+    def context_id(self, frame_id: str, *, timeout: Optional[float] = None) -> str:
         """The context of the frame's utility world, waited for as long as the caller says, None for as long as it takes.
 
         The stock driver has no limit of its own on this wait (`Frame.context` in `frames.ts`): the command's time ends
         it, so a command passes what is left of its own. A limit of 10 s here, until 80, failed commands of 30 s and of
         no limit on a host whose CPU was full."""
+        timeout = within(timeout)
         context = self._world(frame_id, UTILITY_WORLD, Deadline(timeout))
         if context is None:
             worlds = self._worlds_seen(frame_id)
@@ -748,7 +752,7 @@ class InjectedScript:
         return (response or {}).get("result") or {}
 
     def evaluate(self, frame_id: str, expression: str, *,
-                by_value: bool = True, timeout: Optional[float] = 30.0) -> Any:
+                by_value: bool = True, timeout: Optional[float] = None) -> Any:
         """An expression in the frame's utility world, made again in the
         frame's current world if the one it was aimed at has gone."""
         def attempt(deadline):
@@ -772,7 +776,7 @@ class InjectedScript:
             timeout=timeout, on_done=on_done))
 
     def call(self, frame_id: str, declaration: str, *arguments,
-             by_value: bool = True, timeout: Optional[float] = 30.0,
+             by_value: bool = True, timeout: Optional[float] = None,
              repeatable: bool = True, own_task: bool = False, lands_on: Optional[str] = None) -> Any:
         """`declaration` is a JS declaration; the FIRST argument passed
         is always the InjectedScript, the way the driver does it.
@@ -819,11 +823,11 @@ class InjectedScript:
             r = self.in_current_world(attempt, timeout=timeout)
         return r.get("value") if by_value else r.get("objectId")
 
-    def handle(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
+    def handle(self, frame_id: str, *, timeout: Optional[float] = None) -> str:
         """The objectId of the frame's InjectedScript (`_script`)."""
         return self._script(frame_id, timeout=timeout)[1]
 
-    def _script(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> tuple:
+    def _script(self, frame_id: str, *, timeout: Optional[float] = None) -> tuple:
         """`(context, objectId)` of the frame's InjectedScript, built once per
         world it lives in. The two come together: read apart, the other thread
         can drop the entry in between.
@@ -933,7 +937,7 @@ class InjectedScript:
                 selector, {"objectId": root})
 
     def evaluate_in_caller(self, frame_id: str, expression: str, *,
-                           by_value: bool = True, timeout: Optional[float] = 30.0,
+                           by_value: bool = True, timeout: Optional[float] = None,
                            repeatable: bool = False, on_done: Optional[Callable] = None):
         """Evaluate the CALLER's code, in the caller's world [B322].
 
@@ -972,7 +976,7 @@ class InjectedScript:
         return attempt(Deadline(timeout))
 
     def evaluate_in_caller_remote(self, frame_id: str, expression: str, *,
-                                  timeout: Optional[float] = 30.0) -> dict:
+                                  timeout: Optional[float] = None) -> dict:
         """The caller's expression in the caller's world, answered as the
         engine's WHOLE RemoteObject (`objectId`, `type`, `subtype`, or a value).
 
@@ -987,7 +991,7 @@ class InjectedScript:
                                expression, by_value=False, timeout=deadline.left())
 
     def poll_in_caller(self, frame_id: str, expression: str, *,
-                       timeout: Optional[float] = 30.0) -> Optional[dict]:
+                       timeout: Optional[float] = None) -> Optional[dict]:
         """One turn of a wait on the caller's predicate in its world: the
         engine's RemoteObject when the value is truthy as JavaScript judges it
         (`js_truthy`), None when it is not: a turn of `wait_for_function`.
@@ -1062,7 +1066,7 @@ class InjectedScript:
         if rect is not None:
             params["rect"] = rect
         self.c.send("Page.scrollIntoViewIfNeeded", params,
-                    session=self.session)
+                    session=self.session, timeout=None)
 
     def scroll_element(self, frame_id: str, element: str, align: str) -> None:
         """Scroll the whole element to `align` ("end", "center" or "start") on both axes, instantly, whether or not it is in view:
@@ -1149,7 +1153,7 @@ class InjectedScript:
 
     def read_match(self, frame_id: str, selector: str, what: str, *args,
                    strict: bool = False,
-                   timeout: Optional[float] = 30.0) -> tuple:
+                   timeout: Optional[float] = None) -> tuple:
         """One of `_READS` on the element `selector` matches NOW:
         `(True, value)`, or `(False, None)` when nothing matches.
 
@@ -1180,7 +1184,7 @@ class InjectedScript:
                       else value)
 
     def read_all(self, frame_id: str, selector: str, what: str, *args,
-                 timeout: Optional[float] = 30.0) -> list:
+                 timeout: Optional[float] = None) -> list:
         """One of `_READS_OF_EVERY_MATCH` on every element `selector` matches NOW, in
         document order (`locator.all_inner_texts()`, `all_text_contents()`).
 
@@ -1382,7 +1386,7 @@ class InjectedScript:
                     return frame_id
         return None
 
-    def json_value_in(self, frame_id: str, world: str, element: str, *, timeout: Optional[float] = 30.0):
+    def json_value_in(self, frame_id: str, world: str, element: str, *, timeout: Optional[float] = None):
         """The value of an objectId, asked in the world it belongs to.
 
         ⛔ An objectId is resolved inside the context it is given, so a handle
@@ -1406,7 +1410,7 @@ class InjectedScript:
         return r.get("value")
 
     def adopt(self, frame_id: str, element: Optional[str] = None, *,
-              into: Optional[str] = None, timeout: Optional[float] = 30.0):
+              into: Optional[str] = None, timeout: Optional[float] = None):
         """Move an objectId from the page's own world into the utility world.
 
         ⛔ AN objectId IS NOT PORTABLE BETWEEN WORLDS. Every other method here
@@ -1457,14 +1461,14 @@ class InjectedScript:
     # invisible_selenium's and invisible_puppeteer's copies until this module
     # moved into the core.)
 
-    def caller_context(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
+    def caller_context(self, frame_id: str, *, timeout: Optional[float] = None) -> str:
         """The id of the caller's world for a frame [B322], made the first time it
         is asked for in a document (`_world`).
 
         Until firefox-49 the caller's code ran in the page's own context, the one
         with the empty name; nothing here asks for that one any more.
         """
-        context = self._world(frame_id, CALLER_WORLD, Deadline(timeout))
+        context = self._world(frame_id, CALLER_WORLD, Deadline(within(timeout)))
         if context is None:
             raise TimeoutError(
                 "the caller's world never appeared for frame %s. Worlds seen: %s"
@@ -1473,7 +1477,7 @@ class InjectedScript:
 
     def evaluate_raw(self, context_id: str, expression: str, *,
                      by_value: bool = False,
-                     timeout: Optional[float] = 30.0) -> dict:
+                     timeout: Optional[float] = None) -> dict:
         """`Runtime.evaluate` in a given context, returning the raw
         RemoteObject, as `call_raw` does for a function. Through `_send_in`
         like every command aimed at a context, so a context that has gone is
@@ -1485,7 +1489,7 @@ class InjectedScript:
             timeout=timeout))
 
     def call_raw(self, context_id: str, declaration: str, args: list, *,
-                 by_value: bool = False, timeout: Optional[float] = 30.0, own_task: bool = False) -> dict:
+                 by_value: bool = False, timeout: Optional[float] = None, own_task: bool = False) -> dict:
         """`Runtime.callFunction` in a given context, returning the raw
         RemoteObject (`value`, or `objectId` plus `type`/`subtype`).
 

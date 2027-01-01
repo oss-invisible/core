@@ -59,7 +59,10 @@ def test_every_point_carries_its_stroke_and_its_instant(monkeypatch):
     moves = _mouse(engine)
     assert [p["type"] for p in moves] == ["mousemove"] * len(PATH)
     assert [(p["x"], p["y"]) for p in moves] == [(e.x, e.y) for e in PATH]
-    assert [p["at"] for p in moves] == [e.t_ms for e in PATH]
+    # Every instant of the plan, after the pause of a hand that does not move on the page's answer (F584).
+    start = moves[0]["at"] - PATH[0].t_ms
+    assert 20.0 <= start <= 60.0
+    assert [p["at"] - start for p in moves] == pytest.approx([e.t_ms for e in PATH])
     assert len({p["stroke"] for p in moves}) == 1
     assert a.position == (PATH[-1].x, PATH[-1].y)
 

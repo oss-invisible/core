@@ -17,13 +17,18 @@ deadline, declared in a signature, and are not calls.
 from __future__ import annotations
 
 import ast
+import os
+import time
+from inspect import Parameter, signature
 from pathlib import Path
 
 import pytest
 
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.keyboard import Hand
-from invisible_core.juggler.deadline import Deadline
+from invisible_core.juggler.connection import Connection, ReplyTimeout
+from invisible_core.juggler.deadline import command, within
+from invisible_core.juggler.injected import InjectedScript
 
 pytestmark = pytest.mark.unit
 
@@ -66,14 +71,52 @@ def _actions():
     return actions
 
 
-def test_a_quad_read_waits_for_what_is_left_of_the_actions_deadline():
-    actions = _actions()
-    actions._center_point("F1", "E1", deadline=Deadline(20.0))
-    (bound,) = actions.c.timeouts
-    assert 19.0 < bound <= 20.0
+def test_every_reply_waits_for_what_is_left_of_the_command():
+    with command(20.0):
+        assert 19.0 < within(None) <= 20.0
+        assert within(3.0) == 3.0
+        with command(1.0):                 # a command inside a command has the outer one's time
+            assert 19.0 < within(None) <= 20.0
+    assert within(None) is None and within(3.0) == 3.0
 
 
 def test_a_quad_read_without_a_deadline_has_no_bound_of_its_own():
     actions = _actions()
     assert actions._center_point("F1", "E1") == (5.0, 5.0)
     assert actions.c.timeouts == [None]
+
+
+def test_a_reply_that_never_comes_ends_with_the_command_and_not_before(monkeypatch):
+    """The one wait for a reply, `PendingReply.wait`: every command of every client goes through it."""
+    engine_reads, writes = os.pipe()
+    reads, _engine_writes = os.pipe()
+    connection = Connection(writes, reads)
+    try:
+        began = time.monotonic()
+        with command(0.2), pytest.raises(ReplyTimeout):
+            connection.send("Page.adoptNode", {}, "S", timeout=None)
+        assert 0.15 <= time.monotonic() - began < 2.0
+        # A client whose original waits however long it takes: its time bounds its own pauses, and no reply.
+        with command(0.0, cuts=False), pytest.raises(ReplyTimeout):
+            began = time.monotonic()
+            connection.send("Page.adoptNode", {}, "S", timeout=0.3)
+        assert time.monotonic() - began >= 0.25
+    finally:
+        os.close(_engine_writes)
+        os.close(engine_reads)
+
+
+def test_the_hands_own_time_is_not_the_callers():
+    with command(0.5) as limit:
+        limit.give(3.0)
+        assert 3.0 < within(None) <= 3.5
+    with command(None) as limit:
+        limit.give(3.0)
+        assert within(None) is None
+
+
+def test_the_injected_client_has_no_bound_of_its_own():
+    """A default of 30 s ended `evaluate` on a page that was busy for 33, where Playwright waits (F642)."""
+    bounded = [name for name, member in vars(InjectedScript).items() if callable(member) and not name.startswith("__")
+               and "timeout" in signature(member).parameters and signature(member).parameters["timeout"].default not in (None, Parameter.empty)]
+    assert bounded == []

@@ -9,7 +9,7 @@ import pytest
 from invisible_core.juggler import keyboard
 from invisible_core.juggler._behaviour import PageActs
 from invisible_core.juggler.actions import Actions
-from invisible_core.juggler.deadline import Deadline
+from invisible_core.juggler.deadline import command
 
 pytestmark = pytest.mark.timeout(60)    # only bounds a hang
 
@@ -41,14 +41,8 @@ def held_by_another():
     other.join()
 
 
-def test_a_take_with_the_time_of_its_action_raises_when_it_is_over(held_by_another):
-    with pytest.raises(TimeoutError):
-        held_by_another.take(deadline=Deadline(0.05))
-
-
-def test_a_take_without_one_is_bounded_by_the_time_of_the_command(held_by_another):
-    with held_by_another.kept():
-        held_by_another.keeping[threading.get_ident()] = Deadline(0.05)
+def test_a_take_is_bounded_by_the_time_of_the_command(held_by_another):
+    with held_by_another.kept(), command(0.05):
         with pytest.raises(TimeoutError):
             held_by_another.take()
 

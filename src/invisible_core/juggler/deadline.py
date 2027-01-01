@@ -10,18 +10,27 @@ slice instead of doing the subtraction itself.
 """
 from __future__ import annotations
 
+import threading
 import time
-from typing import Optional
+from contextlib import contextmanager
+from typing import Iterator, Optional
 
 
 class Deadline:
     """`seconds` from now, or never when `seconds` is None."""
 
-    __slots__ = ("seconds", "_start")
+    __slots__ = ("seconds", "_start", "cuts")
 
-    def __init__(self, seconds: Optional[float]) -> None:
+    def __init__(self, seconds: Optional[float], cuts: bool = True) -> None:
         self.seconds = seconds
+        #: Whether it ends the waits for the engine's replies too (`within`), when it is the time of a command.
+        self.cuts = cuts
         self._start = time.monotonic()
+
+    def give(self, seconds: float) -> None:
+        """The hand worked `seconds` (a path, a press, a text): they are its own and not the caller's, whose time is as long as before."""
+        if self.seconds is not None:
+            self.seconds += seconds
 
     def _remaining(self) -> float:
         """The budget minus the time elapsed since the deadline was made.
@@ -63,3 +72,31 @@ class Deadline:
         if self.seconds is None:
             return to_moment
         return min(to_moment, self._remaining())
+
+
+_THREAD = threading.local()
+
+
+def running() -> Deadline:
+    """The time of the command this thread runs, one with no limit outside a command."""
+    return getattr(_THREAD, "command", None) or Deadline(None)
+
+
+@contextmanager
+def command(seconds: Optional[float], cuts: bool = True) -> Iterator[Deadline]:
+    """The block is one command of a caller who gave it `seconds`: the limit of everything in it, replies included, as the one timer of
+    Playwright's `Progress` races every wait of a call. ⛔ THERE IS ONE, MADE WHERE THE CALL ARRIVES: a block inside a block has the
+    outer one's. `cuts` False is for a client whose original waits for a reply however long it takes."""
+    outer = getattr(_THREAD, "command", None)
+    _THREAD.command = outer or Deadline(seconds, cuts)
+    try:
+        yield _THREAD.command
+    finally:
+        _THREAD.command = outer
+
+
+def within(timeout: Optional[float]) -> Optional[float]:
+    """How long a reply may be waited for: `timeout`, or what is left of the running command when that is less."""
+    time_ = running()
+    left = time_.left() if time_.cuts else None
+    return timeout if left is None else left if timeout is None else min(timeout, left)

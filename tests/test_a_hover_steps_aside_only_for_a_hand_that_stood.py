@@ -46,13 +46,22 @@ def _moves(engine):
     return [(t, (p["x"], p["y"])) for t, method, p in engine.sent if method == "Page.dispatchMouseEvent"]
 
 
-@pytest.mark.parametrize("session_seed", [4242, None])
-def test_a_path_that_ended_half_a_pixel_away_is_not_followed_by_a_step_aside(monkeypatch, session_seed):
-    page, engine = _hovering(monkeypatch, session_seed=session_seed)
-    page._mouse_event("mousemove", (170.5, 120.0))
-    del engine.sent[:]
-    page.hover("#x", position=POINT, walked=True)
-    assert [at for _t, at in _moves(engine)] == [POINT]
+class _Walker:
+    """A client's cursor whose path ends half a pixel away from the point."""
+
+    def __init__(self, page):
+        self.page = page
+
+    def walk(self, point):
+        self.page._mouse_event("mousemove", (point[0] + 0.5, point[1]))
+        return 1
+
+
+def test_a_path_that_ended_half_a_pixel_away_is_not_followed_by_a_step_aside(monkeypatch):
+    page, engine = _hovering(monkeypatch, session_seed=4242)
+    page.cursor = _Walker(page)
+    page.hover("#x", position=POINT)
+    assert [at for _t, at in _moves(engine)] == [(170.5, 120.0), POINT]
 
 
 def test_a_hand_that_stood_still_moves_beside_and_back_at_two_instants_a_report_apart(monkeypatch):
@@ -77,19 +86,18 @@ def test_without_a_persona_the_hand_jumps_beside_and_back(monkeypatch):
 def test_a_second_attempt_is_a_hand_that_stood_still(monkeypatch):
     """Covered at the first attempt: the walk reached the cover, and a move onto the same pixel would reach nobody."""
     page, engine = _hovering(monkeypatch, session_seed=4242)
-    verdicts = iter(["covered by a banner"])
-    monkeypatch.setattr(page, "hit_target", lambda f, element, point: next(verdicts, "done"))
+    page.cursor = _Walker(page)
+    engine.answer = lambda method, params: {"landing": {"type": "mousemove", "landed": False, "kept": True, "on": "a banner"}}
 
     def twice(selector, run, **how):
-        with pytest.raises(actions_module.WrongHitTarget):
+        with pytest.raises(actions_module.WrongHitTarget, match="a banner"):
             run("main", "E", how["position"])
-        assert [at for _t, at in _moves(engine)] == [], "the first attempt has the walk's events: no step aside"
+        engine.answer, page.cursor.walk = None, lambda point: 0
+        del engine.sent[:]
         return run("main", "E", how["position"])
 
     monkeypatch.setattr(page, "_retry", twice)
-    page._mouse_event("mousemove", (170.5, 120.0))
-    del engine.sent[:]
-    page.hover("#x", position=POINT, walked=True)
+    page.hover("#x", position=POINT)
     (_, beside), (_, onto) = _moves(engine)
     assert beside != POINT and onto == POINT
 
@@ -121,9 +129,10 @@ def test_a_drawn_hover_arrives_at_the_instant_its_path_says(monkeypatch):
     page.hover("#x", position=POINT)
     moves = [(t, p) for t, method, p in engine.sent if method == "Page.dispatchMouseEvent"]
     (first, opening), (arrival, onto) = moves[0], moves[-1]
-    assert (onto["x"], onto["y"]) == POINT and "at" not in onto, "the last move is the hover's own, outside the walk"
-    start = first - opening["at"] / 1000.0
-    assert (arrival - start) * 1000.0 == pytest.approx(drawn[0][-1].t_ms, abs=0.01)
+    assert (onto["x"], onto["y"]) == POINT and onto["stroke"] == opening["stroke"], "the last move is the hover's own, in the one stroke"
+    # The path starts after the pause of a hand that does not move on the page's answer (F584).
+    start = first + (drawn[0][1].t_ms - drawn[0][-1].t_ms) / -1000.0
+    assert arrival == pytest.approx(start, abs=1e-5)
 
 
 def test_a_drawn_hover_whose_path_is_only_the_arrival_waits_for_it_and_then_steps_aside(monkeypatch):

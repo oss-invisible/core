@@ -40,7 +40,7 @@ from .. import _floats
 from . import waiting
 from ._graphemes import graphemes
 from ._stroke import Stroke
-from .deadline import Deadline
+from .deadline import running
 from .keylayout import LAYOUT
 from .keylayouts_windows import LOCALE_KEYBOARDS, LOCALE_KLID
 from .keylayouts_windows import LAYOUTS as WINDOWS_LAYOUTS
@@ -348,7 +348,7 @@ class Hand:
         self.down: dict = {}            # session -> whether that page keeps a button or a modifier down (`Actions.__init__`)
         self._turn = threading.Condition()       # re-entrant: `take` lets go of the one whose time is over
         self._line: list = []           # the threads that want the hand, in order: the first has it. Or a page's session, left with it
-        self.keeping: dict = {}         # the threads inside `kept`, each with the time of its command (`Actions._retry`)
+        self.keeping: set = set()       # the threads inside `kept`
         self._free_at = 0.0             # when the one who has it is taken to have left
 
     @contextlib.contextmanager
@@ -358,19 +358,18 @@ class Hand:
         if me in self.keeping:
             yield
             return
-        self.keeping[me] = None
+        self.keeping.add(me)
         try:
             yield
         finally:
-            self.keeping.pop(me, None)
+            self.keeping.discard(me)
             self.let_go()
 
-    def take(self, page=None, deadline=None, release=False) -> str:
+    def take(self, page=None, release=False) -> str:
         """The hand comes to this thread, and with it to the front comes `page` (what has its `session` and its connection; None: a page
         about to be born). Not for a `release`, which goes to what is in front. Empty when that changed nothing; else why what was read of the
-        page before may not hold any more. TimeoutError when it did not come before `deadline`, or before the time of the command."""
+        page before may not hold any more. TimeoutError when it did not come within the time of the command."""
         me, how = threading.get_ident(), ""
-        deadline = deadline or self.keeping.get(me) or Deadline(None)
         with self._turn:
             if self._line[:1] == [getattr(page, "session", None)]:
                 self._line[0] = me          # the hand was left with this page
@@ -381,16 +380,16 @@ class Hand:
             while self._line[0] != me:
                 if time.monotonic() >= self._free_at:
                     self.let_go(self._line[0])
-                elif deadline.passed():
+                elif running().passed():
                     self._line.remove(me)
                     raise TimeoutError(BUSY)
                 else:
                     how = BUSY
-                    sleeps.sleep(deadline.until(self._free_at))
+                    sleeps.sleep(running().until(self._free_at))
             self._free_at = time.monotonic() + SILENT_S
         if page is not None and not release and (fresh or self.front == ""):     # a popup born in the middle of a command stays in front
             if self.front not in (None, page.session):
-                page.c.send("Page.bringToFront", {}, session=page.session, timeout=deadline.left())
+                page.c.send("Page.bringToFront", {}, session=page.session, timeout=None)
                 how = CAME
             self.front = page.session
         return how
@@ -678,7 +677,7 @@ class Keyboard:
 
     # ── the modifiers of an action ───────────────────────────────────────────
     @contextlib.contextmanager
-    def modifiers_held(self, names):
+    def modifiers_held(self, names, stroke=None):
         """For the time of one action: the keys of its `modifiers=` pressed as a user presses them, and the keys as before afterwards.
 
         ⛔ A MOUSE EVENT WITH `ctrlKey` AND NO `keydown` OF CONTROL IS WHAT NO KEYBOARD PRODUCES, and a page listens to both. So a
@@ -691,7 +690,10 @@ class Keyboard:
         persona being Windows. The keys come back as they were when the block raises too.
 
         With a persona the first key goes down its lead before the action starts and comes up its lag after the action ends, the
-        timing of the same hand's Shift (`_plan_shift`); without one there is no wait, as with humanising off everywhere else."""
+        timing of the same hand's Shift (`_plan_shift`); without one there is no wait, as with humanising off everywhere else.
+
+        `stroke` is the one the mouse is writing: the keys are of the same hand and go out in it, so no reply of a key is waited for
+        between the pointer that arrives and the button that goes down."""
         if names is None:
             yield
             return
@@ -704,15 +706,20 @@ class Keyboard:
         before = self._modifier_codes()
         target = {key: before.get(key) or [key] for key in ACTION_MODIFIERS if key in wanted}
         lead_ms, lag_ms = self._plan_shift(1)[0] if target != before else (0.0, 0.0)
+        if stroke is not None:
+            self._stroke, self._at, self._mark, self._last = stroke, stroke.elapsed_ms(), None, None
         try:
             self._turn_modifiers(target, after_ms=lead_ms)
             yield
+            self._turn_modifiers(before, before_ms=lag_ms)
         except BaseException:
             # What failed is the error the caller gets; a page that is gone has no key left to release.
             with contextlib.suppress(Exception):
                 self._turn_modifiers(before, before_ms=lag_ms)
             raise
-        self._turn_modifiers(before, before_ms=lag_ms)
+        finally:
+            if stroke is not None:
+                self._stroke = None
 
     def _modifier_codes(self) -> dict:
         """The keys of the four modifiers that are down, `{"Control": ["ControlRight"]}`."""
@@ -734,8 +741,10 @@ class Keyboard:
             turns += [(self.down, code) for code in wanted if code not in down]
         if not turns:
             return
+        joined = self._stroke is not None
         with self._stroking() as stroke:
             if before_ms:
+                before_ms += stroke.elapsed_ms() if joined else 0.0
                 stroke.hold_until(before_ms)
                 self._due(before_ms)
             for turn, code in turns:

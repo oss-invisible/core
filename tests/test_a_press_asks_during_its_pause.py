@@ -51,7 +51,10 @@ class _Page:
         self.log.append("look")
         return self.looks.pop(0) if self.looks else _reply()
 
-    def send_async(self, method, params=None, **kw):
+    def send_async(self, method, params=None, session=None, **kw):
+        if method == "Page.dispatchMouseEvent":
+            answer = self.send(method, params)
+            return SimpleNamespace(done=lambda: True, wait=lambda timeout: (answer, 0))
         at = self._origin()
         return SimpleNamespace(done=lambda: not self.late_origin, wait=lambda timeout: (at, 0))
 

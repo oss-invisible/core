@@ -755,6 +755,13 @@ def plan_click(persona: PointerPersona, clicks: int = 1,
     return out
 
 
+def plan_start(session_seed: int, nonce: int = 0) -> float:
+    """How long after the page's last answer to us the hand starts a path, in milliseconds (F584): longer than the 15.6 ms of Windows'
+    clock and the birth of an event together, under which a move is still born in the turn that answered. Measured at 20 to 60 in run
+    52764511104, against a hand on retail Firefox."""
+    return _rng(session_seed, "start", nonce).uniform(20.0, 60.0)
+
+
 def plan_press_settle(persona: PointerPersona, nonce: int = 0) -> float:
     """How long this hand waits, in milliseconds, between the pointer arriving
     where it presses and the press. Its own tagged stream (`press-settle`), so

@@ -49,7 +49,7 @@ from .._offloop import off_the_loop
 from .. import process as _process_module
 from ..process import TOKEN_VAR, TREE_REFRESH, EngineTree, Reaper, SessionToken, register_tree
 from . import _profile, waiting
-from .deadline import Deadline
+from .deadline import Deadline, within
 
 NUL = b"\x00"
 _READY = "Juggler listening to the pipe"
@@ -611,6 +611,7 @@ class PendingReply:
         ready = self._ready
         if not ready.is_set():
             waiting.about_to_wait(True)
+        timeout = within(timeout)
         if not ready.wait(timeout):
             self._connection._expire(self._msg_id, timeout)
             raise _no_response(self.method, timeout)

@@ -34,6 +34,7 @@ from typing import Any, Callable, Optional
 
 from . import waiting
 from .connection import Interrupted
+from .deadline import running
 
 #: One counter for the process: two strokes never share an id, in any session of it.
 _IDS = itertools.count(1)
@@ -63,7 +64,10 @@ class Stroke:
         self._now = now
         self._wait = wait
         self.t0 = now()
-        #: One entry per command, in the order sent: (handle or None, the failure it already has, what to do with its result).
+        #: The latest planned instant, in ms: how long the hand works.
+        self._ends = 0.0
+        #: One entry per command, in the order sent: (handle or None, the failure it already has, what to do with its result, whether
+        #: its failure is the gesture's).
         self._sent: list = []
         #: `Connection.endings` (None for a stand-in that has none), and its count as the stroke begins.
         self._endings = getattr(connection, "endings", None)
@@ -78,33 +82,35 @@ class Stroke:
 
         This is the client's HOLD. It is for the end of a gesture (a click's last gap), for a command the engine cannot hold, and for the
         part of an instant further than EARLY_MS: a command that is written without waiting does not come through here."""
+        self._ends = max(self._ends, at_ms)
         left = self.t0 + at_ms / 1000.0 - self._now()
         if left > 0.0:
             waiting.about_to_wait(False)
             self._wait(left)
 
     def send(self, method: str, params: dict, at_ms: float, *, paced: bool = False,
-             on_result: Optional[Callable[[Any], None]] = None) -> None:
+             on_result: Optional[Callable[[Any], None]] = None, needed: bool = True) -> None:
         """Send `method` for `at_ms` from the start of the stroke and return without its reply.
 
         The command carries `stroke` and `at` and is written at once, or EARLY_MS before its instant when that is still ahead: the
         engine holds it until `at_ms` (StrokeBirth), so the client sleeps only for the part of the instant further than EARLY_MS,
         and not at all when none is left. `paced` True means the caller already waited for the instant (the pointer's
         `Pacer` owns its clock and may drop or delay an event on purpose), and none is waited for here. `on_result` receives the reply
-        when the stroke ends."""
+        when the stroke ends. `needed` False: what the engine refuses of it fails nothing (the path before a press)."""
         if not paced and at_ms - EARLY_MS > self.elapsed_ms():
             self.hold_until(at_ms - EARLY_MS)
+        self._ends = max(self._ends, at_ms)
         params["stroke"] = self.id
         params["at"] = float(at_ms)
         send_async = getattr(self._c, "send_async", None)
         try:
             if send_async is not None:
-                self._sent.append((send_async(method, params, self._session), None, on_result))
+                self._sent.append((send_async(method, params, self._session), None, on_result, needed))
             else:
                 # A stand-in that has only `send` (a test's fake) answers at once: its reply is already here.
-                self._sent.append((None, (self._c.send(method, params, session=self._session, timeout=None),), on_result))
+                self._sent.append((None, (self._c.send(method, params, session=self._session, timeout=None),), on_result, needed))
         except Exception as failure:  # noqa: BLE001 - raised by `finish`, after the stroke, like a reply's
-            self._sent.append((None, failure, None))
+            self._sent.append((None, failure, None, needed))
 
     def finish(self, until_ms: Optional[float] = None, *, raising: bool = True) -> None:
         """Collect every reply, in the order sent, and raise the first failure once all are in.
@@ -113,8 +119,10 @@ class Stroke:
         dropped: the caller is already unwinding from another exception, and a second one would hide it."""
         if until_ms is not None:
             self.hold_until(until_ms)
+        if raising:             # a gesture that went through; one the page stopped half way is the caller's time
+            running().give(self._ends / 1000.0)
         first: Optional[BaseException] = None
-        for handle, held, on_result in self._sent:
+        for handle, held, on_result, needed in self._sent:
             try:
                 if isinstance(held, BaseException):
                     raise held
@@ -127,7 +135,7 @@ class Stroke:
                 if on_result is not None:
                     on_result(result)
             except Exception as failure:  # noqa: BLE001 - the first, in order, is the call's
-                if first is None:
+                if first is None and needed:
                     first = failure
         self._sent = []
         if first is not None and raising:

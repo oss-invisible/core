@@ -1,7 +1,7 @@
 """Before a click, a hover or a check of a hand, an element out of view is brought in with the mouse wheel (F394).
 
 THE KNOWN-BAD: the engine's own scroll moved the page with no `wheel` event at all, before the pointer had gone anywhere, and a page
-that listens to both reads a scroll no hand made. `actions.by_wheel` (the Playwright client) and `engine_approach` (Selenium and
+that listens to both reads a scroll no hand made. `actions.cursor` (the Playwright client) and `engine_approach` (Selenium and
 puppeteer) give the action a hand; what the wheel cannot move is scrolled by the engine as before.
 
 No browser starts here: the real `Actions` over the clock and the engine of `_stroke_fakes.py`, with a document that scrolls.
@@ -110,6 +110,23 @@ def _actions(monkeypatch, *, top=1500.0, room=2000.0, seed=7, engine_approach=Tr
     return a, engine, page, clock
 
 
+class _Cursor:
+    """A client's own cursor (`Actions.cursor`), which writes down what had gone out when it was asked to walk."""
+
+    def __init__(self, actions, engine):
+        self.actions, self.engine, self.walked = actions, engine, []
+
+    def choose(self, frame, element, position, force):
+        return None
+
+    def walk(self, point):
+        self.walked.append((_types(self.engine), *point))
+        return 0
+
+    def wheel_hand(self):
+        return _reach_by_wheel.Hand(self.actions.glide_to, self.actions.hand_plan, 1.5)
+
+
 def _wheels(engine):
     return [p for _t, m, p in engine.sent if m == "Page.dispatchWheelEvent"]
 
@@ -152,30 +169,22 @@ def test_a_page_the_wheel_cannot_move_is_scrolled_by_the_engine(monkeypatch):
 
 
 @pytest.mark.parametrize("gesture", ["click", "hover", "check"])
-def test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_the_wheel(monkeypatch, gesture):
-    """The wheel left the pointer on the box it turned: one event to the point would be a jump, so the client's own walk
-    takes it there and the action sends only its last event."""
+def test_a_client_that_draws_its_own_cursor_turns_the_wheel_and_then_walks_onto_the_element(monkeypatch, gesture):
+    """The wheel is part of the action, and the client's path comes after it: one walk, onto the element where it is now."""
     a, engine, _page, _clock = _actions(monkeypatch, engine_approach=False)
-    walked = []
-    try:
-        hand = a.by_wheel(back=lambda x, y: walked.append((_types(engine), x, y)))
-    except TypeError:    # a hand that takes no walk of the client: the pointer jumps to the box
-        hand = a.by_wheel()
-    with hand:
-        getattr(a, gesture)("#far")
-    assert len(walked) == 1, "the client's walk was not asked to take the pointer back onto the element: %r" % _types(engine)
-    (before, _x, y), = walked
+    a.cursor = _Cursor(a, engine)
+    getattr(a, gesture)("#far")
+    (before, _x, y), = a.cursor.walked
     assert "Page.dispatchWheelEvent" in before and 0 <= y < HEIGHT
     sent = _types(engine)
     assert sent[len(before):] == (["mousemove"] if gesture == "hover" else ["mousemove", "mousedown", "mouseup"]), sent
 
 
-def test_an_element_in_view_is_not_walked_onto_again(monkeypatch):
+def test_an_element_in_view_is_walked_onto_with_no_wheel(monkeypatch):
     a, engine, _page, _clock = _actions(monkeypatch, top=100.0, engine_approach=False)
-    walked = []
-    with a.by_wheel(back=lambda x, y: walked.append((x, y))):
-        a.click("#near")
-    assert walked == [] and _wheels(engine) == []
+    a.cursor = _Cursor(a, engine)
+    a.click("#near")
+    assert len(a.cursor.walked) == 1 and _wheels(engine) == []
 
 
 def test_a_drag_turns_the_wheel_until_the_button_goes_down(monkeypatch):

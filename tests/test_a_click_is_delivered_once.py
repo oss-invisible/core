@@ -166,7 +166,7 @@ class _Injected:
         pass
 
     def evaluate(self, frame, expression, **kw):
-        return {"w": 1000, "h": 800}
+        return 1.0 if expression == "window.devicePixelRatio" else {"w": 1000, "h": 800}
 
 
 def _actions(page: _Page) -> Actions:
@@ -279,19 +279,31 @@ def test_a_target_that_leaves_between_press_and_release_is_REPORTED_not_repeated
     assert actions.c.downs() == 1, "it pressed again after a miss"
 
 
-def test_a_hover_whose_target_left_during_the_travel_is_REPORTED():
+def test_a_hover_whose_target_left_during_the_travel_comes_again_and_never_says_done():
     """`hover` has no approach: its one event IS the move, so the check runs
     while the pointer is still elsewhere and the travel that follows is the
     whole gap. Measured: 2 silent misses out of 8 on a moving target ([B217]).
-    """
+    A move takes nothing away, so the hand comes again, as in Playwright
+    (`_retryPointerAction` starts over on a `hitTargetDescription`)."""
     def leaves(page):
         page.hittable = False
 
     page = _Page(on_move=leaves)
-    actions = _actions(page)
+    with pytest.raises(ElementNotActionable, match="landed elsewhere"):
+        _actions(page).hover("#b", timeout=0.3)
 
-    with pytest.raises(ActionMissed, match="mousemove landed on"):
-        actions.hover("#b", timeout=2.0)
+    left = []
+
+    def leaves_once(page):
+        page.hittable = bool(left)
+        left.append(page)
+
+    page = _Page(on_move=leaves_once)
+    page.hittable = True
+    actions = _actions(page)
+    actions.inj.check_hit_target = lambda frame, element, point: "done"
+    actions.hover("#b", timeout=2.0)
+    assert len(left) >= 2 and page.landed["mousemove"]
 
 
 def test_every_command_the_click_sends_declares_only_the_engines_fields():

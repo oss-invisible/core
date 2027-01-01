@@ -88,7 +88,7 @@ def test_the_landing_of_each_event_is_kept_before_the_click_returns(monkeypatch)
     a._landing_target, a._landings = ("frame", "element"), {}
     a._click_at_point(POINT)
     assert sorted(a._landings) == ["mousedown", "mouseup"]
-    assert all(v["landed"] for v in a._landings.values())
+    assert all(v["landed"] for heard in a._landings.values() for v in heard)
     assert all(p["landsOn"] == {"frameId": "frame", "objectId": "element"} for _t, p in _mouse(engine))
 
 

@@ -157,16 +157,12 @@ def decide(levels: list, point: tuple, frac: float) -> Optional[tuple]:
 
 class Hand:
     """The hand that turns the wheel: `move_to(x, y)` takes the pointer there, `plan()` draws a series as `Actions.hand_plan`
-    does, `budget_s` is what a series may take, `now` and `sleep` its clock (None: the real one). `back(x, y)` is the walk of a
-    client that draws its own approach (`engine_approach` False): after the wheel it takes the pointer onto the element again,
-    the last event left to the action."""
+    does, `budget_s` is what a series may take, `now` and `sleep` its clock (None: the real one)."""
 
-    __slots__ = ("move_to", "plan", "budget_s", "now", "sleep", "back")
+    __slots__ = ("move_to", "plan", "budget_s", "now", "sleep")
 
-    def __init__(self, move_to: Callable, plan: Callable, budget_s: Optional[float] = None, now=None, sleep=None,
-                 back: Optional[Callable] = None) -> None:
+    def __init__(self, move_to: Callable, plan: Callable, budget_s: Optional[float] = None, now=None, sleep=None) -> None:
         self.move_to, self.plan, self.budget_s, self.now, self.sleep = move_to, plan, budget_s, now, sleep
-        self.back = back
 
 
 class Reach:
@@ -179,8 +175,6 @@ class Reach:
         self.answered: Optional[int] = None
         #: The last look found the point in view: a scroll asked for that point moves nothing.
         self.point_in_view = False
-        #: The wheel took the pointer off where the client's walk left it.
-        self.away = False
         self._turns = _TURNS
         self._level: Optional[int] = None
 
@@ -190,7 +184,7 @@ class Reach:
 
         self.point_in_view = False
         actions = self.actions
-        point = actions._center_point(self.frame, element, self.position, self.deadline)
+        point = actions._center_point(self.frame, element, self.position)
         if point is None:
             return False
         found = self._levels(element)
@@ -214,7 +208,6 @@ class Reach:
             self._turns = 0
             return False
         if spot != actions.position:
-            self.away = True
             self.hand.move_to(*spot)
         plan = self.hand.plan()
         if plan is None:
@@ -222,7 +215,6 @@ class Reach:
             return False
         actions.wheel(0.0, dy, plan=rhythm.plan(plan), budget_s=budget, notch_floor=rhythm.floor_ms,
                       now=self.hand.now, sleep=self.hand.sleep)
-        self.away = True  # the element moved under the pointer, or from it
         after = self._settled(element, point)
         self._turns -= 1
         if after is not None and abs(after[0] - point[0]) < 1 and abs(after[1] - point[1]) < 1:
@@ -230,14 +222,6 @@ class Reach:
             return False
         self._level = level
         self.answered = misses
-        return True
-
-    def come_back(self, point) -> bool:
-        """Walk the pointer onto `point` with the client's own walk (`Hand.back`) after the wheel of this action; True when it did."""
-        if not self.away or self.hand.back is None:
-            return False
-        self.away = False
-        self.hand.back(*point)
         return True
 
     def _levels(self, element: str) -> Optional[tuple]:
@@ -321,9 +305,8 @@ class Reach:
         last = None
         for i in range(_LOOKS):
             waiting.about_to_wait(False)
-            left = self.deadline.left()
-            self.actions.inj.evaluate(top, _FRAMES_JS, timeout=30.0 if left is None else max(left, 0.1))
-            point = self.actions._center_point(self.frame, element, self.position, self.deadline)
+            self.actions.inj.evaluate(top, _FRAMES_JS)
+            point = self.actions._center_point(self.frame, element, self.position)
             if i and point == last and (point != start or i >= _STARTS):
                 break
             last = point
