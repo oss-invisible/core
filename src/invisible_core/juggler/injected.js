@@ -7253,10 +7253,8 @@ var InjectedScript = class {
     return { indices: selectedOptions.map((option) => options.indexOf(option)),
              values: selectedOptions.map((option) => option.value) };
   }
-  fill(node, value) {
-    const element = this.retarget(node, "follow-label");
-    if (!element)
-      return "error:notconnected";
+  // MODIFIED by invisible_playwright: `element` is the field itself, found once by the action, that has already given it the focus.
+  fill(element, value) {
     if (element.nodeName.toLowerCase() === "input") {
       const input = element;
       const type = input.type.toLowerCase();
@@ -7273,7 +7271,6 @@ var InjectedScript = class {
         value = value.toLowerCase();
       if (kInputTypesToSetValue.has(type)) {
         value = value.trim();
-        input.focus();
         // MODIFIED by invisible_playwright: does not set the value. The engine
         // commits it through Firefox's user path (Page.setUserInput), which
         // refuses a malformed value before the page sees anything.
@@ -7283,7 +7280,12 @@ var InjectedScript = class {
     } else if (!element.isContentEditable) {
       throw this.createStacklessError("Element is not an <input>, <textarea> or [contenteditable] element");
     }
-    this.selectText(element);
+    // MODIFIED by invisible_playwright: with something to type, a field that takes the focus and lost it to the page is not
+    // given it back, so the keys go where the focus is. Anything else is selected and focused as in stock.
+    const { activeElement } = element.getRootNode();
+    if (!value || !takesFocus(element)
+        || (element.select ? activeElement === element : activeElement?.isContentEditable && activeElement.contains(element)))
+      this.selectText(element);
     return "needsinput";
   }
   selectText(node) {
@@ -7318,18 +7320,23 @@ var InjectedScript = class {
     const isFocused = activeElement === node && !!node.ownerDocument && node.ownerDocument.hasFocus();
     return { activeElement, isFocused };
   }
-  focusNode(node, resetSelectionIfNotFocused) {
+  // MODIFIED by invisible_playwright: what takes the focus gets it once, as from Tab, and an input that did not have it has its
+  // caret at 0 before that (`placeCaret`, the engine's: no `select` for the page). What cannot take the focus is as in stock.
+  focusNode(node) {
     if (!node.isConnected)
       return "error:notconnected";
     if (node.nodeType !== Node.ELEMENT_NODE)
       throw this.createStacklessError("Node is not an element");
     const { activeElement, isFocused: wasFocused } = this._activelyFocused(node);
-    if (node.isContentEditable && !wasFocused && activeElement && activeElement.blur) {
+    const takes = takesFocus(node);
+    if (node.isContentEditable && !wasFocused && !takes && activeElement && activeElement.blur) {
       activeElement.blur();
     }
+    const fromStart = !wasFocused && node.nodeName.toLowerCase() === "input";
+    if (takes && fromStart && node.selectionEnd)
+      placeCaret(node, false);
     node.focus();
-    node.focus();
-    if (resetSelectionIfNotFocused && !wasFocused && node.nodeName.toLowerCase() === "input") {
+    if (!takes && fromStart) {
       try {
         const input = node;
         input.setSelectionRange(0, 0);
