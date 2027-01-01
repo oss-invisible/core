@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import importlib.resources
 import ipaddress
 import re
 from dataclasses import dataclass
@@ -40,6 +39,7 @@ from ._firefox_locales import (
 )
 from ._floats import exact_sum
 from ._windows_regional_formats import FORMATS as _WINDOWS_FORMATS, LANGUAGE_FORMATS as _WINDOWS_LANGUAGE_FORMATS
+from ._zone_spellings import COUNTRY, CURRENT_NAME, ZONE_NAMES
 
 if TYPE_CHECKING:
     from ._exit_place import Place
@@ -348,29 +348,10 @@ _COUNTRY_FIREFOX_BUILDS = {
 }
 
 
-# The zone names of the tz database that are an offset and a rule, not a place: it links some of them to a city
-# (CET to Europe/Brussels, EST to America/Panama), which says nothing about where their user is.
-_OFFSET_ZONE = re.compile(r"(?:[CEMW]ET|[EMH]ST|[CEMP]ST[0-9][CEMP]DT)")
-
-
 def _zone_countries() -> Dict[str, str]:
-    """Zone name to country, from the ``tzdata`` package (the same bytes on every host, never the system's zoneinfo).
-
-    ``zone.tab`` names the country of each place; ``tzdata.zi`` links the former and alternative names
-    (``L <target> <name>``) to them.
-    """
-    data = importlib.resources.files("tzdata") / "zoneinfo"
-    countries: Dict[str, str] = {}
-    for line in (data / "zone.tab").read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            fields = line.split("\t")
-            countries[fields[2]] = fields[0]
-    for line in (data / "tzdata.zi").read_text(encoding="utf-8").splitlines():
-        if line.startswith("L "):
-            _, target, name = line.split()
-            if name not in countries and target in countries and not _OFFSET_ZONE.fullmatch(name):
-                countries[name] = countries[target]
-    return countries
+    """Zone name to country: ``zone.tab``'s country of the zone the name stands for today, both from the generated tables
+    (``_zone_spellings.py``), so that a name has one meaning here and where the zone is named."""
+    return {name: COUNTRY[CURRENT_NAME.get(name, name)] for name in ZONE_NAMES if CURRENT_NAME.get(name, name) in COUNTRY}
 
 
 def _zone_country(zone: Optional[str]) -> Optional[str]:
