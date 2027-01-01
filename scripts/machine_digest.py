@@ -40,7 +40,7 @@ LANGUAGES = ("en-US", "de-DE", "ja-JP", "it-IT")
 ZONE = "Europe/Rome"
 #: Pins of fields whose domain is not a list of values, one for each branch of the prefs that only a pin reaches.
 BRANCH_PINS = ({"hardware.max_touch_points": 10},
-               {"hardware.voices": "Microsoft David - English (United States)|en-US|1|1"})
+               {"hardware.voices": "Microsoft David - English (United States)|en-US|0|1"})
 #: The seed that draws the fields a combination does not fix.
 SEED = 7
 #: The flags of a session above the fingerprint, each on its own.

@@ -269,3 +269,16 @@ def test_the_tables_of_the_package_have_no_dead_row():
     """`check_tables` runs when the generator loads: this is the same check, read again on the real tables."""
     from invisible_core._fpforge.generate import TABLES
     check_tables(REGISTRY, TABLES)
+
+
+_DAVID = "Microsoft David - English (United States)|en-US"
+
+
+@pytest.mark.parametrize("voices", [_DAVID + "|1|1", _DAVID + "|0|0", _DAVID + "|0|1," + _DAVID.replace("David", "Zira") + "|1|1"],
+                         ids=["a default voice", "a voice that is not local", "a default voice among good ones"])
+def test_a_pinned_voice_no_windows_has_is_refused(voices):
+    """Firefox registers every voice of Windows as a local one and names no default (`AddVoice(..., true, true)`,
+    `dom/media/webspeech/synth/windows/SapiService.cpp:315-316`; the voices a retail reads, `RetailCaptures`
+    `notes/speech-voices.md`), so a pin names no other. Known-bad: the domain that took 0 and 1 in both places."""
+    with pytest.raises(ValueError, match="hardware.voices"):
+        generate_profile(SEED, pin={"hardware.voices": voices})

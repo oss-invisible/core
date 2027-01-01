@@ -1155,8 +1155,8 @@ class HardwareProfile:
     #: The speechSynthesis voices, "name|lang|default|localService" records (`voice_records`). Empty is the voices of the
     #: session's language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
     voices: str = constant("", source="voices_for, from the voice tokens of Windows (`_windows_voices`)",
-                           domain=matching(r"[^|]+\|[^,|]*\|[01]\|[01]", each=voice_records,
-                                           source="the records voices_for writes, which the engine parses"))
+                           domain=matching(r"[^|]+\|[^,|]*\|0\|1", each=voice_records,
+                                           source="the records voices_for writes, which the engine parses: Windows gives no default voice and only local ones"))
     #: One fake audio input and one fake video input, on every host (media.navigator.streams.fake).
     fake_media_devices: bool = constant(FAKE_MEDIA_DEVICES, source="the pair every host answers with",
                                         domain=_FLAG)
