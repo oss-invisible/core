@@ -15,12 +15,17 @@ from typing import Any, Dict, Optional, Sequence, Union
 
 from .._fpforge.declare import fixed, pref, pref_block
 from .._fpforge.profile import branding_archive, voices_for
-from .._locale import SessionLocale
+from .._locale import EXIT_COUNTRY_PREF, SessionLocale
 from .._zone_name import given_zone
 
 
+#: The zones the interpreter can open, read once when the module is born: listing them walks the zone database, and every
+#: translation of a profile asks.
+_IANA_ZONES = frozenset(zoneinfo.available_timezones())
+
+
 def _iana_zones() -> frozenset:
-    return frozenset(zoneinfo.available_timezones())
+    return _IANA_ZONES
 
 
 def _zone_of(timezone: Optional[str]) -> str:
@@ -78,6 +83,15 @@ NODES = (
     # Seeds the BrowsingContext LanguageOverride in the parent (BrowsingContext::Attach), which drives both
     # navigator.languages (the full list) and the realm's Intl default locale (its first tag).
     pref("juggler.locale.override", ("asked.locale",), lambda locale: locale.accept_languages, live="languages"),
+    # The Windows regional format of the machine (numbers, dates, hours, collation): the first language in its country. The
+    # engine gives it to a realm of that language, as Firefox takes the system's (`LocaleService::GetRegionalPrefsLocales`).
+    # Written only where it is not the first language itself: a language with its region is its own format, and the engine
+    # takes it from the language.
+    pref("juggler.locale.regional", ("asked.locale",),
+         lambda locale: locale.regional if locale.regional != locale.primary else None, live="languages"),
+    # For the persona file alone, which decides the regional format of the languages it is given with the country of the exit
+    # (`write_user_js` leaves it out of the profile).
+    pref(EXIT_COUNTRY_PREF, ("asked.locale",), lambda locale: locale.country),
     # ONE decision, two shapes: a pref shaped like one tag gets `primary`, a pref shaped like a list gets the whole
     # list; neither is derived from the tag the caller asked for. Firefox derives Accept-Language and
     # navigator.languages from intl.accept_languages, so there is no second copy of the header.
@@ -91,7 +105,7 @@ NODES = (
     # The speechSynthesis voices, for the session's language: a machine that browses in a language has its voices; a
     # `hardware.voices` pin wins. Never empty: the engine's declaration gate refuses an empty list.
     pref("zoom.stealth.voices.list", ("hardware.voices", "asked.locale"),
-         lambda pinned, locale: pinned or voices_for(locale.languages[0]), live="voices"),
+         lambda pinned, locale: pinned or voices_for(locale.voices_tag), live="voices"),
 )
 
 
@@ -215,7 +229,7 @@ def show_cursor_prefs(show_cursor: Any) -> Dict[str, Any]:
 
 
 #: Whether the engine uses the libraries this project rebuilt, when the caller does not say. The engine reads the pref
-#: below; in this release nothing a page reads depends on it (only the engine's own gtest does).
+#: below: with it on, canvas and SVG text is drawn and measured by the rebuilt text library; off, by Firefox's own code for the system.
 DEFAULT_INVISIBLE_LIBRARIES = True
 
 #: The one pref that carries the choice, declared here and nowhere else.

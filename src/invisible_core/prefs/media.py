@@ -12,9 +12,12 @@ _CARD_DECODES_AV1 = _read_data("video_decode")["av1"]
 
 # Retail Windows 159 decodes these in software and hardware (AAC in software); AV1 is the card's; NEWLINE-separated, because a comma is
 # inside the value of a multi-codec type.
+# HEVC is "no", retail Windows without the HEVC Video Extensions: the engine has no HEVC decoder of its own, so what a
+# host could decode is not declared. 51.1% of the Windows Firefox of the release channel answer no (GLAM,
+# media_playback_device_hardware_decoder_support{hevc} "never", Firefox 162, read on 2026-12-26).
 _WIN_DECODE_SUPPORT = chr(10).join([
     "video/avc|swhw",
-    "video/hevc|swhw",
+    "video/hevc|no",
     "video/vp8|swhw",
     "video/vp9|swhw",
     "audio/mp4a-latm|sw",
@@ -30,8 +33,8 @@ _WIN_ENCODE_SUPPORT = chr(10).join(_read_data("media_encode", _RETAIL)["encode_s
 _WIN_DECODING_INFO = chr(10).join([
     "video/mp4|avc1|111",
     "video/mp4|avc3|111",
-    "video/mp4|hev1|111",
-    "video/mp4|hvc1|111",
+    "video/mp4|hev1|000",
+    "video/mp4|hvc1|000",
     "video/mp4|av01|111",
     "video/mp4|vp09|111",
     "video/webm|av01|111",
@@ -69,6 +72,11 @@ NODES = (
     pref("zoom.stealth.audio.start_delay_min_ms", ("audio.start_delay_min_ms",)),
     pref("zoom.stealth.audio.start_delay_max_ms", ("audio.start_delay_max_ms",)),
     pref("zoom.stealth.audio.max_channel_count", ("audio.max_channel_count",)),
+
+    # While a context has a proxy of its own the engine answers SpeechRecognition.available() itself, after the time of
+    # a request to Mozilla's model hub: the first call of a browser, then a list each later call takes one of at random.
+    pref("zoom.stealth.speech.available_first_ms", ("hardware.speech_available_first_ms",)),
+    pref("zoom.stealth.speech.available_ms", ("hardware.speech_available_ms",), lambda times: ",".join(map(str, times))),
 
     pref("media.navigator.streams.fake", ("hardware.fake_media_devices",), bool),
     # With the fake devices the enumeration is declared: the engine takes this long on the first one and does not ask

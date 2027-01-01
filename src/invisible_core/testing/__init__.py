@@ -25,9 +25,11 @@ WHAT IS SHARED, AND WHAT IS NOT. The line is drawn by overlap, not by theme:
 them; each keeps `scripts/run_e2e.py` as its entry.
 
 MAINTAINER-FACING. Nothing here is part of the product's public API and nothing
-in `invisible_core/` imports it. It carries no third-party dependency, so it
+in `invisible_core/` imports it. It adds no dependency to the product, so it
 costs a wheel almost nothing; that is the price of the consumers being able to
-import it at all.
+import it at all. `testing.tracking` signs a laboratory key with `cryptography`,
+a test dependency imported only when the run has the laboratory secret.
+`testing.hidden_keys` keeps the keys of a suite out of its log and its junit file.
 """
 from __future__ import annotations
 

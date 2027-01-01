@@ -149,6 +149,9 @@ class _Injected:
         self.queries = []
         self.disposed = []
 
+    def context_id(self, frame, timeout=None):
+        return "context"
+
     def query_selector(self, frame, selector, strict=False, **kw):
         self.queries.append((frame, selector, strict, kw))
         if kw.get("root") and self.disconnected:

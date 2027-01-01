@@ -373,8 +373,8 @@
         "items_keys": [
           "surface.media.capabilities"
         ],
-        "covers": "video/avc, hevc, vp8, vp9 and av1: supported, smooth and power efficient true, i.e. swhw: equal to the table",
-        "differs": "audio/mp4a-latm: the table says `sw` (Windows decodes audio in software) but the capture reports audio.aac power efficient true, so the rule that gives swhw for the video rows gives swhw here too: the table cannot be regenerated from the capture by one rule"
+        "covers": "video/avc, vp8, vp9 and av1: supported, smooth and power efficient true, i.e. swhw: equal to the table",
+        "differs": "video/hevc: the captured PC has the HEVC Video Extensions and answers true; the table says `no`, a retail Windows without them, because the engine has no HEVC decoder of its own. audio/mp4a-latm: the table says `sw` (Windows decodes audio in software) but the capture reports audio.aac power efficient true, so the rule that gives swhw for the video rows gives swhw here too: the table cannot be regenerated from the capture by one rule"
       },
       "host_needed": "Windows 11 + GPU, headed (hardware decoders)"
     },
@@ -445,8 +445,8 @@
         "items_keys": [
           "surface.media.capabilities"
         ],
-        "covers": "5 of the 10 rows are covered by the capture and equal: mp4 avc1 111, mp4 hvc1 111, mp4 av01 111, webm vp09 111, webm vp8 110",
-        "differs": "not probed by the capture page, so the table cannot be generated: mp4 avc3, mp4 hev1, mp4 vp09, webm av01, webm vp9 (the capture's vp9 row asks for the vp09 string). The page needs those ten content types"
+        "covers": "4 of the 10 rows are covered by the capture and equal: mp4 avc1 111, mp4 av01 111, webm vp09 111, webm vp8 110",
+        "differs": "mp4 hvc1 and hev1 are 000, a retail Windows without the HEVC Video Extensions (R19.decode), while the captured PC has them. Not probed by the capture page, so the table cannot be generated: mp4 avc3, mp4 vp09, webm av01, webm vp9 (the capture's vp9 row asks for the vp09 string). The page needs those ten content types"
       },
       "host_needed": "Windows 11 + GPU, headed"
     },
@@ -901,7 +901,7 @@
       "status": "none-page",
       "produced_today": {
         "kind": "by-hand",
-        "ref": "profile.py: 1800/100 is the ladder retail 151 draws with the Avalon.Graphics registry key absent (re-measured 2026-10-24); rendering mode 0 chosen by comparing the grey levels of ten drawings with a privileged screenshot on a signed 151.0, six modes swept"
+        "ref": "profile.py: the glyph-edge levels retail 151 draws with the Avalon.Graphics registry key absent are those of 1800/100 (re-measured 2026-10-24); rendering mode 0 chosen by comparing the grey levels of ten drawings with a privileged screenshot on a signed 151.0, six modes swept"
       },
       "note": "the registry setting and the privileged screenshot are not page-visible (the effect is, see R35); no share of the users' tunings is measured, so every persona is the untuned machine (#419)"
     },
@@ -909,23 +909,17 @@
       "id": "R35",
       "m5": "R35",
       "repos": [
-        "core"
+        "series"
       ],
-      "what": "Glyph-edge coverage ladders per ClearType setting: 12 (gamma, contrast) settings x 17 levels",
+      "what": "Glyph-edge coverage per ClearType setting: idwr computes it from the declared gamma and contrast, and no table of the core holds it",
       "targets": [
         {
-          "file": "src/invisible_core/data/machine/coverage_ladders.json",
-          "symbol": "$"
+          "file": "fingerprint/fonts/idwr/src/gfx/idwr/src/idwr/",
+          "symbol": null
         }
       ],
-      "status": "by-hand",
-      "measurement": {
-        "file": null,
-        "missing": true,
-        "evidence": "generated from captures of retail 151.0 (BuildID 20260516144017), 12 captures, one per ClearType setting changed by hand in the OS; the generator lives in a workbench outside this repository. The private raw 159 capture holds one setting, the untuned machine's: its canvas text of Arial at 20px has the 17 levels of the (1800, 100) ladder, level for level; the other 11 settings are not decided by it, and the public capture keeps only the hash of those pixels"
-      },
-      "host_needed": "Windows 11 desktop (the ClearType setting of the OS changed by hand, 12 captures)",
-      "note": "the ladder is what the OS setting does to a glyph edge; a page capture reads one setting per host"
+      "status": "elsewhere",
+      "repo": "series"
     },
     {
       "id": "R36",
@@ -941,7 +935,7 @@
         },
         {
           "file": "src/invisible_core/_fpforge/profile.py",
-          "symbol": "VOICES, VOICES_BY_LANGUAGE (the en row and the fallback)"
+          "symbol": "VOICES"
         }
       ],
       "status": "generated",
@@ -971,28 +965,6 @@
       ],
       "host_needed": "github-runner (runner-page: the runner lists exactly the five en-US voices of this table) or Windows 11 desktop",
       "note": "the public capture keeps the en-US rows only (capture_format.ROW_KEEP): the other voices are the capture host's own language packs. The runner capture of 2026-11-24 (workflow run 45499453030) lists five voices, all en-US, and each row (name, language, local service, default, in the same order) equals the matching row of the Windows 11 capture, so it regenerates this table byte for byte; the voices of a runner image are its language packs, so an image whose en-US voices change makes the check red"
-    },
-    {
-      "id": "R36.it",
-      "m5": "R36",
-      "repos": [
-        "core"
-      ],
-      "what": "speechSynthesis voices of an en-US Windows with a second language pack added: the five en-US voices and three more (8 rows)",
-      "targets": [
-        {
-          "file": "src/invisible_core/_fpforge/profile.py",
-          "symbol": "VOICES_IT, VOICES_BY_LANGUAGE (the it row)"
-        }
-      ],
-      "status": "by-hand",
-      "measurement": {
-        "file": null,
-        "missing": true,
-        "evidence": "measured 2026-10-15 on retail 151 on such a machine; the private raw 159 capture lists the same 8 voices in the same order, but the public capture keeps the en-US rows only, so no public file carries the other three. The five en-US rows of the set come from the generated table"
-      },
-      "host_needed": "Windows 11 desktop with the second language pack installed",
-      "note": "a Windows with another UI language has not been measured (a language with no row gets the en-US set); each new language row is a measurement"
     },
     {
       "id": "R37",

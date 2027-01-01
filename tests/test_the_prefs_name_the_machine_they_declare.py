@@ -14,7 +14,7 @@ import pytest
 
 from invisible_core import config, persona_file
 from invisible_core._fpforge import generate_profile
-from invisible_core._fpforge.profile import VOICES, VOICES_BY_LANGUAGE
+from invisible_core._fpforge.profile import VOICES
 from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
@@ -47,7 +47,7 @@ def test_the_key_names_the_machine_and_leaves_the_prefs_whole(seed, kwargs):
     assert persona_file.MACHINE_PREF in prefs, "the caller's dict is not changed"
 
 
-@pytest.mark.parametrize("language", sorted(set(VOICES_BY_LANGUAGE) | {"ru-RU", "de-DE"}))
+@pytest.mark.parametrize("language", ["de-DE", "en", "it", "ru-RU", "zh-TW"])
 def test_only_the_prefs_of_the_language_and_the_zone_change_with_them(language):
     for seed in range(40):
         profile = generate_profile(seed)

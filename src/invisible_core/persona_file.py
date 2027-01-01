@@ -9,7 +9,7 @@ THE VALUES THAT CHANGE WHILE THE BROWSER RUNS (``FIELDS``, the one table: field 
 
 * of the session, which the core decides again at every launch (from the exit or from the caller) and writes back: ``timezone``,
   ``languages`` (the pages: ``navigator.languages``, ``Accept-Language``, the default locale of ``Intl``), ``firefox_language``
-  (``intl.locale.requested``), ``keyboard`` (the input profiles the client types on), ``location`` (the position
+  (``intl.locale.requested``: the build of the tag), ``keyboard`` (the input profiles the client types on), ``location`` (the position
   ``navigator.geolocation`` answers a page that was granted it, null for the exit's own);
 * of the machine, which the next start READS back from the file (``pin_of_profile``): ``processors`` (``navigator.hardwareConcurrency``),
   ``canvas_noise_seed`` (ONE seed, ``zoom.stealth.fpp.hw_seed``: the noise of what a page draws with WebGL; canvas 2D and audio carry none),
@@ -33,8 +33,9 @@ THE RULES OF A CHANGE, each with the test that holds it (``tests/test_persona_fi
 * A file that cannot be read, or that describes a machine no real one is (``_invariants.check_possible`` over the WHOLE machine the
   change makes: threads, family, quota, render seed), is refused as a whole, the previous values stay, and the reason goes to the log
   of the client (never to a page).
-* So is a GPU whose device does not decode AV1 as the running one's does: what the browser declares it decodes is a codec of the machine,
-  which holds from the next start, where the whole file holds.
+* So is a GPU that no real machine reads beside the running video decoder: what the browser declares it decodes is a codec of the machine,
+  which holds from the next start, and a renderer stands for several devices that do not all decode AV1. The change is taken when a device
+  of the new renderer that the whole machine admits declares what the running one declares, and refused when none does.
 * Only the differences of the changeable values are sent, computed from the prefs the core composes for the old and the new values
   (``translate_profile_to_prefs``) and typed as the pref is (int, bool or string): a fixed value that was edited is not in the message.
 * One message reaches the engine (``Browser.applyPersonaLive``): the context fields first, then the prefs of a closed list
@@ -62,7 +63,7 @@ from ._fpforge.draw import check_seed
 from ._zone_name import given_zone
 from .prefs import NODES
 from .prefs.desktop import quota_of_volume_kib
-from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for, webgl_persona_of
+from ._webgl_personas import WEBGL_PERSONA_PREF, _gfx_devices, parse_webgl_persona, persona_for, webgl_persona_of
 from ._waits import about_to_wait
 
 #: The file, inside a profile directory.
@@ -196,6 +197,9 @@ class PersonaValues:
     #: not of the file: never written, never read, and not part of what two values are compared by (the file a launch writes is read back as the
     #: same values).
     viewport: Optional[Mapping[str, int]] = dataclasses.field(default=None, compare=False)
+    #: The country of the exit as the launch knew it, or "": the languages of the file take their regional format from there
+    #: (``SessionLocale.regional``). A fact of the launch, as ``viewport`` is: never written, never read, never compared.
+    exit_country: str = dataclasses.field(default="", compare=False)
 
     def live(self) -> Dict[str, Any]:
         """The changeable values, by name."""
@@ -271,14 +275,15 @@ def _pins_of(machine: Any) -> Dict[str, Any]:
 
 # ── the values of a launch, and the file ────────────────────────────────────
 def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mapping[str, Any]] = None,
-                     location: Optional[Mapping[str, float]] = None,
-                     keyboard: Optional[str] = None, viewport: Optional[Mapping[str, int]] = None) -> PersonaValues:
+                     location: Optional[Mapping[str, float]] = None, keyboard: Optional[str] = None,
+                     viewport: Optional[Mapping[str, int]] = None) -> PersonaValues:
     """The values a launch declares, read from the prefs it composed (the state the browser really starts with, not a second
     computation of it). The machine's values the file stands for are taken out of the pin (they are written once, in their own field), and
     the voices are written only when the pin named them. Every other value of the machine is written as the prefs have it (a launch with real
     devices has a media time of 0: no time declared, and no pin), so the file a launch writes is a file that is read back as the same values; a pref that is
     missing is a ``MachineNotDeclared``. ``viewport`` is the one the launch asked for (it chose the screen): the values keep it for the machine
     they validate, and the file does not hold it."""
+    from ._locale import EXIT_COUNTRY_PREF
     from .juggler.keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
     pin = dict(pin or {})
     accept = str(prefs.get("intl.accept_languages") or "")
@@ -303,7 +308,8 @@ def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mappi
         reduced_motion=read("reduced_motion", bool), reduced_transparency=read("reduced_transparency", bool),
         voices=read("voices", str) if "hardware.voices" in pin else None,
         gpu=Gpu(**parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])),
-        viewport=None if viewport is None else dict(viewport))
+        viewport=None if viewport is None else dict(viewport),
+        exit_country=str(prefs.get(EXIT_COUNTRY_PREF) or ""))
 
 
 def _location_of(value: Any) -> Location:
@@ -377,7 +383,7 @@ VOICES_PREF = "zoom.stealth.voices.list"
 #: What the session's language and zone write, and not the machine: the only prefs of ``translate_profile_to_prefs`` that change with them.
 SESSION_LOCALE_PREFS = frozenset({
     "intl.accept_languages", "intl.locale.requested", "invisible.server.keyboard_layout", "juggler.locale.override",
-    "juggler.timezone.override", VOICES_PREF})
+    "juggler.locale.regional", "invisible.server.exit_country", "juggler.timezone.override", VOICES_PREF})
 _REGENERATE = "compose the prefs again with get_default_stealth_prefs of this version of invisible_core (%s)"
 
 
@@ -396,7 +402,7 @@ def take_machine(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Tup
     machine, ``extra_prefs``, excepted). Starts nothing and asks nothing of the network."""
     from . import __version__
     from ._fpforge import generate_profile
-    from ._fpforge.profile import VOICES, VOICES_BY_LANGUAGE
+    from ._fpforge.profile import admitted_voices
     from .prefs import translate_profile_to_prefs
     rest = dict(prefs)
     raw = rest.pop(MACHINE_PREF, None)
@@ -414,7 +420,7 @@ def take_machine(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Tup
     except (TypeError, ValueError, KeyError, AttributeError) as exc:
         raise PersonaFileError("%s cannot be read (%s): %s" % (MACHINE_PREF, exc, _REGENERATE % __version__)) from None
     declared = translate_profile_to_prefs(profile, timezone="UTC")
-    of_a_language = not profile.hardware.voices and rest.get(VOICES_PREF) in {VOICES, *VOICES_BY_LANGUAGE.values()}
+    of_a_language = not profile.hardware.voices and rest.get(VOICES_PREF) in admitted_voices()
     session = SESSION_LOCALE_PREFS if of_a_language else SESSION_LOCALE_PREFS - {VOICES_PREF}
     other = sorted(name for name, value in declared.items()
                    if name not in override and name not in session and rest.get(name) != value)
@@ -464,7 +470,7 @@ def _machine_value(name: str, value: Any) -> Any:
     (the table of the thread counts, the table of the media delay, the voices of the languages). The rest of its domain is the invariants'
     (``check_possible``, over the whole machine: even, family, quota)."""
     from ._fpforge.generate import TABLES
-    from ._fpforge.profile import VOICES, VOICES_BY_LANGUAGE
+    from ._fpforge.profile import admitted_voices
     if name in ("reduced_motion", "reduced_transparency"):
         if type(value) is not bool:
             raise PersonaFileError("%s must be true or false, got %r" % (name, value))
@@ -482,7 +488,7 @@ def _machine_value(name: str, value: Any) -> Any:
         return Gpu(**value)
     if name == "voices":
         _check_voice_records(value)
-        if not isinstance(value, str) or value not in {VOICES, *VOICES_BY_LANGUAGE.values()}:
+        if not isinstance(value, str) or value not in admitted_voices():
             raise PersonaFileError("voices must be the voices of one language of the table (`voices_for`), got %r" % (value,))
         return value
     if type(value) is not int:
@@ -521,9 +527,10 @@ def _check_voice_records(value: Any) -> None:
     """A voice list no Windows retail gives is refused with the reason, before the table is looked at: an empty list, and a record that is the
     default voice (``default`` 1) or not a local one (``localService`` 0). The SAPI service of Firefox registers every voice local
     (``dom/media/webspeech/synth/windows/SapiService.cpp:315-316``, ``AddVoice(..., true, true)``) and sets no default voice."""
+    from ._fpforge.profile import voice_records
     if not isinstance(value, str) or not value:
         raise PersonaFileError("voices must be the voices of one language of the table (`voices_for`), and not an empty list, got %r" % (value,))
-    for record in value.split(","):
+    for record in voice_records(value):
         fields = record.split("|")
         if len(fields) != 4:
             continue  # the table decides what a record is
@@ -606,8 +613,10 @@ def parse_persona(data: bytes) -> PersonaValues:
             or not all(isinstance(t, str) and _TAG.match(t) for t in languages)):
         raise PersonaFileError("languages must be a non-empty list of language tags, got %r" % (languages,))
     firefox = doc["firefox_language"]
-    if not isinstance(firefox, str) or not _TAG.match(firefox):
-        raise PersonaFileError("firefox_language must be a language tag, got %r" % (firefox,))
+    from ._locale import _has_a_build
+    if not isinstance(firefox, str) or not _TAG.match(firefox) or not _has_a_build(firefox):
+        raise PersonaFileError("firefox_language must be the tag of a language a Firefox build speaks (such as \"de\" or \"es-MX\"), "
+                               "got %r" % (firefox,))
     keyboard = doc["keyboard"]
     _check_keyboard(keyboard)
     location = None if doc["location"] is None else _location_of(doc["location"])
@@ -705,10 +714,13 @@ def _composed_prefs(values: PersonaValues) -> Dict[str, Any]:
     from .prefs import translate_profile_to_prefs
     try:
         profile = machine_profile(values)
-        locale = SessionLocale(tuple(values.languages), firefox_language=values.firefox_language)
+        locale = SessionLocale(tuple(values.languages), firefox_language=values.firefox_language,
+                               country=values.exit_country or None)
         prefs = translate_profile_to_prefs(profile, locale=locale, timezone=values.timezone)
     except (ValueError, KeyError, TypeError) as exc:
         raise PersonaFileError(str(exc)) from None
+    # A change says the regional format also where a launch leaves it out: the browser holds the one of the languages before it.
+    prefs.setdefault("juggler.locale.regional", locale.regional)
     return prefs
 
 
@@ -727,18 +739,32 @@ class LiveChange:
         return bool(self.fields)
 
 
+def _read_beside(values: PersonaValues, running: Mapping[str, Any]) -> bool:
+    """Whether a real machine reads the GPU of ``values`` beside the video decoder ``running`` declares: a device of that renderer that the
+    whole machine takes (``check_possible``: its processors belong to the device's family) and that declares the same."""
+    for device in _gfx_devices()[values.gpu.renderer]:
+        try:
+            prefs = _composed_prefs(dataclasses.replace(values, pin={**values.pin, "gpu.device": device["label"]}))
+        except PersonaFileError:
+            continue
+        if all(prefs[name] == running[name] for name in _VIDEO_DECODER_PREFS):
+            return True
+    return False
+
+
 def diff(applied: PersonaValues, new: PersonaValues, *, default_location: Optional[Location] = None) -> LiveChange:
     """The change from ``applied`` to ``new``. The machine it is computed for is the applied one (its seed and its pin: a fixed value that
     was edited is not looked at) with the changeable values of ``new``, validated whole (``check_possible``): a change that makes an
     impossible machine is refused with the invariant it breaks. Of the changeable values, only a field that differs is named, and only
     the prefs of those fields whose value (composed for each of the two) differs are in the message. A value ``new`` did not write is
-    not a change. A GPU that changes what the browser declares it decodes is refused: that holds from the next start."""
+    not a change. A GPU that no device of the machine can read beside the running video decoder is refused: the decoder holds from the next
+    start."""
     effective = applied.with_live_of(new)
     fields = tuple(name for name in LIVE_FIELDS if getattr(applied, name) != getattr(effective, name))
     old_prefs, new_prefs = _composed_prefs(applied), _composed_prefs(effective)
-    if any(old_prefs[name] != new_prefs[name] for name in _VIDEO_DECODER_PREFS):
-        raise PersonaFileError("the GPU %r does not decode AV1 as %r does, and what the browser decodes holds from the next start: the GPU "
-                               "stays while this browser runs" % (effective.gpu.renderer, applied.gpu.renderer))
+    if any(old_prefs[name] != new_prefs[name] for name in _VIDEO_DECODER_PREFS) and not _read_beside(effective, old_prefs):
+        raise PersonaFileError("no device behind the GPU %r decodes AV1 as %r does on this machine, and what the browser decodes holds from "
+                               "the next start: the GPU stays while this browser runs" % (effective.gpu.renderer, applied.gpu.renderer))
     prefs = {name: new_prefs[name] for name in LIVE_PREFS
              if PREF_FIELD[name] in fields and new_prefs[name] != old_prefs[name]}
     return LiveChange(fields=fields, prefs=prefs, values=effective, location=effective.location or default_location)

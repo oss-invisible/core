@@ -56,7 +56,7 @@ two measurably different families of movement inside one session.
 DESIGN: EVERY PARAMETER COMES FROM THE SESSION SEED
 ---------------------------------------------------
 Pause length, drift amplitude, pointing speed, where the speed peak sits,
-how readily the hand overshoots, how often it moves for no reason: all of
+how often the hand moves for no reason: all of
 it is drawn per session from the seed (:class:`PointerPersona`). A number
 compiled into the package is the same number in every install and every
 account, and a fixed shape is an invariant across every session of every
@@ -83,11 +83,11 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence,
                     Tuple)
 
-from .._floats import exact_sum, log2 as exact_log2
+from .._floats import exact_sum
 from .._fpforge.draw import check_seed
 from ..seedmix import sub_seed
 
@@ -105,6 +105,7 @@ __all__ = [
     "act_nonce",
     "path_index",
     "session_hand",
+    "keep_in_page",
     "popup_number",
     "PageActs",
     "PlanStats",
@@ -274,6 +275,12 @@ def _log_normal(rng: random.Random, median: float, sigma: float) -> float:
     return median * math.exp(rng.gauss(0.0, sigma))
 
 
+def _after_a_draw(rng: random.Random) -> random.Random:
+    """``rng`` with one draw spent: the value it was for is gone, and the ones after it stay where they were."""
+    rng.random()
+    return rng
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Step
 # ──────────────────────────────────────────────────────────────────────
@@ -343,12 +350,6 @@ class PointerPersona:
     """
 
     seed: int
-    # Sampling: mean gap between pointer events inside one burst of motion.
-    # [lit] A mouse reports at 125 Hz by default (8 ms) and the browser
-    # coalesces mousemove to the frame clock (~16.7 ms at 60 Hz), so real
-    # event spacing sits between those two. Drawn per session because polling
-    # rate and refresh rate genuinely differ between machines.
-    sample_ms: float
     # Fitts' law MT = a + b * ID, ID = log2(D/W + 1)  (Shannon form).
     # [lit] Mouse pointing regressions typically land near a = 0.1-0.2 s and
     # b = 0.1-0.2 s/bit. The point of using Fitts at all: movement time then
@@ -394,9 +395,6 @@ class PointerPersona:
     # seconds, with a real tail of long stillness. [judg] the exact median.
     pause_median_ms: float
     pause_sigma: float
-    # Multiplier on the distance/size-derived overshoot probability. [judg]
-    # People differ a lot in how ballistic their pointing is.
-    overshoot_bias: float
     # Probability that a movement in a session script goes nowhere in
     # particular instead of to a control. [judg] - the evidence here is
     # negative (100% of movements ending on a control is not a hand), not a
@@ -433,13 +431,23 @@ class PointerPersona:
     press_settle_median_ms: float = 180.0
     press_settle_sigma: float = 0.6
 
+    @property
+    def sample_ms(self) -> float:
+        """The gap between two points of a movement: the report period of the mouse, the same for every seed. A client
+        paces with it a stroke whose generator said no instant (the package's pointer)."""
+        from ._motion import REPORT_PERIOD_MS
+
+        return float(REPORT_PERIOD_MS)
+
     @classmethod
     def from_seed(cls, seed: int) -> "PointerPersona":
         seed = check_seed(seed)
         r = _rng(seed, "pointer-persona")
+        # The draw of the event gap that was here: the points of a movement are the reports of the mouse, whose period is
+        # declared (`_motion.REPORT_PERIOD_MS`), and the rest of a seed's hand stays on its draws.
+        r.random()
         return cls(
             seed=seed,
-            sample_ms=r.uniform(9.0, 21.0),
             fitts_a_ms=r.uniform(90.0, 210.0),
             fitts_b_ms=r.uniform(105.0, 195.0),
             mt_sigma=r.uniform(0.14, 0.26),
@@ -451,8 +459,7 @@ class PointerPersona:
             fidget_scale=r.uniform(0.7, 2.6),
             pause_median_ms=r.uniform(1400.0, 4800.0),
             pause_sigma=r.uniform(0.75, 1.25),
-            overshoot_bias=r.uniform(0.55, 1.45),
-            aimless_rate=r.uniform(0.22, 0.48),
+            aimless_rate=_after_a_draw(r).uniform(0.22, 0.48),
             # ⛔ APPENDED, never inserted: see the note on the fields.
             click_dwell_median_ms=r.uniform(58.0, 124.0),
             click_dwell_sigma=r.uniform(0.20, 0.40),
@@ -623,19 +630,25 @@ class TypingPersona:
 
 @dataclass(frozen=True)
 class InputLatency:
-    """How long after its birth in the system an input event reaches a page's
-    handler, on one session's machine. Drawn from the session seed on a tag of
-    its own, so no number of the two hands moves.
+    """How long before its delivery an input event was born in the system, on
+    one session's machine. Drawn from the session seed on a tag of its own, so
+    no number of the two hands moves.
 
     ⛔ AN INPUT EVENT IS BORN BEFORE THE PAGE SEES IT, and a page can read by
-    how much: its `timeStamp` against `performance.now()` in the handler.
-    Measured on retail Windows Firefox 151 with a real keyboard and mouse
-    (2026-10-13): 3 to 18 ms. A synthesized event was born at its dispatch,
-    so the two were equal, and a tracker that keeps only events from the past
-    dropped 25 keys of 30 [B299]. The engine takes the number per event
-    (`latency` on `Page.dispatchKeyEvent` and `Page.dispatchMouseEvent`, from
-    firefox-45): a key is born and handed over that much later, a mouse
-    event is born that much earlier.
+    how much: its `timeStamp` against `performance.now()` in the handler. On
+    retail Windows Firefox 159 with real input (SendInput, windows-2025;
+    oss-invisible/MouseMoveCoalescing, `study/device-cadence`, run 51601809454)
+    that age is 2 to 4 ms at the 10th percentile, 9 to 11 at the median and 15
+    to 18 at the 90th, over keys, buttons, click, wheel and pointerrawupdate,
+    and every `timeStamp` sits on Windows' 15.625 ms clock tick.
+
+    The tick is the engine's: it takes the number per event (`latency` on
+    `Page.dispatchKeyEvent`, `dispatchMouseEvent` and `dispatchWheelEvent`),
+    puts the birth that long before the delivery and floors it to the tick.
+    What is declared here is the rest, the part of the retail age the tick
+    does not explain: about a millisecond. A synthesized event born at its
+    dispatch gave an age of zero, and a tracker that keeps only events from the
+    past dropped 25 keys of 30 [B299].
     """
 
     seed: int
@@ -646,16 +659,15 @@ class InputLatency:
     def from_seed(cls, seed: int) -> "InputLatency":
         seed = check_seed(seed)
         r = _rng(seed, "input-latency")
-        return cls(seed=seed, median_ms=r.uniform(6.0, 11.0),
-                   sigma=r.uniform(0.30, 0.45))
+        return cls(seed=seed, median_ms=r.uniform(1.0, 1.6),
+                   sigma=r.uniform(0.40, 0.80))
 
     def draw(self, nonce: int) -> float:
-        """One event's latency, in milliseconds: the median's log-normal
-        spread, kept between 2 and 30 ms, which is 95% of the draws between
-        about 3 and 19."""
+        """One event's delivery delay, in milliseconds: the median's log-normal
+        spread, kept between 0.2 and 30 ms (0 is no birth for the engine)."""
         r = _rng(self.seed, "latency", nonce)
         return round(_clamp(_log_normal(r, self.median_ms, self.sigma),
-                            2.0, 30.0), 2)
+                            0.2, 30.0), 2)
 
 
 def born(params: dict, latency: Optional[InputLatency], acts) -> dict:
@@ -752,7 +764,7 @@ def plan_press_settle(persona: PointerPersona, nonce: int = 0) -> float:
 
 
 def plan_typing(text: str, persona: TypingPersona,
-                nonce: int = 0, layout: str = "us") -> List[Tuple[float, float]]:
+                nonce: int = 0, layout: str = "us", act: str = "typing") -> List[Tuple[float, float]]:
     """One `(dwell_ms, gap_ms)` per character of `text`.
 
     `dwell_ms` is how long that key stays down; `gap_ms` is the wait before the
@@ -764,7 +776,7 @@ def plan_typing(text: str, persona: TypingPersona,
     obeys. That is the same division the cursor already uses, and it is what
     keeps one session's rhythm from being a property of the machine.
     """
-    r = _rng(persona.seed, "typing", nonce)
+    r = _rng(persona.seed, act, nonce)
     out: List[Tuple[float, float]] = []
     for i, ch in enumerate(text):
         dwell = _log_normal(r, persona.dwell_median_ms, persona.dwell_sigma)
@@ -787,8 +799,8 @@ def plan_typing(text: str, persona: TypingPersona,
 
 
 def plan_shift(persona: TypingPersona, runs: int,
-               nonce: int = 0) -> List[Tuple[float, float]]:
-    """One `(lead_ms, lag_ms)` per run of characters typed under Shift.
+               nonce: int = 0, act: str = "typing-shift") -> List[Tuple[float, float]]:
+    """One `(lead_ms, lag_ms)` per run of characters typed under Shift, or per key `act` times this way (`_emit`, `typing-chord`).
 
     `lead_ms` is how long Shift is down before the run's first key goes down,
     `lag_ms` how long it stays down after the run's last key comes up. The
@@ -798,7 +810,7 @@ def plan_shift(persona: TypingPersona, runs: int,
     ⛔ ITS OWN TAGGED STREAM (`typing-shift`), so the per-key plan of
     `plan_typing` stays exactly what it was for the same seed and nonce.
     """
-    r = _rng(persona.seed, "typing-shift", nonce)
+    r = _rng(persona.seed, act, nonce)
     return [(_log_normal(r, persona.shift_lead_median_ms, persona.shift_sigma),
              _log_normal(r, persona.shift_lag_median_ms, persona.shift_sigma))
             for _ in range(runs)]
@@ -817,6 +829,26 @@ def plan_hesitation(persona: TypingPersona, act: str, nonce: int = 0,
     """
     r = _rng(persona.seed, act, nonce)
     return exact_sum(persona.hesitation_ms(r) for _ in range(max(1, times)))
+
+
+#: Over the double-click time, between a click that was not born and the same click pressed again. The engine counts from birth
+#: to birth, a birth is a latency of 2 to 30 ms before the event is handled (`InputLatency`), and the two presses draw their own.
+_PRESS_AGAIN_OVER_MS = 50.0
+
+
+def plan_press_again(persona: Optional[TypingPersona], nonce: int = 0) -> float:
+    """How long the hand waits, in milliseconds, before it presses again where its press made no click.
+
+    MORE THAN THE DOUBLE-CLICK TIME, ALWAYS, with a persona or without one. The engine counts the presses as Windows does
+    (dom/base/StealthClickCount.h; the client's clickCount can only raise the count): a press within the double-click time of the
+    press before it, on the same spot, is the second of a double click, so a page reads detail 2 and then dblclick, as from a
+    real mouse. That is a double click the client did not ask for: it asked for one click (F399). With a persona, one hesitation
+    of its typist on top.
+    """
+    wait = DOUBLE_CLICK_TIME_MS + _PRESS_AGAIN_OVER_MS
+    if persona is not None:
+        wait += plan_hesitation(persona, "press-again", nonce)
+    return wait
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -862,6 +894,32 @@ def _leg(
                   target_w=target_w)
 
 
+def _drawn_in(vs: List[float], far: float) -> List[float]:
+    """One coordinate of a path, kept in ``0..far`` by bending what lies beyond the nearer of its two ends."""
+    low, high = min(vs[0], vs[-1]), far - max(vs[0], vs[-1])
+    if min(vs) < 0.0 <= low:
+        vs = [v if v >= low else low * low / (2.0 * low - v) for v in vs]
+    if max(vs) > far and high >= 0.0:
+        vs = [v if far - v >= high else far - high * high / (2.0 * high - far + v) for v in vs]
+    return vs
+
+
+def keep_in_page(points: Sequence[Point], far: Point) -> List[Point]:
+    """A path from one point of the page to another, without the part that would leave the page.
+
+    ``far`` is the last position of the page on each axis. Cutting every point
+    at the border turns a swing past it into a slide along it, on one coordinate
+    for event after event. 6% of the paths between two random points swing past
+    a border, and people have three events or more on the outermost line in 0.5%
+    of their movements (SapiMouse, 120 people). So the swing is drawn in as a
+    whole, the further out the more: the path keeps its shape and only nears the
+    border. A path that stays inside is returned as it is.
+    """
+    if not points:
+        return []
+    return list(zip(*(_drawn_in([p[i] for p in points], far[i]) for i in (0, 1))))
+
+
 def steps_from_waypoints(
     raw: Iterable[Any],
     *,
@@ -880,36 +938,30 @@ def steps_from_waypoints(
     inclusive of both endpoints starts on the pointer's current position, and
     dispatching that would be an event with zero displacement.
 
-    Two adjacent waypoints that round to the same device pixel *and* are closer
-    together than a device could report them are merged. A duplicate that is
-    genuinely separated in time is left alone, because "no two consecutive
-    events ever share a pixel" is as much an invariant as "every event is
-    0.5 px off" - a hand holding still really does report the same pixel twice.
-
-    The threshold is one millisecond: two points scheduled in the same instant
-    are one sample written twice, while 40 ms apart is a hand holding still.
-
-    Raising it to the 8 ms sampling floor was TRIED on 2026-07-26 and reverted,
-    because it did not do what it was meant to: the duplicate rate through the
-    macro path only moved from 0.098 to 0.095 (the in-binary generator is
-    0.081). The duplicates are not merge-threshold artefacts - they come from
-    the small reading-and-drifting movements the macro layer plans, whose
-    displacements round to the same device pixel while being genuinely
-    separated in time. Fixing them means changing those movements, not this
-    merge. Recorded so the next person does not re-try the same lever.
+    A waypoint on the pixel of the one before it is not a report and is not
+    sent: a mouse reports a change. Its wait goes to the next step, and a wait
+    with no step after it is a ``"wait"`` step, so the plan still covers all of
+    its time. A last waypoint that falls on the pixel already reported gives that
+    report its exact coordinates: the endpoint is where the plan ends.
     """
+    points: List[Point] = []
+    waits: List[float] = []
+    for p in raw:
+        x = getattr(p, "x", None)
+        if x is not None and hasattr(p, "y"):
+            points.append((float(x), float(p.y)))
+            waits.append(float(getattr(p, "dt_ms", 0.0) or 0.0))
+        else:
+            seq = tuple(p)
+            points.append((float(seq[0]), float(seq[1])))
+            waits.append(float(seq[2]) if len(seq) > 2 else 0.0)
+    if bounds is not None:
+        points = keep_in_page(points, bounds)
+
     out: List[Step] = []
     pending = float(lead_ms)
     last_key: Optional[Tuple[int, int]] = None
-    for i, p in enumerate(raw):
-        x = getattr(p, "x", None)
-        if x is not None and hasattr(p, "y"):
-            px, py = float(x), float(p.y)
-            dt = float(getattr(p, "dt_ms", 0.0) or 0.0)
-        else:
-            seq = tuple(p)
-            px, py = float(seq[0]), float(seq[1])
-            dt = float(seq[2]) if len(seq) > 2 else 0.0
+    for i, ((px, py), dt) in enumerate(zip(points, waits)):
         if i == 0 and skip_first:
             pending += max(dt, 0.0)
             last_key = (round(px), round(py))
@@ -919,11 +971,16 @@ def steps_from_waypoints(
             px = _clamp(px, 0.0, bounds[0])
             py = _clamp(py, 0.0, bounds[1])
         key = (round(px), round(py))
-        if key == last_key and pending < 1.0:
+        if key == last_key:
+            if i == len(points) - 1 and out:
+                # The endpoint is not negotiable: the report already on its pixel carries it.
+                out[-1] = replace(out[-1], x=px, y=py)
             continue
         out.append(Step(x=px, y=py, delay_ms=pending, kind=kind))
         pending = 0.0
         last_key = key
+    if out and pending > 0.0:
+        out.append(Step(x=out[-1].x, y=out[-1].y, delay_ms=pending, kind="wait"))
     return out
 
 
@@ -1066,13 +1123,14 @@ class _IdleContext:
 
 
 def _idle_settle(c: _IdleContext) -> None:
-    """1-3 near-invisible adjustments, a pixel or two.
+    """1-4 near-invisible adjustments, a pixel or two.
 
     The hand is resting on the mouse; [lit] 8-12 Hz tremor plus the fact that
-    mouse friction swallows most of it.
+    mouse friction swallows most of it. A nudge is short, so a reading hand makes
+    several: it is here, and not in longer strokes, that a read gets its movement.
     """
     lead = c.pause_ms
-    for _ in range(c.rng.randint(1, 3)):
+    for _ in range(c.rng.randint(1, 4)):
         dest = c.nudge(c.persona.tremor_px * c.rng.uniform(1.0, 3.5))
         # A settle is a single small twitch, ~40-120 ms. [judg]
         seg = _leg(c.persona, c.rng, c.get_pos(), dest, kind="settle",
@@ -1162,7 +1220,7 @@ def plan_idle(
     current behaviour is exactly nothing. The plan here is a sequence of
     (pause, small action) episodes:
 
-      settle      1-3 near-invisible adjustments, a pixel or two. The hand is
+      settle      1-4 near-invisible adjustments, a pixel or two. The hand is
                   resting on the mouse; [lit] 8-12 Hz tremor plus the fact
                   that mouse friction swallows most of it.
       drift       a slow, small displacement of a few to a few tens of px.
@@ -1309,8 +1367,65 @@ def plan_scroll(
     return steps
 
 
+class ReachRhythm:
+    """The rhythm of the wheel a hand turns to bring its target into view (`_reach_by_wheel`), over `plan_scroll`'s.
+
+    [judg] no public measure of a wheel: groups of 6 to 10 notches, 40-80 ms between two of a group, 150-350 ms between
+    groups. Pressed into a budget, a notch of a group is never under 25 ms and a pause never under 80 ms, and each floor
+    is its own: a long series pressed to one floor would be notches a fixed time apart.
+    """
+
+    #: The least floor of `_pacing.fit_notches` for this series, ms, and how far above it one may be drawn.
+    NOTCH_MS, PAUSE_MS = 25.0, 80.0
+    NOTCH_SPREAD_MS, PAUSE_SPREAD_MS = 6.0, 15.0
+
+    def __init__(self, seed: int, nonce: int) -> None:
+        self._seed, self._nonce = seed, nonce
+        self._floors: List[float] = []
+        self._floor_rng = _rng(seed, "reach-floors", nonce)
+        #: The notches, counted from 1, that close a group.
+        self._ends = set()
+        r, end = _rng(seed, "reach-groups", nonce), 0
+        while end < 2000:
+            end += r.randint(6, 10)
+            self._ends.add(end)
+
+    def plan(self, plan: Callable[[int, int], List[Step]]) -> Callable[[int, int], List[Step]]:
+        """`plan` (`Actions.hand_plan`) with the waits between its notches redrawn: the same prefix whatever `ticks` is."""
+        def paced(ticks: int, series: int) -> List[Step]:
+            r = _rng(self._seed, "reach-scroll", self._nonce)
+            out: List[Step] = []
+            segment: List[Step] = []
+            notch = 0
+            for step in plan(ticks, series):
+                segment.append(step)
+                if step.kind != _WHEEL_KIND:
+                    continue
+                if notch:  # the wait before the first notch is the plan's
+                    wanted = r.uniform(150.0, 350.0) if notch in self._ends else r.uniform(40.0, 80.0)
+                    total = exact_sum(max(0.0, s.delay_ms) for s in segment)
+                    if total > 0:
+                        segment = [replace(s, delay_ms=max(0.0, s.delay_ms) * wanted / total) for s in segment]
+                out.extend(segment)
+                segment = []
+                notch += 1
+            # What the plan draws behind the last notch is left out: the page is still scrolling to it, and a hand that
+            # has turned the wheel holds still until the page stands, then goes (`_reach_by_wheel._settled`).
+            return out
+
+        return paced
+
+    def floor_ms(self, i: int) -> float:
+        """The least wait between notch `i` and the next one, counted from 0."""
+        while len(self._floors) <= i:
+            self._floors.append(self._floor_rng.random())
+        pause = i + 1 in self._ends
+        low, spread = (self.PAUSE_MS, self.PAUSE_SPREAD_MS) if pause else (self.NOTCH_MS, self.NOTCH_SPREAD_MS)
+        return low + spread * self._floors[i]
+
+
 # ──────────────────────────────────────────────────────────────────────
-# Approach: overshoot and correction
+# Approach: onto a control
 # ──────────────────────────────────────────────────────────────────────
 
 def _support_width(box: Box, ux: float, uy: float) -> float:
@@ -1342,23 +1457,6 @@ def landing_point(box: Box, rng: random.Random, *, spread: float = 0.20,
     return (x, y)
 
 
-def overshoot_probability(persona: PointerPersona, distance: float,
-                          width: float) -> float:
-    """Probability that this movement overshoots and needs a correction.
-
-    [lit] Meyer et al.'s optimised-submovement account: pointing is a fast
-    ballistic primary submovement plus, when the primary misses, one or more
-    slower corrective submovements. Corrections get more likely as the index
-    of difficulty rises - far targets and small targets. [judg] the intercept
-    and slope below, and the persona multiplier; they are set so that an easy
-    move (ID ~ 1) corrects rarely and a hard one (ID ~ 6) corrects most of the
-    time.
-    """
-    idx = exact_log2(max(distance, 1.0) / max(width, 4.0) + 1.0)
-    p = (0.10 + 0.085 * idx) * persona.overshoot_bias
-    return _clamp(p, 0.03, 0.88)
-
-
 def plan_approach(
     seed: int,
     persona: PointerPersona,
@@ -1377,18 +1475,14 @@ def plan_approach(
     click: the two must be the same point, or the pointer lands on one pixel
     and the click is dispatched at another.
 
-    Three outcomes, in decreasing order of frequency for hard targets:
+    Two outcomes, the second one the most frequent:
 
-      overshoot + correct   the primary submovement carries past the target,
-                            the eye catches it, a short corrective submovement
-                            comes back. [lit] Meyer et al. 1988.
       undershoot + settle   the primary stops short and the hand creeps in.
-      straight in           one submovement, lands, done.
+      straight in           one movement, lands, done.
 
-    The dwell between the primary and the correction is not padding: [lit]
-    visually-guided correction cannot start before roughly 100-150 ms of
-    feedback delay, so the gap exists in real pointing and its absence is
-    itself informative.
+    A movement passes its end, comes back and at times rests on the way as the
+    renderer's hand does (``_motion``, "a reach and its corrections"): no second
+    overshoot is planned on top of that one here.
     """
     r = _rng(seed, "approach", nonce)
     drawn = landing_point(target, r)
@@ -1401,40 +1495,7 @@ def plan_approach(
     width = max(_support_width(target, ux, uy), 4.0)
 
     steps: List[Step] = []
-    if r.random() < overshoot_probability(persona, dist, width):
-        # [lit] Primary-submovement endpoint scatter is roughly proportional
-        # to the distance travelled; ~4-5% of D is the usual order. [judg] the
-        # exact sigma and the lateral share.
-        over = abs(r.gauss(0.0, 0.045 * dist)) + r.uniform(1.5, 4.0)
-        over = _clamp(over, 2.0, max(8.0, 0.16 * dist))
-        lateral = r.gauss(0.0, 0.35 * over)
-        past = _in_viewport(
-            (landing[0] + ux * over - uy * lateral,
-             landing[1] + uy * over + ux * lateral),
-            viewport,
-        )
-        # The primary submovement is ballistic: it is not aiming at the
-        # control's width, so it is fast for its distance.
-        steps += _leg(persona, r, origin, past, kind="approach", render=render,
-                      target_w=max(width * 3.0, 160.0), bounds=viewport)
-        pos = (steps[-1].x, steps[-1].y) if steps else origin
-        # [lit] visual feedback latency before a correction can begin.
-        dwell = _clamp(r.gauss(125.0, 40.0), 45.0, 280.0)
-        corr = _leg(persona, r, pos, landing, kind="correct", render=render,
-                    target_w=width, bounds=viewport, lead_ms=dwell)
-        steps += corr
-        # [judg] a second, tiny correction on a minority of trials - the hand
-        # that nudges once more before clicking.
-        if corr and r.random() < 0.22:
-            micro = _in_viewport(
-                (landing[0] + r.gauss(0.0, 1.6), landing[1] + r.gauss(0.0, 1.6)),
-                viewport,
-            )
-            steps += _leg(persona, r, landing, micro, kind="correct",
-                          render=render, duration_ms=r.uniform(50.0, 130.0),
-                          bounds=viewport,
-                          lead_ms=_clamp(r.gauss(110.0, 40.0), 40.0, 260.0))
-    elif r.random() < 0.35:  # [judg] undershoot then creep in
+    if r.random() < 0.0376:  # [judg] undershoot then creep in
         short = _clamp(abs(r.gauss(0.0, 0.035 * dist)) + 1.5, 1.5,
                        max(3.0, 0.10 * dist))
         stop = (landing[0] - ux * short, landing[1] - uy * short)

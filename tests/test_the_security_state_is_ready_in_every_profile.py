@@ -1401,3 +1401,18 @@ def test_where_no_lock_can_be_taken_the_fetch_downloads_at_once(cache, service, 
         assert locked is None
     path, changed = ss.update_security_state(now=T0)
     assert changed and path == ready_of(cache, "1000-1100-1200")
+
+
+@pytest.mark.integration
+def test_a_generation_this_user_cannot_read_is_made_again_beside_it(cache, service, engine, closed_to_this_user):
+    """F511: a generation an administrator terminal left closed is no generation; the next update makes one under a name with the moment."""
+    first, _ = ss.update_security_state(now=T0)
+    closed_to_this_user(first)
+
+    path, changed = ss.update_security_state(now=T0)
+
+    assert changed is False
+    assert path is not None, "the closed generation is taken for the only one, and no other is made"
+    assert path.parent == first.parent and path.name.startswith(first.name + ".")
+    assert state_files(path)
+    assert engine.runs == [BUILD_A, BUILD_A]

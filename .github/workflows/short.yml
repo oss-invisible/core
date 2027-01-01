@@ -124,6 +124,8 @@ jobs:
             chain-guard.yml = the tests of one tool under scripts/, started only by a change of that tool
             sheets.yml = the tests of one tool under scripts/, started only by a change of that tool
             retail-capture.yml = a measurement asked by its request file, not a proof of the change
+            retail-compare.yml = a measurement asked by its request file, not a proof of the change
+            retail-gfx-features.yml = a measurement asked by its request file, not a proof of the change
             retail-window-geometry.yml = a measurement asked by its request file, not a proof of the change
             user-install.yml = installs what a user gets: called by ci.yml and by the publication, and started by the pull request that records a version
             ci.yml:published-names = reads the change as data and runs none of its code, so it waits for nothing: a reused round reads the texts of the merge too
@@ -134,7 +136,7 @@ jobs:
           round: ci.yml
           images-job: ci.yml:images
           external-labels: |
-            oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 = ubuntu-24.04
+            oss-invisible/playwright/.github/workflows/linux-deps.yml@634951419f99e72bb7cf1d49fe105a8b38c938b5 = ubuntu-24.04
       - name: the documents say what the workflows do
         uses: ./.github/actions/workflow-map
       # The tests that only read files, and THE CENSUSES: the tests that scan every test file, workflow or script, so a change is judged by them

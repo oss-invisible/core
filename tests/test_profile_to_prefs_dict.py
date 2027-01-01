@@ -39,7 +39,9 @@ webm_encoder_enabled
 # up. `intra_tier` was the budget, standard or premium label of the old sampler's draw (`cpt_intra_tier_given_class.json`
 # of the base); the new generator has no such draw. `gpu_class` was the class `classify_gpu` gave the GPU, which the
 # screen and the browsing history were drawn for: they no longer depend on the GPU, and the class is gone.
-WITHOUT_A_FIELD = frozenset({"intra_tier", "gpu_class"})
+# `font_alpha_ladder` was the table of the levels of a glyph edge for the declared ClearType: the engine computes the edge
+# from the gamma and the contrast, and the core declares no table.
+WITHOUT_A_FIELD = frozenset({"intra_tier", "gpu_class", "font_alpha_ladder"})
 
 SEEDS = (1, 42, 7, 1561645783, 2**31 - 1)
 
@@ -70,7 +72,6 @@ def _expected(p):
         "mediasource_mp4": p.codec.mediasource_mp4,
         "msaa_samples": p.webgl.msaa_samples,
         "font_ui_size": p.font.ui_size,
-        "font_alpha_ladder": p.font.alpha_ladder,
         "font_cleartype_gamma": p.font.cleartype_gamma,
         "desktop_palette": p.desktop.palette,
         "desktop_scrollbar_size": p.desktop.scrollbar_size,
@@ -126,7 +127,6 @@ def test_to_prefs_dict_keeps_the_types_of_the_base():
     assert type(got["dpr"]) is float
     assert type(got["stealth_seed"]) is int
     assert type(got["font_ui_size"]) is str
-    assert type(got["font_alpha_ladder"]) is tuple
     assert type(got["browsing_history"]) is list
     assert type(got["gfx_device"]) is str
     assert type(got["dark_theme"]) is bool

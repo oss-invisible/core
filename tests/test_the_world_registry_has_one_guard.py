@@ -16,6 +16,7 @@ import inspect
 import threading
 
 import pytest
+from _closed_world import check_command
 
 from invisible_core.juggler import injected as injected_module
 from invisible_core.juggler.connection import EventListeners, ProtocolError
@@ -106,6 +107,9 @@ class _Engine(EventListeners):
             return {"result": {"value": 3}}
         return {}
 
+    def post(self, method, params=None, session=None, on_done=None):
+        check_command(method, params)      # a world asked for: the engine answers with the world's creation event, sent by the test
+
     def world(self, context, name, frame=F):
         self.dispatch_event("Runtime.executionContextCreated",
                             {"executionContextId": context,
@@ -182,8 +186,11 @@ _HELD_MAY_CALL = {
     "self._handle.get", "self._gone.pop", "self._gone.popitem",
     "self._gone.move_to_end", "len", "sorted", "FrameDetached",
     "deadline.passed", "deadline.left", "aux.get", "p.get",
+    "self._documents.get", "self._documents.pop",
+    # the ask for a world that stands: a dict, and a value object that only compares two numbers
+    "self._asked.get", "self._asked.pop", "_Ask", "mine.covers",
 }
-_REGISTRY = ("self.contexts", "self._handle", "self._gone")
+_REGISTRY = ("self.contexts", "self._handle", "self._gone", "self._documents", "self._asked")
 
 
 def _nodes():

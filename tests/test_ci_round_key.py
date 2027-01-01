@@ -297,7 +297,7 @@ def _round() -> tuple[list[tuple[str, str]], list[str]]:
 #: commit: a new one is read again.
 INSTALLS_OF_CALLS = {
     # `pip install playwright==<pin>` on a cache miss, where the call names a wrapper ref; its .deb files are in a cache entry the image names.
-    "oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53": [("playwright==pin",)],
+    "oss-invisible/playwright/.github/workflows/linux-deps.yml@634951419f99e72bb7cf1d49fe105a8b38c938b5": [("playwright==pin",)],
     # The read for the names we do not publish: the standard library of the runner, and nothing from an index.
     "oss-invisible/core/.github/actions/published-names@d406e5512fe05dccae506d5a7859ad5af0b55214": [],
 }

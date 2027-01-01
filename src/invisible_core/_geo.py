@@ -2327,6 +2327,19 @@ def session_geo_of(
             return None
         return position_to_declare(seed, base_lat, base_lon)
 
+    def _language_country(ip: "Optional[str]") -> Optional[str]:
+        """The country of the exit for a language the caller gave, which takes its regional format from there
+        (:attr:`SessionLocale.regional`). Best-effort, as the position is: the decision then takes the country of the zone, and a
+        launch with its language and zone written is not refused for a database it cannot get. "auto" reads it itself."""
+        if not ip or _is_auto(locale):
+            return None
+        try:
+            mmdb = ensure_geoip_mmdb()
+            hidden = _hidden_exit(ip, mmdb, zone=given, region=asked)
+            return ip_to_country(ip, mmdb) if hidden is None else hidden.country
+        except Exception:  # noqa: BLE001
+            return None
+
     if tz and tz.lower() != "auto":
         place = None
         if egress_ip and _is_auto(locale):
@@ -2339,7 +2352,8 @@ def session_geo_of(
                           where.latitude if where else None,
                           where.longitude if where else None,
                           _decide(locale, egress_ip=egress_ip, proxy=proxy, may_discover=False,
-                                  discovery_failure=egress_err, timezone=tz, hidden=place),
+                                  discovery_failure=egress_err, timezone=tz, hidden=place,
+                                  exit_country=_language_country(egress_ip)),
                           where.accuracy if where else None)
     ip: Optional[str] = egress_ip
     try:
@@ -2357,5 +2371,6 @@ def session_geo_of(
     return SessionGeo(zone, exit,
                       where.latitude if where else None,
                       where.longitude if where else None,
-                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False, timezone=zone, hidden=place),
+                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False, timezone=zone, hidden=place,
+                              exit_country=_language_country(ip)),
                       where.accuracy if where else None)

@@ -21,6 +21,10 @@ name: publish
 
 on:
   workflow_call:
+    # The one secret a caller may hand over: the dry run reads the engine as a publication does. Never `secrets: inherit`.
+    secrets:
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       dry_run:
         description: "walk the road and publish nothing"
@@ -205,10 +209,30 @@ jobs:
       - if: steps.asked.outputs.asked == 'yes'
         name: the wrapper commit it names pins this core
         run: python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof --version "${{ needs.already-published.outputs.version }}"
+      # The engine's repository is private: the run the proof names and the list of open defects are read with a token of it, and the logs of this
+      # repository are public, so what is read there prints only verdicts. A push to release/** and a run by hand are trusted code; the dry run
+      # reaches these steps from a pull request, and only one of a branch of this repository is trusted (the condition of ci.yml).
+      - name: a pull request from a fork does not walk the engine
+        if: steps.asked.outputs.asked == 'yes' && !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        run: |
+          SAID='NOT A WHOLE DRY RUN: this pull request comes from a fork and cannot read the engine. The series run is not checked, and the series checkout and the list of known defects are skipped.'
+          echo "::warning::$SAID"
+          echo "$SAID" >> "$GITHUB_STEP_SUMMARY"
+      - id: engine-key
+        name: the key of the engine
+        if: steps.asked.outputs.asked == 'yes' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - if: steps.asked.outputs.asked == 'yes'
         name: the series run it names ran that wrapper commit
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.engine-key.outputs.token }}
+          FORK_PR: ${{ !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+          BASE_REF: ${{ github.base_ref }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REPLAY: ${{ inputs.replay }}
         run: bash scripts/verify_series_run.sh
       # THE ROUND OF THE LINE THAT TESTED THIS TREE, and the files it built.
       - id: line
@@ -259,30 +283,37 @@ jobs:
         env:
           PREDICATE: ${{ steps.verdict.outputs.predicate }}
         run: python scripts/signed_dist.py signed "$PREDICATE" dist
-      - if: steps.asked.outputs.asked == 'yes'
+      - if: steps.asked.outputs.asked == 'yes' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          repository: oss-invisible/firefox_antidetect_patch
+          repository: oss-invisible/engine
+          token: ${{ steps.engine-key.outputs.token }}
           ref: main
           path: series
       # The list judges a new publication. A replay walks a version already out: the step below takes its place there.
-      - if: steps.asked.outputs.asked == 'yes' && !(inputs.dry_run && inputs.replay)
+      - if: steps.asked.outputs.asked == 'yes' && !(inputs.dry_run && inputs.replay) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         name: no known defect is open
         env:
           TAG: ${{ steps.engine.outputs.tag }}
-        run: python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}"
+        shell: bash
+        run: |
+          if ! python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}" >/dev/null 2>&1; then
+            echo "::error::no known defect is open: RED (run tools/open_defects.py of the engine's repository on main to read which)"
+            exit 1
+          fi
+          echo "no known defect is open: PASS"
       # Only an open defect is passed over. A list that cannot be read, or is wrong, is red in a replay too.
-      - if: steps.asked.outputs.asked == 'yes' && inputs.dry_run && inputs.replay
+      - if: steps.asked.outputs.asked == 'yes' && inputs.dry_run && inputs.replay && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         name: a replay reports the known defects and goes past an open one
         env:
           TAG: ${{ steps.engine.outputs.tag }}
+        shell: bash
         run: |
           code=0
           python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}" > defects.txt 2>&1 || code=$?
-          cat defects.txt
-          if [ "$code" = 0 ]; then exit 0; fi
+          if [ "$code" = 0 ]; then echo "no known defect is open: PASS"; exit 0; fi
           if [ "$code" = 1 ] && grep -qE '^RED: [0-9]+ known defects are open' defects.txt; then
-            echo "::warning::a new publication would be refused today: a known defect is open (above)"
+            echo "::warning::a new publication would be refused today: a known defect is open (run tools/open_defects.py of the engine's repository on main to read which)"
             exit 0
           fi
           echo "::error::the list did not answer that a defect is open, and a replay goes past nothing else"
@@ -359,7 +390,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
           name: verified-dist
-          path: dist/
+          path: |
+            dist/
+            !dist/**/*.dmp
+            !dist/**/*.mdmp
           if-no-files-found: error
 
   # WHAT A DRY RUN DOES IN THE PLACE OF THE UPLOAD: the steps of `upload` up to the upload, and what a publication learns from

@@ -161,7 +161,9 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
            engine_argv: Optional[List[str]] = None,
            # The session's seed, from which the Windows version it declares is drawn (`windows_version.windows_version_to_declare`).
            # None: no version is declared, and neither variable reaches the engine (not even one `env` carries).
-           seed: Optional[int] = None) -> "Browser":
+           seed: Optional[int] = None,
+           # The package that starts the browser, `<package>/<version>` (`connection.launch`); None is this core.
+           client: Optional[str] = None) -> "Browser":
     """Start the patched Firefox and hand back a `Browser` ready to open pages.
 
     `udp_stun_servers` (`"ip:port"` IPv4 literals and `"[ipv6]:port"` IPv6 literals; None = the public defaults) is where a
@@ -237,7 +239,8 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
                                  ready_timeout=ready_timeout,
                                  proxy_command=proxy_command,
                                  languages=browser_prefs.get("intl.accept_languages"),
-                                 windows_version=None if seed is None else windows_version_to_declare(seed))
+                                 windows_version=None if seed is None else windows_version_to_declare(seed),
+                                 client=client)
     except connection.ReplyTimeout:
         files.remove()
         raise
@@ -526,7 +529,6 @@ class Browser:
         context_id = result["browserContextId"]
         with self._values_held():
             follow = self._follows(options)
-            self._declare_worlds(context_id)
             self.apply_context_options(context_id, options)
             context = Context(self, options, context_id)
             context.follows = follow
@@ -551,18 +553,11 @@ class Browser:
         options = dict(options or {})
         with self._values_held():
             follow = self._follows(options)
-            self._declare_worlds(None)
             self.apply_context_options(None, options)
             context = Context(self, options, None)
             context.follows = follow
             self.contexts.append(context)
         return context
-
-    def _declare_worlds(self, context_id: Optional[str]) -> None:
-        """⛔ AT THE BIRTH OF A CONTEXT, before its options (the proxy stays the last command about it): every page is born
-        with the two worlds, so adopting one asks the page for nothing. A window whose script opened a prompt answers no
-        command until the prompt is closed, and only a caller that holds the page can close it."""
-        self.context_send("Browser.setInitScripts", {"browserContextId": context_id, "scripts": init_script_list(())})
 
     # ── the persona file ────────────────────────────────────────────────────
     def _values_held(self):

@@ -1,14 +1,15 @@
 {
  "_meta": {
-  "what": "Joint frequency of (Windows build, UBR) among Firefox 159 users on Windows 11, from Mozilla crash-stats",
-  "firefox_version": 159,
+  "what": "Joint frequency of (Windows build, UBR) among Firefox 162 users on Windows 11, from Mozilla crash-stats",
+  "firefox_version": 162,
   "versions": [
-   "159.0",
-   "159.0.1"
+   "162.0",
+   "162.0.1",
+   "162.0.2"
   ],
   "window": [
-   "2026-10-27",
-   "2026-11-10"
+   "2026-12-08",
+   "2026-12-28"
   ],
   "builds": [
    26100,
@@ -16,7 +17,7 @@
    26300
   ],
   "why_these_builds": "KB5121794: 24H2, 25H2 and 26H2 share a common core operating system with an identical set of system files",
-  "method": "For each build b, crash-stats SuperSearch lists the ntdll.dll debug ids found in the crash stacks of the listed Firefox versions in the window, with the unique installations (cardinality of install_time). For every id, one crash is read (ProcessedCrash) and the 4th component of the ntdll.dll file version is the revision r. UBR(r) is the smallest UBR u >= r among the cumulative and out-of-band updates of 24H2, 25H2 and 26H2 published before the next major release (Microsoft history tables). installs(b, u) is the sum of installations of the ids with UBR(r) = u; an id with no UBR >= r is reported as unmapped. P(b, u) = installs(b, u) / sum of all installs.",
+  "method": "For each build b, crash-stats SuperSearch lists the ntdll.dll debug ids found in the crash stacks of the listed Firefox versions in the window, with the unique installations (cardinality of install_time). For every id, one crash is read (ProcessedCrash) and the 4th component of the ntdll.dll file version is the revision r. UBR(r) is the smallest UBR u >= r among the cumulative and out-of-band updates of 24H2, 25H2 and 26H2 published before the end of the window (Microsoft history tables). installs(b, u) is the sum of installations of the ids with UBR(r) = u; an id with no UBR >= r is reported as unmapped. P(b, u) = installs(b, u) / sum of all installs.",
   "limit": "crash reports only: users who had a crash and sent it, counted per installation (cardinality of install_time, approximate), only crashes with ntdll.dll in the crashing stack; an update that changes no module of a Firefox process (e.g. an out-of-band one) is counted at the release before it",
   "sources": [
    "https://product-details.mozilla.org/1.0/firefox_history_major_releases.json",
@@ -25,189 +26,180 @@
    "https://crash-stats.mozilla.org/api/SuperSearch/",
    "https://crash-stats.mozilla.org/api/ProcessedCrash/"
   ],
-  "ntdll_terms": 142,
+  "ntdll_terms": 152,
   "anomalies": [
-   "ntdll.dll/1ddbf17c9c5475d2ba48529cc231a3f41 (build 26100, 34 installs): revision 33648 above every UBR",
-   "ntdll.dll/4c88f2e5c8fd6b10d24ccc679f7157f41 (build 26100, 14 installs): revision 33438 above every UBR",
-   "ntdll.dll/000000000000000000000000000000000 (build 26100, 5 installs): revision 24059 above every UBR",
-   "ntdll.dll/0441c3398f1f66e69aa817fa3c2954781 (build 26100, 5 installs): revision 33296 above every UBR",
+   "ntdll.dll/6e25ca5bd38a9c6720b43c1b2ca6c3711: crash 4e2f44b3-f634-4a03-9e75-b97900261215 has no ntdll.dll module",
+   "ntdll.dll/77323216c62b7e05a507423257fcae1e1 (build 26100, 21 installs): revision 34029 above every UBR",
+   "ntdll.dll/bb58288f140c41278363537a4a2515381 (build 26100, 15 installs): revision 33822 above every UBR",
+   "ntdll.dll/000000000000000000000000000000000 (build 26100, 10 installs): revision 24059 above every UBR",
+   "ntdll.dll/4c88f2e5c8fd6b10d24ccc679f7157f41 (build 26100, 7 installs): revision 33438 above every UBR",
+   "ntdll.dll/1ddbf17c9c5475d2ba48529cc231a3f41 (build 26100, 6 installs): revision 33648 above every UBR",
+   "ntdll.dll/0441c3398f1f66e69aa817fa3c2954781 (build 26100, 4 installs): revision 33296 above every UBR",
    "ntdll.dll/190d09c6330db4846d191e87b2f158011 (build 26100, 4 installs): revision 32995 above every UBR",
-   "ntdll.dll/c3842f25e18dba879f5fae75bb9cceb81 (build 26100, 4 installs): revision 32860 above every UBR",
-   "ntdll.dll/8ac9773ffae2bf2f739bce4f34b7575b1 (build 26100, 3 installs): revision 33158 above every UBR",
-   "ntdll.dll/4ca7d60c4ffee6d296aa12354152981f1 (build 26100, 2 installs): revision 33438 above every UBR",
-   "ntdll.dll/a728f96f6cdf96d66f846d42d3c7aa9b1 (build 26100, 2 installs): revision 32370 above every UBR",
+   "ntdll.dll/9c2df5479734883ae216c3023dd7de261 (build 26100, 2 installs): revision 32230 above every UBR",
+   "ntdll.dll/c3842f25e18dba879f5fae75bb9cceb81 (build 26100, 3 installs): revision 32860 above every UBR",
+   "ntdll.dll/794cbb67687fc5fc5c4b21b4f3fbe3381 (build 26100, 2 installs): revision 32522 above every UBR",
+   "ntdll.dll/85fa1d6877c1e5a0f1142b5d68f9007d1 (build 26100, 2 installs): revision 32684 above every UBR",
    "ntdll.dll/1e214353b1e4bc828c8808be099f39e51 (build 26100, 1 installs): revision 33648 above every UBR",
    "ntdll.dll/522b24e66c3113367162eebff5b57db81 (build 26100, 1 installs): revision 32995 above every UBR",
-   "ntdll.dll/794cbb67687fc5fc5c4b21b4f3fbe3381 (build 26100, 1 installs): revision 32522 above every UBR",
-   "ntdll.dll/bd1af17193452cfffac32f82348a6ed81 (build 26100, 1 installs): revision 32684 above every UBR"
+   "ntdll.dll/8ac9773ffae2bf2f739bce4f34b7575b1 (build 26100, 1 installs): revision 33158 above every UBR",
+   "ntdll.dll/8ada16895076702544cbf5d3ed6317f41 (build 26100, 1 installs): revision 33296 above every UBR",
+   "ntdll.dll/e8c6f0b37531e5d578842cce73cfc7981 (build 26100, 1 installs): revision 33822 above every UBR",
+   "ntdll.dll/f6e6c643da0e40428c33215a5b842ae31 (build 26100, 1 installs): revision 10280 above every UBR",
+   "ntdll.dll/6e25ca5bd38a9c6720b43c1b2ca6c3711 (build 26300, 1 installs): revision unknown"
   ],
   "source": {
    "repository": "oss-invisible/DualStack",
-   "path": "captures/windows-version-frequencies/firefox-159/2026-12-16/windows_version_frequencies.json",
+   "path": "captures/windows-version-frequencies/firefox-162/2026-12-27/windows_version_frequencies.json",
    "script": "scripts/windows_version_frequencies.py",
-   "sha256": "2e6cc05eddb7124d71f6ce97c56bab8db0c95d1954639a24f0bd6bd7a6548766"
+   "sha256": "d662f5f38a5756b5d2049939dd3b9a6e41614a76f163233579d3458164528fc8"
   }
  },
  "rows": [
   {
    "build": 26100,
    "ubr": 1742,
-   "installs": 220
+   "installs": 244
   },
   {
    "build": 26100,
    "ubr": 2033,
-   "installs": 42
+   "installs": 49
   },
   {
    "build": 26100,
    "ubr": 2161,
-   "installs": 23
+   "installs": 29
   },
   {
    "build": 26100,
    "ubr": 2454,
-   "installs": 61
-  },
-  {
-   "build": 26100,
-   "ubr": 2605,
-   "installs": 7
-  },
-  {
-   "build": 26100,
-   "ubr": 3037,
-   "installs": 45
-  },
-  {
-   "build": 26100,
-   "ubr": 3323,
-   "installs": 56
-  },
-  {
-   "build": 26100,
-   "ubr": 3624,
-   "installs": 10
-  },
-  {
-   "build": 26100,
-   "ubr": 3775,
-   "installs": 56
-  },
-  {
-   "build": 26100,
-   "ubr": 3915,
-   "installs": 15
-  },
-  {
-   "build": 26100,
-   "ubr": 4061,
-   "installs": 55
-  },
-  {
-   "build": 26100,
-   "ubr": 4202,
-   "installs": 59
-  },
-  {
-   "build": 26100,
-   "ubr": 4349,
-   "installs": 1
-  },
-  {
-   "build": 26100,
-   "ubr": 4484,
-   "installs": 7
-  },
-  {
-   "build": 26100,
-   "ubr": 4652,
    "installs": 72
   },
   {
    "build": 26100,
-   "ubr": 4770,
-   "installs": 111
+   "ubr": 2605,
+   "installs": 12
   },
   {
    "build": 26100,
-   "ubr": 4946,
-   "installs": 1
+   "ubr": 3037,
+   "installs": 42
+  },
+  {
+   "build": 26100,
+   "ubr": 3323,
+   "installs": 71
+  },
+  {
+   "build": 26100,
+   "ubr": 3624,
+   "installs": 19
+  },
+  {
+   "build": 26100,
+   "ubr": 3775,
+   "installs": 65
+  },
+  {
+   "build": 26100,
+   "ubr": 3915,
+   "installs": 8
+  },
+  {
+   "build": 26100,
+   "ubr": 4061,
+   "installs": 73
+  },
+  {
+   "build": 26100,
+   "ubr": 4202,
+   "installs": 71
+  },
+  {
+   "build": 26100,
+   "ubr": 4484,
+   "installs": 9
+  },
+  {
+   "build": 26100,
+   "ubr": 4652,
+   "installs": 109
+  },
+  {
+   "build": 26100,
+   "ubr": 4770,
+   "installs": 108
   },
   {
    "build": 26100,
    "ubr": 5074,
-   "installs": 156
-  },
-  {
-   "build": 26100,
-   "ubr": 6584,
-   "installs": 1
+   "installs": 172
   },
   {
    "build": 26100,
    "ubr": 6725,
-   "installs": 32
+   "installs": 20
   },
   {
    "build": 26100,
    "ubr": 6899,
-   "installs": 105
+   "installs": 104
   },
   {
    "build": 26100,
    "ubr": 7019,
-   "installs": 81
+   "installs": 79
   },
   {
    "build": 26100,
    "ubr": 7171,
-   "installs": 8
+   "installs": 7
   },
   {
    "build": 26100,
    "ubr": 7309,
-   "installs": 2
+   "installs": 1
   },
   {
    "build": 26100,
    "ubr": 7462,
-   "installs": 85
+   "installs": 86
   },
   {
    "build": 26100,
    "ubr": 7623,
-   "installs": 84
+   "installs": 80
   },
   {
    "build": 26100,
    "ubr": 7705,
-   "installs": 3
+   "installs": 4
   },
   {
    "build": 26100,
    "ubr": 7840,
-   "installs": 59
+   "installs": 71
   },
   {
    "build": 26100,
    "ubr": 7922,
-   "installs": 52
+   "installs": 58
   },
   {
    "build": 26100,
    "ubr": 8116,
-   "installs": 8
+   "installs": 9
   },
   {
    "build": 26100,
    "ubr": 8246,
-   "installs": 51
+   "installs": 48
   },
   {
    "build": 26100,
    "ubr": 8328,
-   "installs": 46
+   "installs": 42
   },
   {
    "build": 26100,
@@ -217,132 +209,142 @@
   {
    "build": 26100,
    "ubr": 8737,
-   "installs": 23
+   "installs": 34
   },
   {
    "build": 26100,
    "ubr": 8875,
-   "installs": 68
+   "installs": 49
   },
   {
    "build": 26100,
    "ubr": 8973,
-   "installs": 83
+   "installs": 61
   },
   {
    "build": 26100,
    "ubr": 9278,
-   "installs": 5
+   "installs": 9
   },
   {
    "build": 26100,
    "ubr": 9445,
-   "installs": 264
+   "installs": 145
+  },
+  {
+   "build": 26100,
+   "ubr": 9457,
+   "installs": 1
   },
   {
    "build": 26100,
    "ubr": 9550,
-   "installs": 31
+   "installs": 25
   },
   {
    "build": 26100,
    "ubr": 9711,
-   "installs": 2106
+   "installs": 2277
   },
   {
    "build": 26100,
-   "ubr": 9818,
-   "installs": 3
+   "ubr": 9974,
+   "installs": 201
+  },
+  {
+   "build": 26100,
+   "ubr": 10075,
+   "installs": 2
+  },
+  {
+   "build": 26100,
+   "ubr": 10248,
+   "installs": 395
   },
   {
    "build": 26200,
    "ubr": 4770,
-   "installs": 6
+   "installs": 3
   },
   {
    "build": 26200,
    "ubr": 5074,
-   "installs": 195
+   "installs": 208
   },
   {
    "build": 26200,
    "ubr": 6584,
-   "installs": 19
+   "installs": 17
   },
   {
    "build": 26200,
    "ubr": 6725,
-   "installs": 25
+   "installs": 39
   },
   {
    "build": 26200,
    "ubr": 6899,
-   "installs": 96
+   "installs": 107
   },
   {
    "build": 26200,
    "ubr": 7019,
-   "installs": 146
+   "installs": 187
   },
   {
    "build": 26200,
    "ubr": 7171,
-   "installs": 6
+   "installs": 13
   },
   {
    "build": 26200,
    "ubr": 7309,
-   "installs": 4
+   "installs": 12
   },
   {
    "build": 26200,
    "ubr": 7462,
-   "installs": 172
+   "installs": 200
   },
   {
    "build": 26200,
    "ubr": 7623,
-   "installs": 76
+   "installs": 97
   },
   {
    "build": 26200,
    "ubr": 7705,
-   "installs": 8
+   "installs": 19
   },
   {
    "build": 26200,
    "ubr": 7840,
-   "installs": 108
+   "installs": 140
   },
   {
    "build": 26200,
    "ubr": 7922,
-   "installs": 273
+   "installs": 297
   },
   {
    "build": 26200,
    "ubr": 8116,
-   "installs": 22
+   "installs": 30
   },
   {
    "build": 26200,
    "ubr": 8246,
-   "installs": 195
+   "installs": 169
   },
   {
    "build": 26200,
    "ubr": 8328,
-   "installs": 201
-  },
-  {
-   "build": 26200,
-   "ubr": 8457,
-   "installs": 1
+   "installs": 249
   },
   {
    "build": 26200,
    "ubr": 8524,
-   "installs": 380
+   "installs": 308
   },
   {
    "build": 26200,
@@ -352,82 +354,87 @@
   {
    "build": 26200,
    "ubr": 8737,
-   "installs": 70
+   "installs": 65
   },
   {
    "build": 26200,
    "ubr": 8875,
-   "installs": 387
+   "installs": 352
   },
   {
    "build": 26200,
    "ubr": 8973,
-   "installs": 616
+   "installs": 471
   },
   {
    "build": 26200,
    "ubr": 9168,
-   "installs": 3
+   "installs": 1
   },
   {
    "build": 26200,
    "ubr": 9278,
-   "installs": 114
+   "installs": 75
   },
   {
    "build": 26200,
    "ubr": 9445,
-   "installs": 2234
+   "installs": 901
+  },
+  {
+   "build": 26200,
+   "ubr": 9457,
+   "installs": 1
   },
   {
    "build": 26200,
    "ubr": 9550,
-   "installs": 291
+   "installs": 160
   },
   {
    "build": 26200,
    "ubr": 9711,
-   "installs": 24049
+   "installs": 2210
   },
   {
    "build": 26200,
    "ubr": 9818,
-   "installs": 869
+   "installs": 65
+  },
+  {
+   "build": 26200,
+   "ubr": 9974,
+   "installs": 3217
+  },
+  {
+   "build": 26200,
+   "ubr": 10075,
+   "installs": 310
+  },
+  {
+   "build": 26200,
+   "ubr": 10248,
+   "installs": 3433
   },
   {
    "build": 26300,
    "ubr": 7705,
-   "installs": 1
+   "installs": 4
   },
   {
    "build": 26300,
-   "ubr": 8037,
-   "installs": 1
-  },
-  {
-   "build": 26300,
-   "ubr": 8246,
-   "installs": 1
-  },
-  {
-   "build": 26300,
-   "ubr": 8328,
-   "installs": 1
-  },
-  {
-   "build": 26300,
-   "ubr": 8457,
+   "ubr": 7840,
    "installs": 1
   },
   {
    "build": 26300,
    "ubr": 8875,
-   "installs": 3
+   "installs": 2
   },
   {
    "build": 26300,
    "ubr": 8973,
-   "installs": 7
+   "installs": 11
   },
   {
    "build": 26300,
@@ -437,35 +444,46 @@
   {
    "build": 26300,
    "ubr": 9278,
-   "installs": 12
+   "installs": 20
   },
   {
    "build": 26300,
    "ubr": 9445,
-   "installs": 501
-  },
-  {
-   "build": 26300,
-   "ubr": 9457,
-   "installs": 2
+   "installs": 434
   },
   {
    "build": 26300,
    "ubr": 9550,
-   "installs": 226
+   "installs": 102
   },
   {
    "build": 26300,
    "ubr": 9711,
-   "installs": 11781
+   "installs": 976
   },
   {
    "build": 26300,
    "ubr": 9818,
-   "installs": 11459
+   "installs": 602
+  },
+  {
+   "build": 26300,
+   "ubr": 9974,
+   "installs": 7501
+  },
+  {
+   "build": 26300,
+   "ubr": 10075,
+   "installs": 3850
+  },
+  {
+   "build": 26300,
+   "ubr": 10248,
+   "installs": 46978
   }
  ],
  "unmapped": {
-  "26100": 77
+  "26100": 82,
+  "26300": 1
  }
 }

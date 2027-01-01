@@ -43,12 +43,40 @@ explains it away, and it fails first with a clearer message.
 
 If this goes red the question is not "which constant do I update". It is "did I
 mean to change every path of every session", and the answer is almost always no.
+
+Recorded again on 2026-12-24, on purpose: a movement became a reach and its
+corrections, so every path of every session moved. The new digests are the same
+on Windows and on Linux, as the ones before them were.
+
+Recorded again on 2026-12-27, on purpose: the points of a movement are the
+reports of the mouse, one every `_motion.REPORT_PERIOD_MS`, and a point that
+did not move the pointer a pixel is not sent. The number of events and every
+path of every session moved.
+
+Recorded again on 2026-12-27, on purpose: the reach, its corrections and the
+shape of the ends were fitted again to people's movements, at that period.
+
+Recorded again on 2026-12-27, on purpose: every report carries the error no
+curve has, white and growing with the speed, of an amount each seed draws.
+Which reports move the pointer a pixel changed with it, so the number of events
+moved too.
+
+Recorded again on 2026-12-27, on purpose: how unlike its corrections are in
+length is each seed's, so the times of the corrections, and with them the
+number of reports, moved.
+
+Recorded again on 2026-12-29, on purpose: under the shortest travel of the landing
+(80 px) what shakes a path shrinks with the travel. The draws are the same, the
+generator ends each plan in the state it did, and a path of 80 px or more is the
+same to the last float; a shorter one moves, so fewer of its reports move the
+pointer a pixel and the number of events is lower.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -61,14 +89,14 @@ CASES = [(0, 0, 50, 20), (0, 0, 600, 400), (100, 100, 105, 102), (0, 0, 3, 1),
 
 #: What a page receives: integer coordinates and the schedule to a tenth of a
 #: millisecond. Verified identical on Windows and Linux.
-PIXEL_FINGERPRINT = "3674be33e472039b56f27949480212d027ee2f670c861cd9fa6dc5c54ef8e29f"
+PIXEL_FINGERPRINT = "88d62b0082a481871382017cd913708df19498418eaffdccb32a86b8ab409869"
 
 #: How many events each case emits. Integer-valued, so it is immune to
 #: arithmetic drift and moves only when the rng is consumed differently.
-COUNT_FINGERPRINT = "1e15df39cb63e480a9e5cc5c797757a52156bcd13b576dbe260ba4ef5b594c50"
+COUNT_FINGERPRINT = "ab959fa3d7385aa2fa8dd9f427cbd4e3e42a34732ad487c5a7ae70465c720596"
 
 CASE_COUNT = 576
-WAYPOINT_COUNT = 16135
+WAYPOINT_COUNT = 27842
 
 
 def _grid():
@@ -129,8 +157,7 @@ def test_the_fingerprint_is_actually_sensitive():
 
     def nudged(seed):
         style = original(seed)
-        return style.__class__(**{**style.__dict__,
-                                  "bow_frac": style.bow_frac * 1.0001})
+        return replace(style, bow_frac=style.bow_frac * 1.0001)
 
     _motion.style_for_seed = nudged
     try:

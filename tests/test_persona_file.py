@@ -22,7 +22,7 @@ import pytest
 
 from invisible_core import generate_profile, translate_profile_to_prefs
 from invisible_core._fpforge.generate import TABLES
-from invisible_core._fpforge.profile import VOICES as _VOICES, VOICES_BY_LANGUAGE
+from invisible_core._fpforge.profile import VOICES as _VOICES, voices_for
 from invisible_core import _webgl_personas
 from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, compose_webgl_persona, parse_webgl_persona
 from invisible_core._invariants import _family_threads
@@ -34,7 +34,7 @@ from invisible_core.juggler.keyboard import KEYBOARD_LAYOUT_PREF, Keyboard
 from invisible_core import persona_file as pf
 from invisible_core.persona_file import (APPLY_PERSONA_LIVE, FIELDS, LIVE_FIELDS, LIVE_PREFS, MACHINE_FIELDS, MACHINE_PINS, PERSONA_PREF,
                                          PREF_FIELD, SET_GEOLOCATION, Gpu, LiveContext, LiveState, Location, PersonaFileError,
-                                         PersonaWatcher, diff, follows, live_commands, live_prefs, machine_profile, parse_persona, persona_pref,
+                                         PersonaWatcher, diff, follows, live_commands, live_prefs, machine_profile, parse_persona, persona_bytes, persona_pref,
                                          pin_of_profile, read_machine, take_persona, values_from_declaration, values_of_launch,
                                          write_persona)
 
@@ -72,7 +72,7 @@ OTHER = {
     "storage_quota_mb": 5000,
     "reduced_motion": True,
     "reduced_transparency": True,
-    "voices": _other(set(VOICES_BY_LANGUAGE.values()) | {_VOICES}, _prefs()["zoom.stealth.voices.list"]),
+    "voices": _other({voices_for("en-US"), voices_for("it-IT")}, _prefs()["zoom.stealth.voices.list"]),
 }
 
 
@@ -92,7 +92,7 @@ def _decoder(values):
     return tuple(prefs[name] for name in VIDEO_DECODER_PREFS)
 
 
-#: The GPUs a running browser can take: their device decodes AV1 as the machine's own does. The others wait for the next start.
+#: The GPUs whose device at the next start decodes AV1 as the machine's own does.
 SAME_DECODER_GPUS = [g for g in OTHER_GPUS if _decoder(dataclasses.replace(_values(), gpu=g)) == _decoder(_values())]
 OTHER["gpu"] = SAME_DECODER_GPUS[0]
 
@@ -118,9 +118,9 @@ def test_the_five_are_one_list_and_every_pref_of_the_message_belongs_to_one_of_t
     assert Gpu._fields == ("renderer", "vendor", "int_params") and not [k for spec in FIELDS.values() for k in spec.pins if "device" in k]
     assert not [p for p in LIVE_PREFS if "audio" in p or "screen" in p or "font" in p or "webgpu" in p or "feature_status" in p
                 or "webgl" in p and p != WEBGL_PERSONA_PREF or p in ("ui.invertedColors", "ui.useAccessibilityTheme")]
-    # the engine's closed list (`interfaccia.md`, `PersonaLive.js`): exactly these twelve names, written once more where the engine reads them
+    # the engine's closed list (`interfaccia.md`, `PersonaLive.js`): exactly these thirteen names, written once more where the engine reads them
     assert set(LIVE_PREFS) == {
-        "juggler.timezone.override", "juggler.locale.override", "intl.locale.requested", "intl.accept_languages",
+        "juggler.timezone.override", "juggler.locale.override", "juggler.locale.regional", "intl.locale.requested", "intl.accept_languages",
         "zoom.stealth.hw_concurrency", "zoom.stealth.fpp.hw_seed", "zoom.stealth.media.enumeration_ms", "zoom.stealth.storage.disk_capacity_kib",
         "ui.prefersReducedMotion", "ui.prefersReducedTransparency", "zoom.stealth.voices.list", "zoom.stealth.webgl.persona"}
     assert MACHINE_PINS == {"hardware.concurrency", "webgl.render_noise_seed", "hardware.media_enumeration_ms",
@@ -134,6 +134,7 @@ def test_the_prefs_marked_live_are_the_ones_decided_one_by_one():
     assert {node.name: node.live for node in NODES if getattr(node, "live", "")} == {
         "juggler.timezone.override": "timezone",
         "juggler.locale.override": "languages",
+        "juggler.locale.regional": "languages",
         "intl.accept_languages": "languages",
         "intl.locale.requested": "firefox_language",
         "zoom.stealth.hw_concurrency": "processors",
@@ -408,7 +409,8 @@ def test_the_message_is_one_command_with_the_contexts_then_the_prefs_and_the_pos
     apply_params = commands[0][1]
     assert apply_params["contexts"] == [{"timezoneId": "Asia/Tokyo", "locale": "ja, en-US"},
                                         {"browserContextId": "c1", "timezoneId": "Asia/Tokyo", "locale": "ja, en-US"}]
-    assert set(apply_params["prefs"]) == {"intl.accept_languages", "juggler.locale.override", "juggler.timezone.override"}
+    assert set(apply_params["prefs"]) == {"intl.accept_languages", "juggler.locale.override", "juggler.locale.regional",
+                                          "juggler.timezone.override"}
     assert "browserContextId" not in commands[1][1] and commands[2][1]["browserContextId"] == "c1"
     assert commands[1][1]["geolocation"] == {"latitude": 35.0, "longitude": 139.0, "accuracy": 2000.0}
     # the keyboard is the client's own: no command and no pref
@@ -852,8 +854,28 @@ def test_a_change_of_the_file_reaches_the_default_context_in_one_message_and_a_c
     assert applied["contexts"] == [{"timezoneId": "Asia/Tokyo", "locale": "ja, en-US"},
                                    {"browserContextId": own.context_id, "locale": "ja, en-US"}]
     assert applied["prefs"] == {"intl.accept_languages": "ja, en-US", "juggler.locale.override": "ja, en-US",
-                                "juggler.timezone.override": "Asia/Tokyo"}
+                                "juggler.locale.regional": "ja-JP", "juggler.timezone.override": "Asia/Tokyo"}
     assert set(applied["prefs"]) <= set(LIVE_PREFS)
+
+
+def test_a_language_set_in_the_file_brings_the_regional_format_of_the_exit_s_country(tmp_path, monkeypatch):
+    """The regional format follows the language of the file in the same message, in the country of the exit the launch declared; that
+    country is the client's and is never a pref of the browser."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    conn = _Conn()
+    monkeypatch.setattr(module.connection, "launch", lambda *a, **kw: conn)
+    locale = dataclasses.replace(SessionLocale.of("it-IT"), country="AT")
+    prefs = translate_profile_to_prefs(generate_profile(SEED), locale=locale, timezone="Europe/Rome")
+    prefs[PERSONA_PREF] = persona_pref(SEED, None, ROME._asdict())
+    browser = launch("x", prefs=prefs, env={}, exit=None, seed=SEED)
+    try:
+        browser._persona_watcher.stop()
+        assert "invisible.server" not in (_profile(browser) / "user.js").read_text(encoding="utf-8")
+        conn.sent.clear()
+        _edit(browser, languages=("de",))
+        assert conn.sent[0][1]["prefs"]["juggler.locale.regional"] == "de-AT"
+    finally:
+        browser.close()
 
 
 def test_a_context_whose_caller_wrote_the_value_of_the_session_does_not_get_the_next_change_and_one_that_wrote_nothing_does(running):
@@ -1034,9 +1056,11 @@ def test_the_two_media_features_of_the_file_are_pins_of_the_profile_and_every_pr
     prefs = translate_profile_to_prefs(machine, locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
     assert (prefs["ui.prefersReducedMotion"], prefs["ui.prefersReducedTransparency"]) == (1, 0)
     assert (prefs["ui.invertedColors"], prefs["ui.useAccessibilityTheme"]) == (0, 0)
-    # nothing is written over the profile's prefs: the live prefs are the profile's own, whole
+    # nothing is written over the profile's prefs: the live prefs are the profile's own, whole, and the regional format a launch
+    # leaves out where it is the first language is said
     values = dataclasses.replace(_values(), reduced_motion=True, reduced_transparency=False)
-    assert live_prefs(values) == {name: prefs[name] for name in LIVE_PREFS}
+    assert "juggler.locale.regional" not in prefs
+    assert live_prefs(values) == {name: "it-IT" if name == "juggler.locale.regional" else prefs[name] for name in LIVE_PREFS}
 
 
 def test_the_language_of_firefox_is_written_by_the_locale_of_the_session_and_not_after_it():
@@ -1047,6 +1071,27 @@ def test_the_language_of_firefox_is_written_by_the_locale_of_the_session_and_not
     assert translate_profile_to_prefs(profile, locale=other, timezone="Europe/Rome")["intl.locale.requested"] == "de"
     assert other.primary == "it-IT"
     assert live_prefs(dataclasses.replace(_values(), firefox_language="de"))["intl.locale.requested"] == "de"
+
+
+def _edited_file(**changes):
+    """The bytes a launch writes, with the values a person changed in them."""
+    doc = json.loads(persona_bytes(_values()))
+    doc.update(changes)
+    return json.dumps(doc).encode()
+
+
+@pytest.mark.parametrize("written, build", [("de-DE", "de"), ("it-IT", "it"), ("ja-JP", "ja"), ("es-CO", None)])
+def test_a_file_runs_the_build_a_launch_runs_for_the_tag_it_names(written, build):
+    """One value and one truth: a tag a person wrote in the file asks the engine for the build a launch for that tag asks for."""
+    launched = translate_profile_to_prefs(generate_profile(SEED), locale=SessionLocale.of(written),
+                                          timezone="Europe/Rome")["intl.locale.requested"]
+    asked = live_prefs(parse_persona(_edited_file(firefox_language=written)))["intl.locale.requested"]
+    assert asked == launched and (build is None or asked == build), (written, asked, launched)
+
+
+def test_a_file_that_names_a_language_no_firefox_speaks_is_refused():
+    with pytest.raises(PersonaFileError, match="a Firefox build speaks"):
+        parse_persona(_edited_file(firefox_language="sw"))
 
 
 def test_reading_the_machine_for_the_next_start_holds_no_value_of_the_session_at_all(tmp_path):
@@ -1250,16 +1295,25 @@ def test_a_gpu_with_processors_of_another_family_is_refused_whole_and_the_family
     assert set(change.fields) == {"gpu", "processors"} and set(change.prefs) == {WEBGL_PERSONA_PREF, "zoom.stealth.hw_concurrency"}
 
 
-def test_a_gpu_that_decodes_av1_otherwise_is_refused_while_the_browser_runs_and_is_whole_from_the_next_start(tmp_path):
-    """A codec of the machine holds from the next start: a GPU whose device does not decode AV1 as the running one does would be read by a page
-    beside the decoder of the other one. Both ways round, the change is refused with the reason, the running GPU stays, and the file still
-    holds the new one for the next start."""
+def test_a_gpu_is_taken_while_the_browser_runs_when_a_device_of_it_decodes_av1_as_the_running_one_does():
+    """A renderer stands for several devices that do not all decode AV1: the one the seed draws for the new GPU at the next start may decode
+    otherwise, and a real machine still reads the new GPU beside the running decoder. The change is taken and only the GPU is sent."""
     old = _values()
-    other = next(g for g in OTHER_GPUS if g not in SAME_DECODER_GPUS)
+    other = next(g for g in OTHER_GPUS if "NVIDIA" in g.renderer)
+    assert other not in SAME_DECODER_GPUS, "the case needs a GPU whose device at the next start decodes otherwise"
+    change = diff(old, dataclasses.replace(old, gpu=other))
+    assert change.fields == ("gpu",) and set(change.prefs) == {WEBGL_PERSONA_PREF}
+
+
+def test_a_gpu_that_decodes_av1_otherwise_is_refused_while_the_browser_runs_and_is_whole_from_the_next_start(tmp_path):
+    """A codec of the machine holds from the next start. This machine's twelve threads admit no device of this Intel GPU that decodes AV1 as
+    the running one does, so a page would read the GPU beside a decoder no real machine has with it: the change is refused with the reason,
+    the running GPU stays, and the file still holds the new one for the next start."""
+    old = _values()
+    other = next(g for g in OTHER_GPUS if "Intel(R) HD Graphics Direct3D11" in g.renderer)
     new = dataclasses.replace(old, gpu=other)
-    for applied, wanted in ((old, new), (new, old)):
-        with pytest.raises(PersonaFileError, match="AV1.*next start"):
-            diff(applied, wanted)
+    with pytest.raises(PersonaFileError, match="AV1.*next start"):
+        diff(old, new)
 
     path = write_persona(tmp_path, old)
     state, sent, logged = LiveState(old), [], []

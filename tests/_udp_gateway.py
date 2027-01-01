@@ -82,6 +82,8 @@ class FakeStun:
         while True:
             try:
                 data, peer = self._sock.recvfrom(2048)
+            except ConnectionResetError:
+                continue   # Windows: a reply reached a client that had left; the next one is still answered
             except OSError:
                 return
             if len(data) < 20 or data[0:2] != b"\x00\x01" or data[4:8] != _MAGIC:
@@ -311,6 +313,8 @@ class UdpGateway:
                     if closing.is_set():
                         return
                     continue
+                except ConnectionResetError:
+                    continue   # Windows: a reply reached a client that had left
                 except OSError:
                     return
                 if len(d) < 10 or d[0:3] != b"\x00\x00\x00" or d[3] not in (1, 4):
@@ -356,6 +360,8 @@ class UdpGateway:
             while True:
                 try:
                     d, src = out.recvfrom(65536)
+                except ConnectionResetError:
+                    continue   # Windows: a datagram reached a destination that had left
                 except OSError:
                     return
                 if client[0] is None:

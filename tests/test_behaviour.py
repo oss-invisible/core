@@ -12,8 +12,9 @@ behavioural classifier can measure about a pointer stream:
   2. bounds           - no coordinate leaves the viewport, no delay is
                         physically impossible, no zero-displacement event.
   3. distribution     - pauses are heavy-tailed, movement time depends on
-                        distance and target size, the speed peak is in the
-                        middle of the movement and the jitter is zero-mean.
+                        distance and target size, the speed peak is inside
+                        the movement, the jitter is zero-mean and the hand
+                        stops near a target as often as people do.
   4. occupancy        - the pointer is actually in motion for a materially
                         larger share of the session than the ~4% that
                         motivated this work, and its movements do not all
@@ -21,6 +22,7 @@ behavioural classifier can measure about a pointer stream:
 """
 from __future__ import annotations
 
+import itertools
 import math
 import random
 import statistics
@@ -32,8 +34,8 @@ from invisible_core.juggler._behaviour import (
     PointerPersona,
     Step,
     initial_pointer,
+    keep_in_page,
     landing_point,
-    overshoot_probability,
     plan_aimless_move,
     plan_approach,
     plan_idle,
@@ -183,6 +185,15 @@ def test_same_seed_replays_exactly():
         assert _plan(seed) == _plan(seed)
 
 
+def test_every_persona_answers_the_report_period_as_its_sampling_gap():
+    """The package paces with `persona.sample_ms` a stroke whose generator said no instant: the name stays, and its value
+    is the declared report period of the mouse, not a draw of the seed."""
+    from invisible_core.juggler import _motion
+
+    for seed in (1, 42, 43, 987654):
+        assert PointerPersona.from_seed(seed).sample_ms == float(_motion.REPORT_PERIOD_MS)
+
+
 def test_persona_is_a_pure_function_of_the_seed():
     assert PointerPersona.from_seed(42) == PointerPersona.from_seed(42)
     assert PointerPersona.from_seed(42) != PointerPersona.from_seed(43)
@@ -197,9 +208,9 @@ def test_every_persona_parameter_actually_varies_across_sessions():
     """No field may be a constant - a constant is shared by every install."""
     personas = [PointerPersona.from_seed(s) for s in range(400)]
     for field in (
-        "sample_ms", "fitts_a_ms", "fitts_b_ms", "mt_sigma", "peak_frac",
+        "fitts_a_ms", "fitts_b_ms", "mt_sigma", "peak_frac",
         "curvature", "tremor_px", "drift_px", "reposition_px",
-        "pause_median_ms", "pause_sigma", "overshoot_bias", "aimless_rate",
+        "pause_median_ms", "pause_sigma", "aimless_rate",
     ):
         values = [getattr(p, field) for p in personas]
         spread = statistics.pstdev(values) / statistics.fmean(values)
@@ -209,7 +220,6 @@ def test_every_persona_parameter_actually_varies_across_sessions():
 def test_persona_fields_stay_in_their_documented_ranges():
     for seed in range(500):
         p = PointerPersona.from_seed(seed)
-        assert 9.0 <= p.sample_ms <= 21.0
         assert 90.0 <= p.fitts_a_ms <= 210.0
         assert 105.0 <= p.fitts_b_ms <= 195.0
         assert 0.36 <= p.peak_frac <= 0.50
@@ -241,41 +251,17 @@ def test_all_coordinates_stay_inside_the_viewport():
             assert 0.0 <= s.y <= VIEWPORT[1]
 
 
-def test_duplicate_positions_happen_but_stay_rare():
-    """A band, not a zero. "Never" is a signature too.
+def test_no_step_sends_the_pointer_where_it_already_is():
+    """A mouse reports a change: no two consecutive moves share a pixel.
 
-    This asserted `== 0` until 2026-07-26, on the reasoning that a duplicate
-    mousemove is useless. The measurement said the opposite: a real pointer
-    moving slowly DOES report the same device pixel twice, and a generator that
-    never does it holds an invariant no hand holds - it was exactly 0.000000 in
-    12000 of 12000 paths across 300 seeds, which is as recognisable as being
-    always +0.5 px off.
-
-    The band's ends both matter. Zero fails, because that is the invariant we
-    removed. The upper end is the in-binary generator, which emitted 8.07% of
-    steps as duplicates with a run of 3 or more at the tail of EVERY movement;
-    landing there would trade one tell for another.
+    SapiMouse (https://ms.sapientia.ro/~manyi/sapimouse/sapimouse.html), 120
+    people: of the pairs of consecutive Move events less than 100 ms apart,
+    2.9% share a position over the whole set, and the median and the upper
+    quartile of the people are 0. Three people in four never repeat one.
     """
-    fracs = []
     for seed in SEEDS:
         stats = summarize(_plan(seed))
-        fracs.append(stats.n_duplicate_positions / max(1, stats.n_steps))
-    mean_frac = statistics.fmean(fracs)
-    assert mean_frac > 0.0, (
-        "no session ever repeated a pixel; 'never' is the invariant this "
-        "replaced, not the goal")
-    # UPPER END IS A REGRESSION GUARD, NOT A CLEAN BILL. Measured 2026-07-26
-    # through the full macro path: 0.073 mean here, 0.098 measuring plan_idle
-    # directly (max 0.294). The in-binary generator was 0.081. So on THIS tell
-    # the composed system is at parity with what it replaced, not better - the
-    # micro-movements a reading pointer makes have displacements that round to
-    # the same device pixel, and _motion's own deliberate 0.017 rate is a small
-    # part of it. This bound stops it getting worse; it does not claim it is
-    # good. Whether the dispatcher filters these before the wire is UNMEASURED,
-    # and that measurement is the open question - see the objectives list.
-    assert mean_frac < 0.12, (
-        "duplicates at %.3f of steps, worse than the legacy generator's 0.081"
-        % mean_frac)
+        assert stats.n_duplicate_positions == 0, (seed, stats.n_duplicate_positions)
 
 
 def test_delays_are_physically_possible():
@@ -407,8 +393,9 @@ def test_movement_time_depends_on_distance_and_target_size():
     assert hard > far * 1.4
 
 
-def test_speed_peaks_in_the_middle_of_a_movement_not_at_the_start():
-    """A profile that starts at maximum speed implies infinite acceleration."""
+def test_speed_peaks_in_the_reach_not_at_the_start():
+    """A profile that starts at maximum speed implies infinite acceleration, and
+    one stroke over the whole movement peaks at 0.43 of it. People: 0.31."""
     import random
     peaks = []
     for seed in range(200):
@@ -438,30 +425,25 @@ def test_the_timing_profile_itself_varies_between_sessions():
 def test_micro_noise_is_zero_mean_on_both_axes():
     """A jitter law with a non-zero mean offsets every waypoint ever sent.
 
-    The deliberate lateral bow is switched off here so that what is measured
-    is the jitter law alone; the bow gets its own test below.
+    What is measured is the jitter law alone: the same stroke without it is taken
+    away, instant by instant. The bow gets its own test below. One mean for each
+    stroke, because two events of one stroke are not two samples.
     """
-    import dataclasses
-    import random
-    res_x, res_y = [], []
+    from invisible_core.juggler import _motion
+    res = {"x": [], "y": []}
     for seed in range(150):
-        p = dataclasses.replace(PointerPersona.from_seed(seed), curvature=1e-12)
-        r = random.Random(seed)
-        start, end = (100.0, 100.0), (1100.0, 620.0)
-        steps = _stroke(p, r, start, end, bounds=VIEWPORT)
-        dx, dy = end[0] - start[0], end[1] - start[1]
-        d = math.hypot(dx, dy)
-        ux, uy = dx / d, dy / d
-        for s in steps[:-1]:
-            along = (s.x - start[0]) * ux + (s.y - start[1]) * uy
-            res_x.append(s.x - (start[0] + ux * along))
-            res_y.append(s.y - (start[1] + uy * along))
-    for name, res in (("x", res_x), ("y", res_y)):
-        mean = statistics.fmean(res)
-        sd = statistics.pstdev(res)
-        assert sd > 0.2, f"{name} residual carries no noise at all"
-        se = sd / math.sqrt(len(res))
-        assert abs(mean) < 4.0 * se, f"{name} residual mean = {mean:+.4f} px"
+        shaken, still = (
+            _motion._plan(random.Random(seed), 100.0, 100.0, 1100.0, 620.0, _motion.style_for_seed(seed), with_jitter=on)
+            for on in (True, False))
+        at = {w.t_ms: w for w in still}
+        both = [(w, at[w.t_ms]) for w in shaken[1:-1] if w.t_ms in at]
+        res["x"].append([a.x - b.x for a, b in both])
+        res["y"].append([a.y - b.y for a, b in both])
+    for name, strokes in res.items():
+        assert statistics.pstdev(v for s in strokes for v in s) > 0.2, f"{name} residual carries no noise at all"
+        means = [statistics.fmean(s) for s in strokes]
+        se = statistics.pstdev(means) / math.sqrt(len(means))
+        assert abs(statistics.fmean(means)) < 4.0 * se < 0.1, f"{name} residual mean = {statistics.fmean(means):+.4f} px"
 
 
 def test_the_lateral_bow_has_no_preferred_side():
@@ -502,31 +484,130 @@ def test_both_axes_carry_noise():
     assert len({round(x, 6) for x in xs}) == len(xs)
 
 
-def test_overshoot_probability_rises_with_index_of_difficulty():
+def test_a_hand_rests_more_often_after_a_long_reach_and_after_passing_its_end():
+    """People of SapiMouse rest near the end more often the longer the movement, more after a reach that passed the end
+    (.22 of those) than after one short of it (.16) or on it (.07), and each at a rate of their own."""
     import dataclasses
-    p = dataclasses.replace(PointerPersona.from_seed(5), overshoot_bias=1.0)
-    easy = overshoot_probability(p, 60.0, 240.0)
-    mid = overshoot_probability(p, 500.0, 80.0)
-    hard = overshoot_probability(p, 1200.0, 14.0)
-    assert easy < mid < hard
-    assert 0.0 < easy < 0.35
-    assert hard > 0.45
-    # the persona multiplier must actually move it, in both directions
-    lo = overshoot_probability(dataclasses.replace(p, overshoot_bias=0.55),
-                               500.0, 80.0)
-    hi = overshoot_probability(dataclasses.replace(p, overshoot_bias=1.45),
-                               500.0, 80.0)
-    assert lo < mid < hi
+
+    from invisible_core.juggler import _motion
+
+    st = _motion.style_for_seed(5)
+    assert "stop_rank" in {f.name for f in dataclasses.fields(st)}, "no rank of the seed's own for how often this hand rests"
+    st = dataclasses.replace(st, stop_rank=0.5)
+    short, long = _motion._rest_share(5.0, 60.0, st), _motion._rest_share(5.0, 1200.0, st)
+    assert short < long
+    past, under, on = (_motion._rest_share(px, 500.0, st) for px in (5.0, -5.0, 0.0))
+    assert on < under < past
+    # the hand's own rate must actually move it, in both directions
+    lo = _motion._rest_share(5.0, 500.0, dataclasses.replace(st, stop_rank=0.1))
+    hi = _motion._rest_share(5.0, 500.0, dataclasses.replace(st, stop_rank=0.9))
+    assert lo < past < hi
+
+
+def test_a_hand_stops_near_its_target_as_often_as_people_do():
+    """A stop is a second movement, and most corrections come without one.
+
+    Over 300 to 800 px people stop for 100 ms or more near the end in a median 15%
+    of their movements, and in 7% to 34% between the 10th and the 90th percentile
+    of participants (SapiMouse, 120 participants, 12,336 movements). When every
+    correction was a movement of its own the generator did it in 48%.
+    """
+    stops = [
+        any(s.delay_ms >= 100.0 for s in
+            plan_approach(seed, PointerPersona.from_seed(seed), (60.0, 60.0), box, VIEWPORT, render=_renderer(seed))[1:])
+        for box in (CONTROLS[1], CONTROLS[2], CONTROLS[3]) for seed in range(300)
+    ]
+    assert 0.08 < statistics.fmean(stops) < 0.30, f"stops in {statistics.fmean(stops):.3f} of the approaches"
+
+
+SCREEN = (1920.0, 1080.0)
+
+
+def _reports(steps) -> list:
+    """(time, x, y) at which the position changes, on whole pixels: what a page hears of a movement."""
+    at, seen = 0.0, []
+    for s in steps:
+        at += s.delay_ms
+        pixel = (round(s.x), round(s.y))
+        if not seen or pixel != seen[-1][1:]:
+            seen.append((at, *pixel))
+    return seen
+
+
+def _stops_near_its_end(steps) -> bool:
+    """A gap of 100 ms or more without a new position, with the pointer within max(20 px, a fifth of the straight
+    distance) of where the movement ends. The function that read the people, on the positions a page sees."""
+    seen = _reports(steps)
+    if len(seen) < 3:
+        return False
+    end = seen[-1][1:]
+    near = max(20.0, 0.2 * math.dist(seen[0][1:], end))
+    return any(later[0] - at_rest[0] >= 100.0 and math.dist(at_rest[1:], end) <= near
+               for at_rest, later in itertools.pairwise(seen[1:]))
+
+
+def _ends_in_one_late_step(steps) -> bool:
+    """The last report moves under 1.5 px, 100 ms or more after the one before it."""
+    seen = _reports(steps)
+    return len(seen) >= 3 and seen[-1][0] - seen[-2][0] >= 100.0 and math.dist(seen[-2][1:], seen[-1][1:]) < 1.5
+
+
+def _share_of_movements(seed: int, distances, measure) -> float:
+    """The share of one persona's movements that ``measure`` holds for: each distance with a target of 20, 40 and 80 px."""
+    rng = random.Random(seed)
+    persona = PointerPersona.from_seed(seed)
+    render = _renderer(seed)
+    got = []
+    for nonce, (d, w) in enumerate((d, w) for d in distances for w in (20.0, 40.0, 80.0)):
+        while True:
+            x0, y0, angle = rng.uniform(0, SCREEN[0]), rng.uniform(0, SCREEN[1]), rng.uniform(0, 2 * math.pi)
+            left, top = x0 + d * math.cos(angle) - w / 2, y0 + d * math.sin(angle) - w / 2
+            if 0 <= left <= SCREEN[0] - w and 0 <= top <= SCREEN[1] - w:
+                break
+        steps = plan_approach(seed, persona, (x0, y0), (left, top, w, w), SCREEN, nonce=nonce, render=render)
+        got.append(measure(steps))
+    return statistics.fmean(got)
+
+
+# The people: SapiMouse, 120 participants, the movements that end on a press. For a band of distances, the middle of each
+# tenth of their distances in it, and the 10th and the 90th percentile of the participants' share of stops.
+@pytest.mark.parametrize("distances, low, high", [
+    pytest.param((1, 4, 10, 16, 23, 31, 43, 58, 76, 92), 0.035, 0.273, id="under-100px"),
+    pytest.param((113, 138, 162, 182, 203, 223, 241, 259, 274, 292), 0.041, 0.251, id="100-to-300px"),
+    pytest.param((319, 358, 398, 438, 480, 527, 577, 629, 691, 762), 0.071, 0.340, id="300-to-800px"),
+    pytest.param((818, 852, 891, 932, 978, 1038, 1100, 1184, 1315, 1547), 0.093, 0.436, id="over-800px"),
+])
+def test_a_hand_stops_near_its_end_as_often_as_people_at_that_distance(distances, low, high):
+    share = statistics.median(_share_of_movements(seed, distances, _stops_near_its_end) for seed in range(60))
+    assert low <= share <= high, f"the median hand stops in {share:.3f} of the movements"
+
+
+# The same people and the same movements; the 90th percentile of the participants' share. A mouse reports nothing while the
+# hand is under a pixel from where it ends, so a movement's last report is where it got there.
+@pytest.mark.parametrize("distances, high", [
+    pytest.param((1, 4, 10, 16, 23, 31, 43, 58, 76, 92), 0.084, id="under-100px"),
+    pytest.param((113, 138, 162, 182, 203, 223, 241, 259, 274, 292), 0.061, id="100-to-300px"),
+    pytest.param((319, 358, 398, 438, 480, 527, 577, 629, 691, 762), 0.054, id="300-to-800px"),
+    pytest.param((818, 852, 891, 932, 978, 1038, 1100, 1184, 1315, 1547), 0.061, id="over-800px"),
+])
+def test_a_movement_does_not_end_in_one_late_step_more_often_than_people_do(distances, high):
+    shares = [_share_of_movements(seed, distances, _ends_in_one_late_step) for seed in range(60)]
+    share = statistics.fmean(shares)
+    assert share <= high, f"{share:.3f} of the movements end on a step under 1.5 px after 100 ms or more"
 
 
 def test_some_approaches_actually_overshoot_and_come_back():
+    """People enter a 42x20 box, leave it and come back in 6.4% of the movements of 300 to 800 px, the median of 120
+    participants (SapiMouse, 12,336 movements). The band is that figure give or take a quarter.
+
+    3,000 seeds: blocks of 300 of one generator hold from 0.05 to 0.10, wider than the band."""
     box = (300.0, 430.0, 42.0, 20.0)
     bx, by, bw, bh = box
     overshot = 0
     total = 0
-    for seed in range(300):
+    for seed in range(3000):
         p = PointerPersona.from_seed(seed)
-        steps = plan_approach(seed, p, (60.0, 60.0), box, VIEWPORT, render=_renderer())
+        steps = plan_approach(seed, p, (60.0, 60.0), box, VIEWPORT, render=_renderer(seed))
         total += 1
         # went outside the target box at some point after first entering it
         entered = False
@@ -538,7 +619,7 @@ def test_some_approaches_actually_overshoot_and_come_back():
                 overshot += 1
                 break
     frac = overshot / total
-    assert 0.15 < frac < 0.95, f"overshoot fraction = {frac:.3f}"
+    assert 0.048 <= frac <= 0.080, f"overshoot fraction = {frac:.3f}"
 
 
 def test_a_correction_waits_for_visual_feedback():
@@ -653,9 +734,13 @@ def test_idle_accounts_for_exactly_its_budget():
 
 
 def test_a_session_exercises_every_planned_behaviour():
-    """All four macro behaviours must actually appear in a normal session."""
+    """All four macro behaviours must actually appear in a normal session.
+
+    A second movement ("correct") is in one session of three: they have three
+    clicks, and the hand stops and starts again in one approach of seven.
+    """
     kinds = set()
-    for seed in SEEDS:
+    for seed in [*SEEDS, *range(20)]:
         kinds.update(s.kind for s in _plan(seed))
     assert {"settle", "drift", "park", "wheel", "scroll_drift",
             "approach", "correct", "wait"} <= kinds, sorted(kinds)
@@ -733,16 +818,62 @@ def test_steps_from_waypoints_drops_the_origin_and_clamps():
         assert 0 <= s.x <= VIEWPORT[0] and 0 <= s.y <= VIEWPORT[1]
 
 
-def test_steps_from_waypoints_keeps_a_duplicate_that_is_separated_in_time():
-    """A stream in which two consecutive events NEVER share a pixel is as much
-    an invariant as one in which every event is offset by half a pixel."""
+def _longest_slide(points, far):
+    """The most events in a row on one outermost line of the page."""
+    longest = 0
+    for axis in (0, 1):
+        for line in (0, round(far[axis])):
+            run = 0
+            for p in points:
+                run = run + 1 if round(p[axis]) == line else 0
+                longest = max(longest, run)
+    return longest
+
+
+def test_a_swing_past_the_border_is_drawn_in_and_not_cut():
+    """Cut point by point it is a slide along the border, on one coordinate for event after event."""
+    swing = [(100.0 + 20.0 * i, 30.0 - 80.0 * math.sin(math.pi * (i / 20) ** 0.7)) for i in range(21)]
+    drawn = keep_in_page(swing, VIEWPORT)
+    assert min(y for _, y in drawn) > 0.0
+    assert _longest_slide(drawn, VIEWPORT) == 0
+    assert _longest_slide([(x, max(0.0, y)) for x, y in swing], VIEWPORT) > 10
+    # the ends are where they were, the order of the points too, and x has nothing to be drawn in for
+    assert (drawn[0], drawn[-1]) == (swing[0], swing[-1])
+    assert [x for x, _ in drawn] == [x for x, _ in swing]
+    assert sorted(range(21), key=lambda i: drawn[i][1]) == sorted(range(21), key=lambda i: swing[i][1])
+    # the same on the far side
+    other = keep_in_page([(x, VIEWPORT[1] - y) for x, y in swing], VIEWPORT)
+    assert [y for _, y in other] == pytest.approx([VIEWPORT[1] - y for _, y in drawn])
+
+
+def test_a_path_inside_the_page_is_left_alone():
+    inside = [(10.0 * i, 5.0 + (i * 37) % 700) for i in range(100)]
+    assert keep_in_page(inside, VIEWPORT) == inside
+    assert keep_in_page([], VIEWPORT) == []
+
+
+def test_strokes_near_a_border_do_not_slide_along_it():
+    """People have three events or more in a row on the outermost line in 0.5% of their movements."""
+    from invisible_core.juggler._motion import CursorMotion
+    rng = random.Random(5)
+    drawn, cut = 0, 0
+    for seed in range(600):
+        ends = [(rng.uniform(40.0, 1240.0), rng.uniform(5.0, 60.0)) for _ in range(2)]
+        path = CursorMotion(seed).path(*ends[0], *ends[1])
+        steps = steps_from_waypoints(path, kind="approach", bounds=VIEWPORT)
+        drawn += _longest_slide([(s.x, s.y) for s in steps], VIEWPORT) >= 3
+        cut += _longest_slide([(w.x, max(0.0, w.y)) for w in path], VIEWPORT) >= 3
+    assert drawn <= 0.02 * 600, f"{drawn} of 600 strokes slide along the border"
+    assert cut > 0.10 * 600, "these strokes would not leave the page in any case, so the check above says nothing"
+
+
+def test_steps_from_waypoints_sends_no_point_that_did_not_move():
+    """A point on the pixel of the one before it is not a report; its wait is kept."""
     raw = [(10.0, 10.0, 0.0), (11.0, 11.0, 12.0), (11.0, 11.0, 40.0)]
     out = steps_from_waypoints(raw, kind="drift")
-    assert len(out) == 2
-    # ...while a repeat emitted in the same instant is wire noise and goes.
-    tight = steps_from_waypoints([(10.0, 10.0, 0.0), (11.0, 11.0, 12.0),
-                                  (11.0, 11.0, 0.0)], kind="drift")
-    assert len(tight) == 1
+    assert [(s.kind, s.x, s.y, s.delay_ms) for s in out] == [("drift", 11.0, 11.0, 12.0), ("wait", 11.0, 11.0, 40.0)]
+    moved_on = steps_from_waypoints(raw + [(15.0, 15.0, 8.0)], kind="drift")
+    assert [(s.kind, s.x, s.y, s.delay_ms) for s in moved_on] == [("drift", 11.0, 11.0, 12.0), ("drift", 15.0, 15.0, 48.0)]
 
 
 # ──────────────────────────────────────────────────────────────────────

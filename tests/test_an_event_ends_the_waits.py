@@ -16,11 +16,16 @@ import json
 import os
 import threading
 import time
+from concurrent.futures import Future
 
 import pytest
 
 from invisible_core.juggler.connection import (
     Connection, EventListeners, Interrupted, ReplyTimeout)
+from invisible_core.juggler._behaviour import PageActs, Step
+from invisible_core.juggler import waiting
+from invisible_core.juggler._stroke import Stroke
+from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.lifecycle import Lifecycle
 
 pytestmark = pytest.mark.unit
@@ -159,3 +164,204 @@ def test_a_dialog_after_the_mark_ends_the_wait_for_the_next_navigation():
     with pytest.raises(Interrupted):
         v.wait_for_new_navigation("F1", since, timeout=3)
     assert time.monotonic() - began < 1
+
+
+# ── a gesture: the commands it writes without waiting (`_stroke.Stroke`) ──────
+# A hand's path or a typed text goes on while the dialog is up. What it writes then has nobody to answer it until the dialog is
+# dealt with, and the sweep at the event cannot reach it: it was not waiting yet.
+def _say(fd, *messages):
+    os.write(fd, b"".join(json.dumps(m).encode() + b"\x00" for m in messages))
+
+
+def _ends_by_itself(c, call):
+    """What `call` raises, run on a thread of its own: it must end by itself."""
+    ended = Future()
+
+    def run():
+        try:
+            call()
+        except BaseException as failure:  # noqa: BLE001 - read by the test
+            ended.set_result([failure])
+        else:
+            ended.set_result([])
+
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        return ended.result(timeout=5)              # raises: the call waits for a reply nobody will send
+    finally:
+        if not ended.done():
+            c.close()                               # wakes it, so that the run goes on
+
+
+def _no_reply_comes_from_now_on(monkeypatch, waited: list):
+    """The dialog has been read, so a reply that is not in yet never comes: where a thread is about to wait for one, the call fails
+    instead of waiting for ever. Each such wait is also written in `waited`: a gesture raises only its first failure, so the list
+    is what says that none was made."""
+    said = waiting.about_to_wait
+
+    def nothing_to_wait_for(for_a_reply):
+        if for_a_reply:
+            waited.append(for_a_reply)
+            raise AssertionError("the call waits for a reply that nobody sends while the dialog is up")
+        said(for_a_reply)
+
+    monkeypatch.setattr(waiting, "about_to_wait", nothing_to_wait_for)
+
+
+_AFTER = {"method": "Runtime.console", "sessionId": "S1", "params": {}}
+
+
+def _reads_past(c):
+    """The wait for the reader to be past what is written before `_AFTER`. It handles one message at a time, to the end: when the
+    listener of `_AFTER` runs, the dialog written before it has ended the waits."""
+    seen = Future()
+
+    def listener(method, params, session):
+        if method == _AFTER["method"] and not seen.done():
+            seen.set_result(None)
+    c.add_listener(listener)
+    return lambda: seen.result(timeout=5)           # raises: the event never reached the connection
+
+
+def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it(monkeypatch):
+    c, to_r, from_w = _pipes()
+    c.end_waits_when("S1", _dialogs)
+    stroke = Stroke(c, "S1")
+    stroke.send("Page.dispatchWheelEvent", {}, 0.0)
+    read = _reads_past(c)
+    _say(from_w, _dialog("S1"), _AFTER)
+    read()
+    assert stroke._sent[0][0].done()                # the sweep has been
+    waited: list = []
+    _no_reply_comes_from_now_on(monkeypatch, waited)
+    stroke.send("Page.dispatchMouseEvent", {}, 0.0)
+
+    raised = _ends_by_itself(c, stroke.finish)
+
+    assert waited == [], "the gesture waits for the reply of what it wrote after the dialog"
+    assert [type(failure) for failure in raised] == [Interrupted]
+    assert raised[0].method == "Page.dialogOpened" and raised[0].params["message"] == "hi"
+    # Both left as ever: what the browser and the page get does not change.
+    wire = os.read(to_r, 65536).split(b"\x00")
+    assert [json.loads(one)["method"] for one in wire if one] == ["Page.dispatchWheelEvent", "Page.dispatchMouseEvent"]
+
+
+def test_a_gesture_that_starts_after_the_dialog_waits_for_its_replies(later):
+    c, _to_r, from_w = _pipes()
+    c.end_waits_when("S1", _dialogs)
+    read = _reads_past(c)
+    _say(from_w, _dialog("S1"), _AFTER)
+    read()                                          # the dialog has been read
+    stroke = Stroke(c, "S1")
+    answered = []
+    stroke.send("Page.dispatchMouseEvent", {}, 0.0, on_result=answered.append)
+    _later(later, from_w, 0.1, {"id": 1, "result": {"handled": True}})
+
+    assert _ends_by_itself(c, stroke.finish) == []
+    assert answered == [{"handled": True}]
+
+
+def test_a_dialog_the_first_notch_opens_ends_the_wheel_turn():
+    """`Actions.wheel` sends its first notch on its own and only then starts the stroke of the others: the dialog that notch opens can
+    be read before that stroke is born, and it ends the turn all the same."""
+    c, to_r, from_w = _pipes()
+    c.end_waits_when("S1", _dialogs)
+    actions = Actions(c, "S1", None, None, acts=PageActs(1), session_seed=7)
+    drawn = []
+    read = _reads_past(c)
+
+    def plan(count, number):
+        drawn.append(count)
+        if len(drawn) == 2:                         # the series itself: the first notch has been answered
+            read()
+            assert c.endings("S1")[0] == 1
+        return [Step(0.0, 0.0, 1.0, "wheel") for _ in range(count)]
+
+    def engine():                                   # answers the first notch, then the page's dialog is up
+        os.read(to_r, 65536)
+        _say(from_w, {"id": 1, "result": {"pixels": 102}}, _dialog("S1"), _AFTER)
+
+    threading.Thread(target=engine, daemon=True).start()
+
+    raised = _ends_by_itself(c, lambda: actions.wheel(0, 300, plan=plan))
+
+    assert [type(failure) for failure in raised] == [Interrupted]
+    assert drawn == [3, 3]                          # it was turning three notches when the dialog came
+
+
+def _a_gesture_the_dialog_cuts():
+    c, to_r, from_w = _pipes()
+    c.end_waits_when("S1", _dialogs)
+    actions = Actions(c, "S1", None, None, acts=PageActs(1), session_seed=7)
+    read = _reads_past(c)
+
+    def dialog():                                   # up, and read, while no command of the gesture is waiting
+        _say(from_w, _dialog("S1"), _AFTER)
+        read()
+        assert c.endings("S1")[0] == 1
+
+    def answer_the_first():
+        os.read(to_r, 65536)
+        _say(from_w, {"id": 1, "result": {}})
+
+    return c, actions, dialog, answer_the_first
+
+
+def test_a_dialog_in_the_pause_before_a_press_ends_the_click(monkeypatch):
+    """A click is the way there, the hand's pause and the press: the press is a stroke born after the dialog was read, and nobody
+    answers it."""
+    c, actions, dialog, answer_the_first = _a_gesture_the_dialog_cuts()
+    waited: list = []
+
+    def settle(*args, **kwargs):
+        dialog(*args, **kwargs)
+        _no_reply_comes_from_now_on(monkeypatch, waited)
+
+    actions._settle_before_press = settle
+    threading.Thread(target=answer_the_first, daemon=True).start()
+
+    raised = _ends_by_itself(c, lambda: actions.click_at(10, 10))
+
+    assert waited == [], "the click waits for the reply of the press, which the dialog was read before"
+    assert [type(failure) for failure in raised] == [Interrupted]
+
+
+def test_a_dialog_on_the_way_there_ends_the_move():
+    """Every event of a straight line waits for its own reply: one written after the dialog was read gets none."""
+    c, actions, dialog, answer_the_first = _a_gesture_the_dialog_cuts()
+    line = actions._mouse_event
+
+    def one_event(*args, **kwargs):
+        line(*args, **kwargs)
+        if c.endings("S1")[0] == 0:
+            dialog()                                # between the first event of the line and the second
+
+    actions._mouse_event = one_event
+    threading.Thread(target=answer_the_first, daemon=True).start()
+
+    raised = _ends_by_itself(c, lambda: actions.move(100, 100, steps=3))
+
+    assert [type(failure) for failure in raised] == [Interrupted]
+
+
+def test_a_dialog_before_the_check_of_the_target_ends_the_click():
+    """Between the way there and the press the target is asked again, on its own: the command goes out after the dialog."""
+    c, actions, dialog, _ = _a_gesture_the_dialog_cuts()
+
+    def checked(*args, **kwargs):                   # what `_retry` runs for a click, up to the check
+        dialog()
+        return c.send("Runtime.callFunction", {}, session="S1", timeout=None)
+
+    actions._retry = checked
+
+    raised = _ends_by_itself(c, lambda: actions.click("#there"))
+
+    assert [type(failure) for failure in raised] == [Interrupted]
+
+
+def test_the_next_gesture_after_the_dialog_waits_for_its_replies():
+    c, actions, dialog, answer_the_first = _a_gesture_the_dialog_cuts()
+    dialog()
+    threading.Thread(target=answer_the_first, daemon=True).start()
+
+    assert _ends_by_itself(c, lambda: actions.move(10, 10)) == []

@@ -11,6 +11,8 @@ Every test below drives the pacer by hand, which is what the two real drivers do
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from invisible_core.juggler._pacing import (
@@ -151,6 +153,20 @@ def test_one_overslept_sample_is_still_dropped_and_the_plan_still_ends_on_time()
         "the plan overran: %.3f s past its last deadline" % (clock.now() - last_planned))
 
 
+def test_the_reach_covers_the_same_time_when_the_plan_is_sampled_more_often():
+    """⛔ A ceiling counted in samples shrinks when the samples get closer. At
+    the report period, two steps are 16 ms of movement: a machine that wakes
+    18 ms late then sends nearly every overtaken point late and the movement
+    stretches, 208 ms past a plan of 312. Three steps are the 24 ms the plan
+    covered in two before."""
+    evs = [Ev(8.0 * i, float(i), 0.0) for i in range(40)]    # steps of 1 px
+    clock = Clock(drift=0.018)
+    out = run(evs, clock)
+    assert max(_steps(out)) <= 3.0 + 1e-9
+    late = clock.now() - evs[-1].t_ms / 1000.0
+    assert late <= 2 * 0.018, "the plan overran by %.3f s" % late
+
+
 def test_the_reach_is_measured_from_where_the_pointer_actually_is():
     """The first drops happen before anything has been sent, and the pointer
     is not at the plan's first point: it is at the ORIGIN the driver knows.
@@ -174,6 +190,44 @@ def test_the_reach_is_measured_from_where_the_pointer_actually_is():
         "not from the origin" % ((first.x, first.y),))
 
 
+def _creeping_under_the_wheel(notches):
+    """The pointer creeps a pixel between the notches of the wheel it turns, as the plan of a scroll draws it (`_behaviour`): each notch
+    carries the position the plan has reached."""
+    evs = [Ev(0.0, 0.0, 0.0)]
+    for i in range(notches):
+        evs.append(Ev(10.0 * i + 5.0, float(i), 0.0, "wheel", 0.0, 1.0))
+        evs.append(Ev(10.0 * i + 10.0, float(i + 1), 0.0))
+    return evs
+
+
+def test_a_wheel_notch_is_not_where_the_pointer_is():
+    """⛔ A notch turns the wheel where the pointer is and moves nothing. Counted as a position sent, it let a late machine drop every
+    move behind it, each one next to a notch, and the pointer stayed put until one move carried it across the whole path. [F534] To
+    watch this fail, let `emitted` take `_ref` from a notch.
+    """
+    evs = _creeping_under_the_wheel(30)
+    out = run(evs, Clock(drift=0.2), min_gap_ms=0.0)
+    planned = [ev for ev in evs if not ev.is_wheel]
+    moves = [ev for ev, _ in out if not ev.is_wheel]
+    assert len(moves) < len(planned), "nothing was dropped, so the reach rule was never asked"
+    reach = Pacer(evs)._reach
+    far = max(min(math.dist((p.x, p.y), (m.x, m.y)) for m in moves) for p in planned)
+    assert far <= reach + 1e-9, "a point of the path lies %.1f px from any move sent, the reach is %.1f" % (far, reach)
+
+
+def test_no_move_beyond_the_reach_while_the_wheel_turns():
+    """⛔ A move may be skipped only while the next MOVE lies within reach: a notch between the two carries no part of the path.
+    Measured to the notch instead, the move that went out after it could be one step longer than the reach. To watch this fail, let
+    `_droppable` compare with the event after it, whatever it is.
+    """
+    evs = _creeping_under_the_wheel(30)
+    out = run(evs, Clock(drift=0.2), min_gap_ms=0.0)
+    moves = [(ev, at) for ev, at in out if not ev.is_wheel]
+    assert len(moves) < 31, "nothing was dropped, so the reach rule was never asked"
+    reach = Pacer(evs)._reach
+    assert max(_steps(moves)) <= reach + 1e-9, "one move carried %.1f px, the reach is %.1f" % (max(_steps(moves)), reach)
+
+
 def test_the_destination_is_never_dropped():
     """⛔ A movement that stops short of where it was asked to go is a worse
     defect than one sample fewer - and on an element-targeted action it is the
@@ -194,6 +248,24 @@ def test_lateness_does_not_accumulate_because_the_deadlines_are_absolute():
     # One drift at the end is the cost of the last sleep; a per-event pile-up
     # would be five of them.
     assert clock.now() - last_planned <= 0.0045 * 2
+
+
+def test_a_wait_that_comes_back_a_fraction_late_costs_no_report():
+    """The points of a movement are one report apart, which is the floor: a wait that comes back late leaves the next point
+    that much short of the floor, and it goes all the same instead of being held back or dropped."""
+    class Jitter(Clock):
+        waits = 0
+
+        def sleep(self, seconds: float) -> None:
+            self.waits += 1
+            self.t += seconds + (0.0002, 0.0006)[self.waits % 2]
+
+    evs = [Ev(8.0 * i, float(i), 0.0) for i in range(40)]
+    out = run(evs, Jitter())
+    assert len(out) == len(evs), "%d of %d reports went out" % (len(out), len(evs))
+    times = [at for _, at in out]
+    assert min(b - a for a, b in zip(times, times[1:])) >= 0.007
+    assert times[-1] - evs[-1].t_ms / 1000.0 <= 0.0006 + 1e-9, "the lateness accumulated"
 
 
 def test_two_events_are_never_sent_at_one_instant():

@@ -1,8 +1,8 @@
 """`invisible_libraries` tells the engine whether to use the libraries this project rebuilt.
 
 The core declares it, always, as the one pref `zoom.stealth.libraries.enabled`: true by default, false when the caller says False, and a value that is not
-a bool is refused where the launch is asked for. Nothing else in the prefs moves with it. In this release nothing a page reads depends on the pref: the engine
-reads it and only the engine's own gtest depends on it.
+a bool is refused where the launch is asked for. Nothing else in the prefs moves with it. What a page reads depends on the pref (canvas and SVG text), and
+the engine's own tests are the ones that check it; here only the declaration is checked.
 """
 from __future__ import annotations
 

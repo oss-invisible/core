@@ -50,7 +50,8 @@ import time
 import zipfile
 from pathlib import Path
 
-SERIES_REPO = "oss-invisible/firefox_antidetect_patch"
+#: the engine's repository (the patch series and the runs that build it) is private: GH_TOKEN is a token of the key of the organization (.github/actions/engine-token)
+SERIES_REPO = "oss-invisible/engine"
 POINTER = "ci/engine-candidate.json"
 LINE_FILE = "ci/wrapper-line"
 SEAL_FILE = "src/invisible_core/seal.json"
@@ -120,12 +121,12 @@ def _close_tree(process: subprocess.Popen) -> None:
     process.wait()
 
 
-def _download(command: list[str], path: str, dest: str) -> subprocess.CompletedProcess:
+def _download(command: list[str], path: str, dest: str, env: dict | None = None) -> subprocess.CompletedProcess:
     """`command` with its answer written to `dest`, closed (with its children) when the file stops growing for STALL_SECONDS, when
     after SLOW_AFTER_SECONDS its average is below MIN_BYTES_PER_SECOND, or when the whole download passes DOWNLOAD_TIMEOUT_SECONDS.
     Each is a dropped connection for `_ask`."""
     with open(dest, "wb") as handle, tempfile.TemporaryFile() as errors:
-        process = subprocess.Popen(command, stdout=handle, stderr=errors, start_new_session=True)
+        process = subprocess.Popen(command, stdout=handle, stderr=errors, start_new_session=True, env=env)
         started = grown = time.monotonic()
         size = 0
         try:
@@ -148,15 +149,25 @@ def _download(command: list[str], path: str, dest: str) -> subprocess.CompletedP
         return subprocess.CompletedProcess(command, process.returncode, "", errors.read().decode("utf-8", "replace"))
 
 
+def _env_for(path: str) -> dict | None:
+    """The environment of one `gh` call. The token in GH_TOKEN reads the engine's repository only; the runs of the packages (core, wrapper) are public and are
+    read with PACKAGES_TOKEN, the token of the job, when the caller hands it. None: the environment as it is."""
+    token = os.environ.get("PACKAGES_TOKEN")
+    if token and any(path.startswith("repos/%s/" % repo) for repo in PACKAGE_RUNS.values()):
+        return {**os.environ, "GH_TOKEN": token}
+    return None
+
+
 def _gh(path: str, dest: str | None = None) -> str | None:
     """`gh api PATH`: its answer as text, or written to the file `dest` (bytes, a zip) and None. The only door to GitHub: a test replaces it.
     A failure is a GhError with the HTTP status when gh printed one."""
     command = ["gh", "api", path]
+    env = _env_for(path)
     try:
         if dest is None:
-            done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS)
+            done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS, env=env)
         else:
-            done = _download(command, path, dest)
+            done = _download(command, path, dest, env)
     except subprocess.TimeoutExpired:
         raise GhError(None, "timed out asking GitHub for %s" % path)
     except FileNotFoundError:
@@ -196,8 +207,8 @@ def _json(path: str, where: str):
 def _gh_red(where: str, path: str, error: GhError) -> Red:
     if error.status in (401, 403):
         return red(where, "GitHub refused the token of this repository (HTTP %d) on %s: %s" % (error.status, path, error.text[:200]),
-                   "the token of this repository cannot read the artifacts of the series: the workflow needs `permissions: actions: read` (in every workflow of the chain that calls it) "
-                   "and the repository of the series (%s) must be readable with it; if it is a rate limit, wait and run the round again" % SERIES_REPO)
+                   "the runs of the engine are in %s, which is private: the job needs the token of .github/actions/engine-token (ENGINE_READ_CLIENT_ID, ENGINE_READ_APP_KEY) as GH_TOKEN, "
+                   "and the runs of the packages need `permissions: actions: read` (in every workflow of the chain that calls it); if it is a rate limit, wait and run the round again" % SERIES_REPO)
     if error.status == 404:
         return red(where, "GitHub has nothing at %s (HTTP 404)" % path, "check the run id, the line and the commit; a run that was deleted or has expired is replaced by a newer candidate (set it again)")
     return red(where, "GitHub could not answer %s (%s)" % (path, error.text[:200]), "run the round again; a repeated failure is a problem of GitHub or of the runner, not of the pointer")

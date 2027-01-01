@@ -30,11 +30,12 @@ THE THREE WORLDS, which are the reason for this entire file.
 **Rule: this file works in the utility world, and in the caller's world only
 for the caller's code.**
 
-HOW THEY ARE CREATED. There is no "create a world" command: you send
-`Page.setInitScripts` with an **empty** script and a `worldName`, and
-Juggler announces the context with `Runtime.executionContextCreated`,
-whose `auxData.name` carries that name; `worldKind` says what kind of world
-the name is ('caller' for the caller's, the utility one by default).
+HOW THEY ARE CREATED. A world is made when it is first needed:
+`Runtime.ensureExecutionContext` names the frame, the world and its kind
+('caller' for the caller's, the utility one by default), and Juggler answers
+with the context it has or makes one, announced with
+`Runtime.executionContextCreated`, whose `auxData.name` carries the name
+(`_world`). A document where nothing was asked has neither.
 ⛔ The names are not the upstream ones: our fork renamed the utility world's
 because it used to travel on the page's window (`31-client-fork.md` §3.5).
 Changing one here without changing it there breaks the hookup silently.
@@ -49,8 +50,13 @@ from collections import OrderedDict
 from typing import Any, Callable, Optional
 
 from . import waiting
-from .connection import PendingReply, ProtocolError, ReplyTimeout
+from .connection import TARGET_GONE, PendingReply, ProtocolError, ReplyTimeout, TargetClosedError
 from .deadline import Deadline
+from .protocol import COMMANDS
+
+# The parameters the engine of this package's mirror declares for a call. An engine refuses a
+# parameter it does not declare, so `inATaskOfItsOwn` is sent only when it is one of these.
+_CALL_FIELDS = COMMANDS["Runtime.callFunction"]["params"]["fields"]
 
 #: ⛔ Must stay equal to the driver's `UTILITY_WORLD_NAME` and to the name
 #: that `31-client-fork.md` §3.5 declares. This is not a cosmetic detail:
@@ -58,21 +64,19 @@ from .deadline import Deadline
 #: `executionContextCreated`.
 UTILITY_WORLD = "__ctx_aux__"
 
-#: The caller's world [B322], declared with `worldKind: 'caller'` (Juggler's
+#: The caller's world [B322], asked for with `worldKind: 'caller'` (Juggler's
 #: `content/FrameTree.js`, `_createGlobal`). Needs firefox-49.
 CALLER_WORLD = "__ctx_caller__"
 
-#: The declaration of the two worlds, as entries of an init script list. Every list that replaces the engine's
-#: starts with these: the context's (`Browser.setInitScripts`, so that a page is born with its worlds and nothing
-#: has to ask the page for them) and a page's (`Page.setInitScripts`).
-WORLD_SCRIPTS = ({"script": "", "worldName": UTILITY_WORLD},
-                 {"script": "", "worldName": CALLER_WORLD, "worldKind": "caller"})
+#: The refusals of an ask for a world that say the frame is between two documents (Juggler's `ContentMux.js` and
+#: `PageAgent.js`): what ends the wait is then the frame's detach or the announcement of its next document.
+_FRAME_BETWEEN_DOCUMENTS = ("Failed to find frame with id", "unknown, retry")
 
 
 def init_script_list(sources) -> list:
-    """The whole list `Browser.setInitScripts` and `Page.setInitScripts` take, which the command replaces: the two worlds, then
-    the caller's scripts in the order they were added."""
-    return [dict(world) for world in WORLD_SCRIPTS] + [{"script": source} for source in sources]
+    """The whole list `Browser.setInitScripts` and `Page.setInitScripts` take, which the command replaces: the caller's
+    scripts in the order they were added."""
+    return [{"script": source} for source in sources]
 
 _SOURCE = pathlib.Path(__file__).with_name("injected.js")
 
@@ -95,6 +99,11 @@ class FrameDetached(RuntimeError):
 #: How many detached frame ids are remembered. A frame id is unique for the life of the page, so the set only
 #: has to hold the ids a call can still be aimed at; the oldest go first.
 _GONE_LIMIT = 4096
+
+
+class WorldNotBorn(TimeoutError):
+    """The frame's world was not born in the time the command had for it. An action and a wait report it as their own
+    timeout, naming the selector; a caller of anything else is given it as it is."""
 
 
 class ContextDestroyed(RuntimeError):
@@ -139,6 +148,12 @@ _CONTEXT_GONE = ("Failed to find execution context with id",
 #: Playwright's text for a scope that left the document (`throwElementIsNotAttached`
 #: and `waitForSelector`'s own check in the driver bundle).
 NOT_ATTACHED = "Element is not attached to the DOM"
+
+#: The engine's refusals of a node it no longer has: an object id the world asked does not know (`Runtime.js`, `FrameTree.js`;
+#: `Page.getContentQuads` and `Page.describeNode` say it of a node of a document that went), and a scroll of a node that left
+#: its document.
+NODE_UNKNOWN = "Cannot find object with id"
+NODE_DETACHED = "Node is detached from document"
 
 #: What every call that looks inside a root runs first: the root is judged
 #: before anything is resolved against it, on every turn, in the same command
@@ -263,8 +278,28 @@ class PendingRemote:
         return self._injected._result(response)
 
 
+class _Ask:
+    """One `Runtime.ensureExecutionContext` this sent: how many documents of the frame had been announced then, and the
+    reply once it is in. Both under `_contexts_changed`."""
+
+    __slots__ = ("documents", "reply")
+
+    def __init__(self, documents: int) -> None:
+        self.documents: Optional[int] = documents       # None once it could not be sent
+        self.reply: Optional[PendingReply] = None
+
+    def covers(self, documents: int) -> bool:
+        """Whether it still stands for a wait that sees `documents`. An ask sent before the first document was announced
+        stands for that first one too while it has no reply."""
+        return self.documents == documents or (self.documents == 0 and self.reply is None)
+
+
 class InjectedScript:
     """One `InjectedScript` per frame, in the utility world."""
+
+    #: The page is gone (`detach`, or the engine's `Browser.detachedFromTarget`): no world is coming, in any frame,
+    #: and every wait for one ends. Set once, under `_contexts_changed`.
+    _page_gone = False
 
     def __init__(self, connection, session: str):
         self.c = connection
@@ -284,6 +319,14 @@ class InjectedScript:
         #: Guarded by `_contexts_changed`, which a detach notifies: a wait for a world of a frame that left ends
         #: on it (`_world`).
         self._gone: "OrderedDict[str, None]" = OrderedDict()
+        #: frameId -> how many documents of the frame the engine has announced (the creation of its main world). A wait
+        #: for a world asks again when it changes: a world made on request is not made in the next document. Under
+        #: `_contexts_changed`.
+        self._documents: dict = {}
+        #: (frameId, worldName) -> the ask of that world that stands (`_Ask`): one for a document of the frame, however
+        #: many waits there are for it. It goes when the world is born, when the frame leaves, and when its reply is
+        #: nothing to give a later wait (`_stands`). Under `_contexts_changed`.
+        self._asked: dict = {}
         #: frameId -> (executionContextId it was built in, objectId)
         #:
         #: ⛔ THE CONTEXT IS PART OF THE KEY, AND IT IS NOT BOOKKEEPING: it is
@@ -332,10 +375,18 @@ class InjectedScript:
                event_session: Optional[str]) -> None:
         if event_session == self.session:
             self._on_event(method, params)
+        elif method == "Browser.detachedFromTarget" and params.get("sessionId") == self.session:
+            self._on_page_gone()
 
     def detach(self) -> None:
-        """Stop listening. Called when the page this belongs to goes away."""
+        """Stop listening. Called when the page this belongs to goes away: nothing will wake a wait after this."""
         self.c.remove_listener(self._route)
+        self._on_page_gone()
+
+    def _on_page_gone(self) -> None:
+        with self._contexts_changed:
+            self._page_gone = True
+            self._contexts_changed.notify_all()
 
     def _on_frame_detached(self, frame_id: Optional[str]) -> None:
         """The frame left: what this holds of it goes, and every wait for one of its worlds ends."""
@@ -348,15 +399,28 @@ class InjectedScript:
                 self._gone.popitem(last=False)
             for key in [k for k in self.contexts if k[0] == frame_id]:
                 self.contexts.pop(key, None)
+            for key in [k for k in self._asked if k[0] == frame_id]:
+                self._asked.pop(key, None)
             self._handle.pop(frame_id, None)
+            self._documents.pop(frame_id, None)
             self._contexts_changed.notify_all()
 
     def _on_event(self, method: str, p: dict) -> None:
         if method == "Runtime.executionContextCreated":
             aux = p.get("auxData") or {}
+            frame_id, name = aux.get("frameId"), aux.get("name") or ""
             with self._contexts_changed:
-                self.contexts[(aux.get("frameId"), aux.get("name") or "")] = \
-                    p["executionContextId"]
+                if not name:
+                    self._documents[frame_id] = self._documents.get(frame_id, 0) + 1
+                    # ⛔ The main world is the first of a document (`_onGlobalObjectCleared` in Juggler's FrameTree.js),
+                    # so what is held of the frame by now is of a document it left. Nothing else says so in time: a
+                    # frame that changes process has the end of the old worlds said by another process than the new
+                    # ones, later or never, and a world made on request is not announced again to replace its entry.
+                    # The caller's code is sent once, so a dead id here is the caller's error.
+                    for key in [k for k in self.contexts if k[0] == frame_id]:
+                        self.contexts.pop(key, None)
+                self.contexts[(frame_id, name)] = p["executionContextId"]
+                self._asked.pop((frame_id, name), None)
                 self._contexts_changed.notify_all()
         elif method == "Page.frameAttached":
             # The same id announced again (the iframe of a crashed process navigates anew) is a frame again.
@@ -400,10 +464,7 @@ class InjectedScript:
 
         ⛔ ONE PLACE OWNS THIS LIST. `Page.setInitScripts` takes the complete
         set and replaces whatever was there, so a second caller that sends only
-        its own script deletes the utility world - and the utility world is
-        what every selector, every actionability check and every evaluation in
-        this package runs in. The failure would not look like a lost init
-        script: it would look like the browser having no DOM.
+        its own script deletes the others.
 
         Called under `_scripts_lock`: the writes leave in the order of the changes of the list.
         """
@@ -534,40 +595,127 @@ class InjectedScript:
                 if deadline.passed():
                     raise
 
-    def context_id(self, frame_id: str, *, timeout: Optional[float] = 10.0) -> str:
+    def context_id(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
+        """The context of the frame's utility world, waited for as long as the caller says, None for as long as it takes.
+
+        The stock driver has no limit of its own on this wait (`Frame.context` in `frames.ts`): the command's time ends
+        it, so a command passes what is left of its own. A limit of 10 s here, until 80, failed commands of 30 s and of
+        no limit on a host whose CPU was full."""
         context = self._world(frame_id, UTILITY_WORLD, Deadline(timeout))
         if context is None:
             worlds = self._worlds_seen(frame_id)
-            raise TimeoutError(
+            raise WorldNotBorn(
                 "the utility world (%s) has not been born for frame "
-                "%s in %.0fs. Worlds seen for that frame: %s. Was "
-                "the context's script list declared?" % (UTILITY_WORLD, frame_id,
-                                         timeout, worlds or "none"))
+                "%s in %.0fs. Worlds seen for that frame: %s"
+                % (UTILITY_WORLD, frame_id, timeout, worlds or "none"))
         return context
 
     def _world(self, frame_id: str, world: str, deadline: Deadline) -> Any:
-        """The context of `world` in `frame_id`, once the engine has made it;
-        None when the deadline passes first. Woken by the creation event, not
-        polled.
+        """The context of `world` in `frame_id`; None when the deadline passes
+        first. Woken by the events, not polled.
+
+        ⛔ A WORLD IS MADE WHEN IT IS FIRST ASKED FOR, not at the birth of
+        every document. With none to use, `Runtime.ensureExecutionContext` goes
+        out, once for a document of the frame and a world, however many waits
+        there are for it: they sleep behind the same ask (`_asked`), and one
+        that comes after a true refusal is given that refusal with nothing
+        sent. Once more for each document of the frame announced while this
+        waits. The context is then taken from its creation event, as any other;
+        the reply is read only for a refusal.
 
         ⛔ A FRAME THAT LEFT HAS NO WORLD COMING, so the wait ends with
         `FrameDetached` at the detach, whether the detach came before the wait
         began or while it slept. It used to run out its whole bound (10 s) and
         answer "has not been born ... Worlds seen for that frame: none": a click
         aimed at an iframe that its page removed a moment later read the world,
-        found it destroyed and waited for the next one of a frame that was gone."""
+        found it destroyed and waited for the next one of a frame that was gone.
+
+        ⛔ NOR HAS A PAGE THAT CLOSED, and its main frame is told by no `Page.frameDetached`: the wait ends with
+        `TargetClosedError` when the page goes. An ask the engine had already answered, refusing the closing frame
+        as one between two documents, left the wait to run out (puppeteer's `test_fail_page_closed`)."""
         key = (frame_id, world)
         sleeping = waiting.Sleeps(self._contexts_changed)
-        with self._contexts_changed:
-            while True:
-                if frame_id in self._gone:
-                    raise FrameDetached("Frame was detached: %s is not attached "
-                                        "to the page" % frame_id)
-                if key in self.contexts:
-                    return self.contexts[key]
-                if deadline.passed():
-                    return None
-                sleeping.sleep(deadline.left())
+        mine: Optional[_Ask] = None     # the ask this wait is behind
+        heard = None                    # its reply, once read on this thread
+        while True:
+            send = False
+            with self._contexts_changed:
+                while True:
+                    if self._page_gone:
+                        break           # raised below: only the registry is read under the guard
+                    if frame_id in self._gone:
+                        raise FrameDetached("Frame was detached: %s is not attached "
+                                            "to the page" % frame_id)
+                    if key in self.contexts:
+                        return self.contexts[key]
+                    if deadline.passed():
+                        return None
+                    documents = self._documents.get(frame_id, 0)
+                    if mine is None or not mine.covers(documents):
+                        mine = self._asked.get(key)
+                        if mine is None or not mine.covers(documents):
+                            mine = self._asked[key] = _Ask(documents)
+                            send = True
+                            break
+                    if mine.reply is not None and mine.reply is not heard:
+                        break
+                    sleeping.sleep(deadline.left())
+            if self._page_gone:
+                raise TargetClosedError(TARGET_GONE)
+            if send:
+                self._ask_for_world(key, mine)
+            else:
+                heard = mine.reply
+                self._hear_a_refusal(heard)
+
+    def _ask_for_world(self, key: tuple, ask: _Ask) -> None:
+        """`Runtime.ensureExecutionContext` for `key`, its reply put in `ask` for every wait behind it."""
+        frame_id, world = key
+        params = {"frameId": frame_id, "worldName": world}
+        if world == CALLER_WORLD:
+            params["worldKind"] = "caller"
+
+        def heard(reply: PendingReply) -> None:
+            stands = self._stands(reply)            # before the lock: it reads the reply
+            with self._contexts_changed:
+                ask.reply = reply
+                if not stands and self._asked.get(key) is ask:
+                    del self._asked[key]
+                self._contexts_changed.notify_all()
+
+        try:
+            self.c.post("Runtime.ensureExecutionContext", params, session=self.session, on_done=heard)
+        except BaseException:
+            # nothing left: the waits behind it send their own
+            with self._contexts_changed:
+                ask.documents = None
+                if self._asked.get(key) is ask:
+                    del self._asked[key]
+                self._contexts_changed.notify_all()
+            raise
+
+    def _stands(self, reply: PendingReply) -> bool:
+        """Whether an ask keeps its place with this reply, so that a wait which comes later is given it: only a true
+        refusal does. A success does not (its world is in the registry), nor a frame between two documents, nor what
+        only ends a wait (an interruption, a page that left, a closed pipe). Read on the reader: the error of a closed
+        pipe may wait for the process, so it is not built here."""
+        if reply.closed():
+            return False
+        try:
+            self._hear_a_refusal(reply)
+        except ProtocolError:
+            return True
+        except Exception:           # noqa: BLE001 - it ends the waits behind the ask, which read it themselves
+            return False
+        return False
+
+    def _hear_a_refusal(self, reply: PendingReply) -> None:
+        """Raise what an ask for a world was refused with; a frame between two documents refuses it too, and its wait goes on."""
+        try:
+            reply.outcome()
+        except ProtocolError as exc:
+            if not any(shape in str(exc) for shape in _FRAME_BETWEEN_DOCUMENTS):
+                raise
 
     # ── evaluation ──────────────────────────────────────────────────────────
     def _result(self, response: dict) -> dict:
@@ -619,7 +767,7 @@ class InjectedScript:
 
     def call(self, frame_id: str, declaration: str, *arguments,
              by_value: bool = True, timeout: Optional[float] = 30.0,
-             repeatable: bool = True) -> Any:
+             repeatable: bool = True, own_task: bool = False) -> Any:
         """`declaration` is a JS declaration; the FIRST argument passed
         is always the InjectedScript, the way the driver does it.
 
@@ -632,21 +780,30 @@ class InjectedScript:
         ⛔ `repeatable=False` WHEN THE DECLARATION CARRIES THE CALLER'S CODE
         (`$$eval`): it is sent once, and a world that went under it is
         `ContextDestroyed`. Only the caller knows which kind of declaration it
-        passes; this package's own reads are the default. [B285]"""
+        passes; this package's own reads are the default. [B285]
+
+        `own_task=True` is for the calls that focus, blur or select: the
+        engine makes them in a task of their own, not inside the message
+        that carries them, so the page's listeners run as they do after a
+        user's gesture, with a microtask checkpoint between one and the
+        next. Asked only of an engine whose protocol declares it, and the
+        answer must be awaited: the call runs after whatever is queued at
+        that moment."""
         values = [a if isinstance(a, dict) and ("objectId" in a or "value" in a)
                   else {"value": a} for a in arguments]
 
         def attempt(deadline):
             # The context the script was built in, not one read again: the
             # objectId means something only there.
-            context, script = self._script(frame_id)
+            context, script = self._script(frame_id, timeout=deadline.left())
+            params = {"executionContextId": context,
+                      "functionDeclaration": declaration,
+                      "args": [{"objectId": script}] + values,
+                      "returnByValue": by_value}
+            if own_task and "inATaskOfItsOwn" in _CALL_FIELDS:
+                params["inATaskOfItsOwn"] = True
             return self._result(self._send_in(
-                "Runtime.callFunction",
-                {"executionContextId": context,
-                 "functionDeclaration": declaration,
-                 "args": [{"objectId": script}] + values,
-                 "returnByValue": by_value},
-                timeout=deadline.left()))
+                "Runtime.callFunction", params, timeout=deadline.left()))
 
         if not repeatable or any("objectId" in a for a in values):
             r = attempt(Deadline(timeout))
@@ -654,11 +811,11 @@ class InjectedScript:
             r = self.in_current_world(attempt, timeout=timeout)
         return r.get("value") if by_value else r.get("objectId")
 
-    def handle(self, frame_id: str) -> str:
+    def handle(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
         """The objectId of the frame's InjectedScript (`_script`)."""
-        return self._script(frame_id)[1]
+        return self._script(frame_id, timeout=timeout)[1]
 
-    def _script(self, frame_id: str) -> tuple:
+    def _script(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> tuple:
         """`(context, objectId)` of the frame's InjectedScript, built once per
         world it lives in. The two come together: read apart, the other thread
         can drop the entry in between.
@@ -710,7 +867,7 @@ class InjectedScript:
         # exist in. Pairing it with the context the build was sent to is exact;
         # if that context is gone, the build raises `ContextDestroyed` and the
         # caller's `in_current_world` asks again.
-        context = self.context_id(frame_id)
+        context = self.context_id(frame_id, timeout=timeout)
         oid = self._evaluate_in(context, expression, by_value=False,
                                 timeout=None)
         if not oid:
@@ -1217,18 +1374,20 @@ class InjectedScript:
                     return frame_id
         return None
 
-    def json_value_in(self, frame_id: str, world: str, element: str):
+    def json_value_in(self, frame_id: str, world: str, element: str, *, timeout: Optional[float] = 30.0):
         """The value of an objectId, asked in the world it belongs to.
 
         ⛔ An objectId is resolved inside the context it is given, so a handle
         born in the caller's world cannot be read from the utility one. This
         is the only reader that takes the world as an argument: 'caller' for a
         value the caller's code produced, anything else for the utility world.
+
+        A frame that left answers None. A frame on a new document has a new
+        world, which refuses the id of the old one.
         """
-        key = (frame_id, CALLER_WORLD if world == "caller" else UTILITY_WORLD)
-        context = self.contexts.get(key)
-        if context is None:
+        if frame_id in self._gone:
             return None
+        context = (self.caller_context if world == "caller" else self.context_id)(frame_id, timeout=timeout)
         r = self._result(self._send_in(
             "Runtime.callFunction",
             {"executionContextId": context,
@@ -1239,7 +1398,7 @@ class InjectedScript:
         return r.get("value")
 
     def adopt(self, frame_id: str, element: Optional[str] = None, *,
-              into: Optional[str] = None):
+              into: Optional[str] = None, timeout: Optional[float] = 30.0):
         """Move an objectId from the page's own world into the utility world.
 
         ⛔ AN objectId IS NOT PORTABLE BETWEEN WORLDS. Every other method here
@@ -1257,7 +1416,7 @@ class InjectedScript:
         same way.
         """
         params = {"frameId": frame_id,
-                  "executionContextId": self.context_id(into or frame_id)}
+                  "executionContextId": self.context_id(into or frame_id, timeout=timeout)}
         if element is not None:
             params["objectId"] = element
         answer = self._send_in("Page.adoptNode", params, timeout=None) or {}
@@ -1269,14 +1428,14 @@ class InjectedScript:
         ⛔ `Runtime.disposeObject` ALSO wants the `executionContextId`:
         an objectId alone identifies nothing, because the same number
         can exist in two contexts.
+
+        A utility world that is gone took the object with it: none is made to
+        release it.
         """
-        try:
-            self.c.post("Runtime.disposeObject",
-                        {"executionContextId": self.context_id(frame_id),
-                         "objectId": element},
-                        session=self.session)
-        except Exception:
-            pass
+        with self._contexts_changed:
+            context = self.contexts.get((frame_id, UTILITY_WORLD))
+        if context is not None:
+            self.release(context, element)
 
     # ── the caller's world, for execute_script and the like ─────────────────
     #
@@ -1291,17 +1450,16 @@ class InjectedScript:
     # moved into the core.)
 
     def caller_context(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
-        """The id of the caller's world for a frame [B322].
+        """The id of the caller's world for a frame [B322], made the first time it
+        is asked for in a document (`_world`).
 
-        ⛔ IT EXISTS ONLY BECAUSE `WORLD_SCRIPTS` DECLARES IT. Until firefox-49 the
-        caller's code ran in the page's own context, the one with the empty
-        name; nothing here asks for that one any more.
+        Until firefox-49 the caller's code ran in the page's own context, the one
+        with the empty name; nothing here asks for that one any more.
         """
         context = self._world(frame_id, CALLER_WORLD, Deadline(timeout))
         if context is None:
             raise TimeoutError(
-                "the caller's world never appeared for frame %s - was "
-                "the context's script list declared? Worlds seen: %s"
+                "the caller's world never appeared for frame %s. Worlds seen: %s"
                 % (frame_id, self._worlds_seen(frame_id)))
         return context
 

@@ -77,8 +77,9 @@ jobs:
           echo "::notice::no release is asked for here: the last release is walked again, with the scripts and the lock of this change"
 
   # GitHub checks the permissions of every job of the called file before the run starts, the skipped ones too, so the whole union is
-  # granted here. No job that runs in a dry run asks for more than reading, none names an environment, and no secret is passed: the
-  # environment `pypi`, the only way to the index, does not admit the ref of a pull request.
+  # granted here. No job that runs in a dry run asks for more than reading and none names an environment: the environment `pypi`, the
+  # only way to the index, does not admit the ref of a pull request. ONE secret is passed, by name: the key that reads the engine, so
+  # that read is walked before the day of a publication. A pull request from a fork gets none, and its dry run is not a whole one.
   dry-run:
     needs: plan
     permissions:
@@ -87,6 +88,18 @@ jobs:
       actions: read
       attestations: read
     uses: ./.github/workflows/publish.yml
+    secrets:
+      ENGINE_READ_APP_KEY: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.ENGINE_READ_APP_KEY || '' }}
     with:
       dry_run: true
       replay: ${{ needs.plan.outputs.replay == 'true' }}
+
+  # Skipped on a pull request from a fork: the steps that read the engine did not run, and the run must not look like a whole one.
+  whole-road:
+    needs: dry-run
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: the engine was walked too
+        run: echo "the dry run walked the whole road, the read of the engine included"

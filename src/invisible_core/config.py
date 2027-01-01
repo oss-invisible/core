@@ -165,8 +165,9 @@ def get_default_stealth_prefs(
         invisible_libraries: Whether the engine uses the libraries this project
             rebuilt. True (the default) or False, declared either way as the
             pref ``zoom.stealth.libraries.enabled``; anything that is not a
-            bool raises ``TypeError``. In this release nothing a page reads
-            depends on it: only the engine's own gtest does.
+            bool raises ``TypeError``. With it on, the engine draws and
+            measures canvas and SVG text with the rebuilt text library; with it
+            off, with the code Firefox ships for the system it runs on.
 
     Returns:
         Dict ready for ``launch.write_user_js``, which writes it into the

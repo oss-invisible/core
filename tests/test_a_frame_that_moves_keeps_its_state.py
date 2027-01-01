@@ -35,6 +35,7 @@ import time
 
 import pytest
 
+from _listening import Listening
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle, NavigationInterrupted
 
@@ -46,7 +47,7 @@ OURS = "nav-25"
 THEIRS = "nav-12884901889"
 
 
-class _Engine(EventListeners):
+class _Engine(Listening, EventListeners):
     """Answers `Page.navigate` the way Juggler does, after delivering the
     recorded events; `later` are delivered from another thread afterwards."""
 
@@ -99,6 +100,7 @@ def _theirs_loads():
 
 def _lifecycle(engine):
     life = Lifecycle(engine, S)
+    life.context_listens(("networkIdle",))
     engine.dispatch_event("Page.frameAttached", {"frameId": F}, S)
     return life
 
@@ -174,6 +176,7 @@ def test_a_new_document_retires_the_old_ones_frames_and_says_so():
     engine = _Engine([])
     heard = []
     life = Lifecycle(engine, S)
+    life.context_listens(("networkIdle",))
     life.announce = lambda what, fid, url=None, **_: heard.append((what, fid))
     engine.emit([
         ("Page.frameAttached", {"frameId": F}),
@@ -205,6 +208,7 @@ def test_a_detach_of_a_frame_already_retired_is_not_told_twice():
     engine = _Engine([])
     heard = []
     life = Lifecycle(engine, S)
+    life.context_listens(("networkIdle",))
     life.announce = lambda what, fid, url=None, **_: heard.append((what, fid))
     engine.emit([
         ("Page.frameAttached", {"frameId": F}),

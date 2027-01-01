@@ -127,9 +127,11 @@ CONTRACT = {
         # prefs in every realm. BREAKING for a consumer that still imports it:
         # the wrapper drops its import in the release that moves its pin here.
         # `tz_env` went in 66.76.0.
-        "_geo", "_headless", "_proxy",
-        "_webgl_personas", "config",
-        "configure_proxy", "constants", "download", "ensure_binary",
+        # `_headless`, `_proxy`, `_webgl_personas`, `config`, `constants`,
+        # `download`, `prefs` and `pin_keys` LEFT with the line of engine 80:
+        # the wrapper no longer ships the alias modules that imported them, and
+        # no `src/` of the three names them by `from invisible_core import`.
+        "_geo", "configure_proxy", "ensure_binary",
         # ⛔ The endpoint READER, and it is here because the consumer imports it
         # instead of keeping a copy: on 2026-08-30 one existed in the wrapper for
         # the duration of a fix, and it was the same duplication that had
@@ -155,7 +157,12 @@ CONTRACT = {
         # and its export stay in the core. Same shape as the three departures
         # below: out of the contract, still in the package.
         "get_default_args", "get_default_stealth_prefs",
-        "make_virtual_display", "prefs", "prepare_session_geo",
+        "make_virtual_display", "prepare_session_geo",
+        # The line of engine 80: the measured exit and what the launch
+        # declares from it, the Windows release it declares, the usage count
+        # and the security state the clients refresh.
+        "Exit", "_udp_exit", "measure_exit", "network_to_declare", "tracking",
+        "update_security_state", "windows_version_to_declare",
         # `LaunchPlan`, `build_launch_plan` and `generate_profile` left on
         # 2026-08-18 with the deletion of `invisible_firefox`, which was the only
         # consumer that imported them: it launched the engine DIRECTLY, so the
@@ -193,14 +200,22 @@ CONTRACT = {
         # the wrapper (`_TZ_TO_REGION`, 22 IANA zones for the CONSENT cookie),
         # and left in 36.x with the cookie builder itself: the token is now
         # computed inside `persona_cookies`, from the decided language.
-        # pin_keys gives the keys a pin may name, read from the declarations of
-        # the profile (#419): the wrapper holds its pinning page and its pin
-        # dicts to them.
-        "pin_keys",
     },
     "invisible_core._fpforge": {
-        "Profile", "generate_profile", "profile",
+        "Profile", "generate_profile",
     },
+    # PRIVATE modules the consumers of the line of engine 80 import: the
+    # exit that is followed while a session lives, and the thread that keeps
+    # blocking work off the event loop. They are counted by the test below.
+    "invisible_core._exit": {"Exit"},
+    "invisible_core._offloop": {"off_the_loop"},
+    "invisible_core._udp_exit": {
+        "ExitCache", "_written", "context_proxy_command",
+        "launch_proxy_command", "own_proxy_context", "server_text",
+        "stun_servers",
+    },
+    "invisible_core.environment": {"TRACKING_CLIENT", "TRACKING_DIR",
+                                   "TRACKING_KEY"},
     # `BINARY_VERSION` left this MODULE's row on 2026-08-18 with the deletion
     # of `invisible_firefox`, which was the only consumer reaching for it
     # here. The name is unchanged and still guarded: the wrapper imports it
@@ -300,6 +315,7 @@ CONTRACT = {
         "JobObjectGuard", "LifetimeGuard", "NullGuard", "SessionToken",
         "TOKEN_VAR", "alive", "find_processes", "guard_for", "psutil",
         "terminate", "wait_until_gone",
+        "reap_session",
     },
     # ── the Juggler client, since 38.34.0 (decision D85) ───────────────────
     # What the three wrappers load from the client they used to carry each.
@@ -312,12 +328,14 @@ CONTRACT = {
     # functions lost theirs (`write_user_js` became the core's existing one).
     "invisible_core.juggler": {
         "connection",
-        "PageActs", "PointerPersona", "Step", "initial_pointer",
+        "PageActs", "Step", "initial_pointer",
         "landing_point", "plan_aimless_move", "plan_approach", "plan_idle",
         "plan_scroll", "popup_number", "steps_from_waypoints", "tail_within",
         "CursorMotion",
-        "DONE", "MIN_EVENT_INTERVAL_MS", "SLEEP", "Ev", "Pacer",
-        "clamp_to_viewport", "fine_timer", "fit_timeline",
+        # For the strokes a client draws itself, as the core's are: a path that
+        # swings past a border of the page is drawn in as a whole.
+        "keep_in_page",
+        "Ev", "clamp_to_viewport", "fit_timeline",
         "domain_matches", "host_of", "only_set", "read_version",
         "remove_profile",
         # Since the release after 39.34.0: the files of one browser session,
@@ -326,11 +344,16 @@ CONTRACT = {
         # F429: the wrapper assigns `waiting.about_to_wait`, so that the reply of a call keeps its place among the events only
         # until the call waits for something.
         "waiting",
+        # The line of engine 80: the hand of a session and the acts of its
+        # pointer, which the wrapper draws with the generator of the core.
+        "act_nonce", "path_index", "presses_where_it_is", "session_hand",
     },
+    "invisible_core.juggler._gen_protocol": {"protocol_source"},
     "invisible_core.juggler.actions": {"Actions"},
     # Interrupted since 43.39.0: invisible_selenium ends a command when a
     # dialog opens, as Marionette does (`Page.end_waits_when`).
     "invisible_core.juggler.connection": {"Interrupted", "ProtocolError",
+                                          "ReplyTimeout",
                                           "TargetClosedError"},
     # Since 41.35.0: the one meaning of "no limit" (B278).
     "invisible_core.juggler.deadline": {"Deadline"},
@@ -341,6 +364,10 @@ CONTRACT = {
         # Since 48.42.0, imported by invisible_puppeteer: a predicate's result
         # judged as JavaScript judges it, once here (late, as above).
         "js_truthy",
+        "CALLER_WORLD", "FrameDetached", "init_script_list",
+        # F595: the engine's two refusals of a node it no longer has, which the
+        # wrapper words as Playwright does.
+        "NODE_DETACHED", "NODE_UNKNOWN",
     },
     # Since 41.37.0: the browser module selenium and puppeteer each carried a
     # copy of, here once.
@@ -349,7 +376,9 @@ CONTRACT = {
     # UnknownKey since 44.39.0: invisible-puppeteer words a key that is not on
     # the layout as pyppeteer does ("Unknown key: X").
     "invisible_core.juggler.keyboard": {"BUTTON_MASK", "MODIFIER_MASK",
-                                        "UnknownKey"},
+                                        "UnknownKey",
+                                        "KEYBOARD_LAYOUT_PREF",
+                                        "layouts_for", "profiles_pref"},
     # NavigationInterrupted since 41.36.0: another document committed in the
     # navigation's place, which Selenium must not word as an error page.
     "invisible_core.juggler.lifecycle": {"Lifecycle", "NavigationError",
@@ -379,6 +408,7 @@ CONTRACT = {
         "follows", "live_commands", "persona_path", "persona_pref",
         "pin_of_profile", "register_state", "state_for", "take_persona",
         "unregister_state", "values_from_declaration", "write_persona",
+        "MACHINE_PREF", "take_machine",
     },
 }
 
@@ -476,10 +506,21 @@ def test_the_private_modules_in_the_contract_are_named_as_such():
     its two commands outright. What remains is `_fpforge`, the sampler package,
     aliased wholesale by the wrapper's own back-compat shim. This test is what
     stops the number climbing back without somebody deciding to.
+
+    It climbed with the line of engine 80, read from the `src/` of the three
+    consumers: 12 names in five private modules. They pin this package
+    exactly, so a release cannot break them; moving one of these modules now
+    means changing the consumer in the same round.
     """
     private = {m: len(n) for m, n in CONTRACT.items()
                if m.split(".")[-1].startswith("_")}
-    assert private == {'invisible_core._fpforge': 3}, (
+    assert private == {
+        'invisible_core._exit': 1,
+        'invisible_core._fpforge': 2,
+        'invisible_core._offloop': 1,
+        'invisible_core._udp_exit': 7,
+        'invisible_core.juggler._gen_protocol': 1,
+    }, (
         f"the set of PRIVATE modules the consumer depends on changed: {private}.\n"
         "If it grew, a refactor that looks internal now breaks the published "
         "consumer package. If it shrank, update this test - that is progress "

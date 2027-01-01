@@ -18,7 +18,8 @@ import sys
 import tempfile
 from typing import Dict, Mapping, Optional
 
-from . import _owned_dirs, environment
+from . import _owned_dirs, environment, tracking
+from ._user_dirs import make_user_dir
 from .windows_version import gfx_spoof_value
 
 #: The display backend of EVERY session, hidden or headed (A9 of
@@ -102,7 +103,7 @@ def away_from_the_host() -> Dict[str, str]:
     if _owned_dirs.named_dir(root):
         atexit.register(_remove_at_exit, root, pid)
     for directory in (config_home, config_dirs, local_app_data):
-        os.makedirs(directory, mode=0o700, exist_ok=True)
+        make_user_dir(directory, parents=True, exist_ok=True)
     out = {"XDG_CONFIG_HOME": config_home, "XDG_CONFIG_DIRS": config_dirs, "MOZ_LOCAL_APP_DATA": local_app_data,
            "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + os.path.join(root, "no-bus", "session")}
     out.update(GTK_DECLARED)
@@ -226,7 +227,7 @@ def at_start(headless: bool) -> Dict[str, str]:
 def _takes_a_file(folder: str) -> bool:
     """Whether a file can really be written under `folder`, which is made if it is not there."""
     try:
-        os.makedirs(folder, mode=0o700, exist_ok=True)
+        make_user_dir(folder, parents=True, exist_ok=True)
         with tempfile.TemporaryFile(dir=folder):
             return True
     except OSError:
@@ -248,16 +249,17 @@ def a_cache_it_can_write(env: Mapping[str, str]) -> Dict[str, str]:
     if _takes_a_file(cache if os.path.isabs(cache) else os.path.join(env["HOME"], ".cache")):
         return {}
     ours = os.path.join(tempfile.gettempdir(), "%s%d" % (AWAY_PREFIX, os.getpid()), "cache-home")
-    os.makedirs(ours, mode=0o700, exist_ok=True)
+    make_user_dir(ours, parents=True, exist_ok=True)
     return {"XDG_CACHE_HOME": ours}
 
 
 def compose(env: Mapping[str, str], languages: Optional[str] = None,
-            windows_version: Optional[str] = None) -> Dict[str, str]:
+            windows_version: Optional[str] = None, *, client: Optional[str] = None) -> Dict[str, str]:
     """The environment of the engine's process out of the raw material `env`: the host's families out,
     the declared values in, and the session's Windows version (`with_the_windows_version`) in, or both of its
     variables out when `windows_version` is None. A composition that is given an environment already made by
-    `launch.build_launch_env` has to be given the same version, or it takes the one that environment carried away."""
+    `launch.build_launch_env` has to be given the same version, or it takes the one that environment carried away.
+    The same holds for `client`, the name written for the diary (`tracking.with_the_tracking`)."""
     result = without_the_hosts(dict(env))
     result.update(declared(languages))
-    return with_the_windows_version(result, windows_version)
+    return tracking.with_the_tracking(with_the_windows_version(result, windows_version), client)

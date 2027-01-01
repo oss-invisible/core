@@ -1,0 +1,303 @@
+{
+ "_meta": {
+  "source": "every whole millisecond from the smallest to the largest first call; WebAuthNIsUserVerifyingPlatformAuthenticatorAvailable called directly (ctypes), no browser: two rounds of 10 new processes, each process the first call and 20 more, times in ms; one home PC, Windows 11 build 26300, Windows Hello set up (the call answers true), WebAuthn API version 9; 10.0.26100.9278, sha256 eb26028900e805b5fc6f6d2415f0636abccaea616d5eaf1922360f7bc274ab51; limit: one PC with Windows Hello, with other work running on it; the runners of GitHub have no TPM and no Windows Hello; a PC with a TPM and no Windows Hello is not measured (sources/uvpaa-time.json)",
+  "sha256": "7b54a8c3a26ec1b5c725dea10f133e3710cafb812c1434e245e40ae45075e871",
+  "script": "scripts/tables/uvpaa_time.py"
+ },
+ "kind": "one",
+ "parents": [
+  "hardware.platform_authenticator"
+ ],
+ "rows": [
+  {
+   "when": {
+    "hardware.platform_authenticator": false
+   },
+   "options": [
+    {
+     "value": 0,
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "hardware.platform_authenticator": true
+   },
+   "options": [
+    {
+     "value": 6,
+     "weight": 1
+    },
+    {
+     "value": 7,
+     "weight": 1
+    },
+    {
+     "value": 8,
+     "weight": 1
+    },
+    {
+     "value": 9,
+     "weight": 1
+    },
+    {
+     "value": 10,
+     "weight": 1
+    },
+    {
+     "value": 11,
+     "weight": 1
+    },
+    {
+     "value": 12,
+     "weight": 1
+    },
+    {
+     "value": 13,
+     "weight": 1
+    },
+    {
+     "value": 14,
+     "weight": 1
+    },
+    {
+     "value": 15,
+     "weight": 1
+    },
+    {
+     "value": 16,
+     "weight": 1
+    },
+    {
+     "value": 17,
+     "weight": 1
+    },
+    {
+     "value": 18,
+     "weight": 1
+    },
+    {
+     "value": 19,
+     "weight": 1
+    },
+    {
+     "value": 20,
+     "weight": 1
+    },
+    {
+     "value": 21,
+     "weight": 1
+    },
+    {
+     "value": 22,
+     "weight": 1
+    },
+    {
+     "value": 23,
+     "weight": 1
+    },
+    {
+     "value": 24,
+     "weight": 1
+    },
+    {
+     "value": 25,
+     "weight": 1
+    },
+    {
+     "value": 26,
+     "weight": 1
+    },
+    {
+     "value": 27,
+     "weight": 1
+    },
+    {
+     "value": 28,
+     "weight": 1
+    },
+    {
+     "value": 29,
+     "weight": 1
+    },
+    {
+     "value": 30,
+     "weight": 1
+    },
+    {
+     "value": 31,
+     "weight": 1
+    },
+    {
+     "value": 32,
+     "weight": 1
+    },
+    {
+     "value": 33,
+     "weight": 1
+    },
+    {
+     "value": 34,
+     "weight": 1
+    },
+    {
+     "value": 35,
+     "weight": 1
+    },
+    {
+     "value": 36,
+     "weight": 1
+    },
+    {
+     "value": 37,
+     "weight": 1
+    },
+    {
+     "value": 38,
+     "weight": 1
+    },
+    {
+     "value": 39,
+     "weight": 1
+    },
+    {
+     "value": 40,
+     "weight": 1
+    },
+    {
+     "value": 41,
+     "weight": 1
+    },
+    {
+     "value": 42,
+     "weight": 1
+    },
+    {
+     "value": 43,
+     "weight": 1
+    },
+    {
+     "value": 44,
+     "weight": 1
+    },
+    {
+     "value": 45,
+     "weight": 1
+    },
+    {
+     "value": 46,
+     "weight": 1
+    },
+    {
+     "value": 47,
+     "weight": 1
+    },
+    {
+     "value": 48,
+     "weight": 1
+    },
+    {
+     "value": 49,
+     "weight": 1
+    },
+    {
+     "value": 50,
+     "weight": 1
+    },
+    {
+     "value": 51,
+     "weight": 1
+    },
+    {
+     "value": 52,
+     "weight": 1
+    },
+    {
+     "value": 53,
+     "weight": 1
+    },
+    {
+     "value": 54,
+     "weight": 1
+    },
+    {
+     "value": 55,
+     "weight": 1
+    },
+    {
+     "value": 56,
+     "weight": 1
+    },
+    {
+     "value": 57,
+     "weight": 1
+    },
+    {
+     "value": 58,
+     "weight": 1
+    },
+    {
+     "value": 59,
+     "weight": 1
+    },
+    {
+     "value": 60,
+     "weight": 1
+    },
+    {
+     "value": 61,
+     "weight": 1
+    },
+    {
+     "value": 62,
+     "weight": 1
+    },
+    {
+     "value": 63,
+     "weight": 1
+    },
+    {
+     "value": 64,
+     "weight": 1
+    },
+    {
+     "value": 65,
+     "weight": 1
+    },
+    {
+     "value": 66,
+     "weight": 1
+    },
+    {
+     "value": 67,
+     "weight": 1
+    },
+    {
+     "value": 68,
+     "weight": 1
+    },
+    {
+     "value": 69,
+     "weight": 1
+    },
+    {
+     "value": 70,
+     "weight": 1
+    },
+    {
+     "value": 71,
+     "weight": 1
+    },
+    {
+     "value": 72,
+     "weight": 1
+    },
+    {
+     "value": 73,
+     "weight": 1
+    }
+   ]
+  }
+ ]
+}

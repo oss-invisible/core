@@ -6,7 +6,10 @@ in each situation a run can be in: every step a publication runs is run by the d
 of ``publish_rehearsal.NOT_REHEARSED``. A check added to the publication alone is red here.
 
 A version already out is walked again as a REPLAY: the tree of the last release, with scripts/, .github/ and ci/py-lock/ of the change under
-test laid over it, so a change of the road, or of the lock it installs from, is what runs."""
+test laid over it, so a change of the road, or of the lock it installs from, is what runs.
+
+The road reads the engine, a private repository, and the dry run reads it too: ONE secret is handed to it, by name, under the condition of
+trusted code of ci.yml. A pull request from a fork skips those steps, a step says so, and a job of the dry run shows as skipped."""
 from __future__ import annotations
 
 import os
@@ -30,6 +33,12 @@ OVERLAID = ("scripts", ".github", "ci/py-lock")
 TREE = "the tree of the commit the road named"
 DEFECTS = "no known defect is open"
 REPORT = "a replay reports the known defects and goes past an open one"
+SERIES_STEP = "the series run it names ran that wrapper commit"
+KEY = "ENGINE_READ_APP_KEY"
+KEY_STEP = "the key of the engine"
+FORK_STEP = "a pull request from a fork does not walk the engine"
+ENGINE = "oss-invisible/engine"
+PUBLIC = "oss-invisible/firefox_antidetect_patch"
 
 # Steps only a publication runs, each under what it does.
 ONLY_IN_THE_REAL_ROAD = {
@@ -73,6 +82,7 @@ DIFFERENT_IN_THE_DRY_RUN = {
     ("rehearse", "the rules of GitHub that will judge the tag and the environment"): "a replay asks about a tag already made",
     ("gate", "does this commit ask for a release"): "a pull request is judged for the branch it goes to",
     ("gate", "version gate"): "a run by hand can say that nothing was ever published",
+    ("gate", SERIES_STEP): "a replay asks for the run of a release where that release was proved",
 }
 
 
@@ -149,10 +159,11 @@ def evaluate(expression: str, context: dict):
 # ----------------------------------------------------------------------------------------------- the situations of a run
 
 
-def _world(event: str, dry_run="", replay="", present="no", repository="") -> dict:
+def _world(event: str, dry_run="", replay="", present="no", repository="", head="oss-invisible/core") -> dict:
     # On a push and on a run by hand `inputs.dry_run` and `inputs.replay` do not exist: GitHub gives the empty string.
     return {"inputs.dry_run": dry_run, "inputs.replay": replay, "inputs.repository": repository, "inputs.first_release": "",
-            "github.event_name": event, "present": present}
+            "github.event_name": event, "present": present, "github.repository": "oss-invisible/core",
+            "github.event.pull_request.head.repo.full_name": head if event == "pull_request" else ""}
 
 
 PUBLICATIONS = {
@@ -232,6 +243,32 @@ def _key3(job: str, step: dict) -> tuple[str, str, str]:
 _READS_THE_ROAD = re.compile(r"\binputs\.|github\.event_name|GITHUB_EVENT_NAME|github\.(base_|head_)?ref|GITHUB_(BASE_|HEAD_)?REF")
 
 
+def _trusted() -> str:
+    """The condition of trusted code, as ci.yml writes it. GitHub cannot name the expression of another workflow: the copies are held equal."""
+    jobs = yaml.safe_load((_WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    (step,) = [s for s in jobs["wrapper-job-needed"]["steps"] if s.get("id") == "engine"]
+    return _expression(step["env"]["TRUSTED"])
+
+
+def _passed_to_the_dry_run() -> dict:
+    """The only `secrets:` a caller of the dry run may write."""
+    return {KEY: "${{ (%s) && secrets.%s || '' }}" % (_trusted(), KEY)}
+
+
+def _without_the_key_read(job: dict) -> dict:
+    """The job without the one read of a secret a dry run may make: the key of the engine, handed to the engine-token action by the step of
+    that name, under the condition of trusted code. Any other read stays, and is red."""
+    steps, found = [], False
+    for step in job["steps"]:
+        given = step.get("with") or {}
+        if (not found and label(step) == KEY_STEP and step.get("uses") == "./.github/actions/engine-token"
+                and given.get("private-key") == "${{ secrets.%s }}" % KEY
+                and _expression(step.get("if", "")) == f"steps.asked.outputs.asked == 'yes' && ({_trusted()})"):
+            step, found = {**step, "with": {k: v for k, v in given.items() if k != "private-key"}}, True
+        steps.append(step)
+    return {**job, "steps": steps}
+
+
 def _cannot_write(where: str, permissions, job: dict) -> list[str]:
     out = []
     if not isinstance(permissions, dict) or "write" in permissions.values():
@@ -251,6 +288,9 @@ def road_problems(publish: str, user_install: str) -> list[str]:
     if (call.get("dry_run") or {}).get("default") is not True:
         return ["publish.yml is not callable as a dry run: `on.workflow_call.inputs.dry_run` with `default: true` is missing"]
     out = []
+    declared = set((workflow[True]["workflow_call"].get("secrets") or {}))
+    if declared - {KEY}:
+        out.append(f"publish.yml lets a caller hand it {sorted(declared - {KEY})}: only {KEY}")
     real = {name: walk(jobs, world) for name, world in PUBLICATIONS.items()}
     dry = {name: walk(jobs, world) for name, world in DRY_RUNS.items()}
     dry_signatures = {_signature(s) for ran in dry.values() for steps in ran.values() for s in steps}
@@ -292,7 +332,8 @@ def road_problems(publish: str, user_install: str) -> list[str]:
                 out.append(f"job {job!r} has continue-on-error")
             if _READS_THE_ROAD.search(str({k: v for k, v in spec.items() if k not in ("if", "steps", "needs", "uses", "with")})):
                 out.append(f"job {job!r} reads which road it is on outside its `if` and its steps")
-            out += _cannot_write(f"job {job!r}", spec.get("permissions", workflow.get("permissions")), spec)
+            out += _cannot_write(f"job {job!r}", spec.get("permissions", workflow.get("permissions")),
+                                 _without_the_key_read(spec) if job == "gate" else spec)
             for step in steps:
                 if "continue-on-error" in step:
                     out.append(f"step {label(step)!r} of job {job!r} can fail unnoticed")
@@ -332,8 +373,9 @@ def caller_problems(publish: str, caller: str) -> list[str]:
     for name, job in calls:
         if (job.get("with") or {}).get("dry_run") is not True:
             out.append(f"job {name!r} calls publish.yml without `dry_run: true`")
-        if "secrets" in job:
-            out.append(f"job {name!r} passes secrets to publish.yml")
+        if job.get("secrets") != _passed_to_the_dry_run():
+            out.append(f"job {name!r} must pass {KEY} to publish.yml, that one alone, by name, under the condition of trusted code, "
+                       f"and passes {job.get('secrets')!r}")
         # GitHub checks the permissions of EVERY job of the called file before it starts, the skipped ones too: one short and the run never starts.
         granted = job.get("permissions") or {}
         short = sorted(s for s, level in wanted.items() if granted.get(s) != "write" and granted.get(s) != level)
@@ -502,6 +544,109 @@ def test_a_caller_that_grants_less_than_the_called_file_declares_is_red():
 def test_a_caller_without_dry_run_is_red():
     caller = _text("publish-dry-run.yml").replace("dry_run: true", "dry_run: false")
     assert any("without `dry_run: true`" in p for p in caller_problems(_text("publish.yml"), caller))
+
+
+# ----------------------------------------------------------------------------------------------- the engine in the dry run
+
+_KEY_READ = "          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}\n"
+_SERIES_RUN = "        run: bash scripts/verify_series_run.sh\n"
+
+
+@pytest.mark.parametrize("old, new", [
+    (_KEY_READ, _KEY_READ + "          another: ${{ secrets.ANOTHER_KEY }}\n"),
+    (_SERIES_RUN, _SERIES_RUN + "      - name: another step\n        run: echo ${{ secrets.ENGINE_READ_APP_KEY }}\n"),
+    ("        name: the key of the engine\n        if: steps.asked.outputs.asked == 'yes' && (%s)\n" % _trusted(),
+     "        name: the key of the engine\n        if: steps.asked.outputs.asked == 'yes'\n"),
+], ids=["a second secret", "the key in a second step", "no condition of trusted code"])
+def test_the_dry_run_reads_one_secret_in_one_step_under_the_condition(old, new):
+    assert "job 'gate' reads a secret, and it runs in the dry run" in _found(_changed(old, new))
+
+
+def test_a_second_secret_a_caller_may_hand_over_is_red():
+    anchor = "      ENGINE_READ_APP_KEY:\n        required: false\n"
+    found = _found(_changed(anchor, anchor + "      ANOTHER_KEY:\n        required: false\n"))
+    assert "publish.yml lets a caller hand it ['ANOTHER_KEY']: only ENGINE_READ_APP_KEY" in found, found
+
+
+@pytest.mark.parametrize("secrets", [
+    "inherit",
+    {"ENGINE_READ_APP_KEY": "${{ secrets.ENGINE_READ_APP_KEY }}"},
+    {**_passed_to_the_dry_run(), "ANOTHER_KEY": "${{ secrets.ANOTHER_KEY }}"},
+    None,
+], ids=["inherit", "no condition of trusted code", "a second secret", "the engine is not walked"])
+def test_a_caller_that_passes_anything_but_the_one_key_under_the_condition_is_red(secrets):
+    caller = yaml.safe_load(_text("publish-dry-run.yml"))
+    caller["on"] = caller.pop(True)
+    if secrets is None:
+        del caller["jobs"]["dry-run"]["secrets"]
+    else:
+        caller["jobs"]["dry-run"]["secrets"] = secrets
+    found = caller_problems(_text("publish.yml"), yaml.safe_dump(caller).replace("'on':", "on:"))
+    assert any("that one alone" in p for p in found), found
+
+
+@pytest.mark.parametrize("replay", [False, True])
+def test_a_pull_request_from_a_fork_skips_the_engine_and_a_step_says_so(tmp_path, replay):
+    jobs = _jobs()
+
+    def steps_of(head: str) -> set:
+        world = _world("pull_request", dry_run=True, replay=replay, present="yes" if replay else "no", head=head)
+        return {_key3(job, s) for job, steps in walk(jobs, world).items() for s in steps}
+
+    own, forked = steps_of("oss-invisible/core"), steps_of("somebody/core")
+    judge = REPORT if replay else DEFECTS
+    assert own - forked == {("gate", KEY_STEP, ""), ("gate", "actions/checkout", "series"), ("gate", judge, "")}
+    assert forked - own == {("gate", FORK_STEP, "")}
+    [said] = [s for s in jobs["gate"]["steps"] if s.get("name") == FORK_STEP]
+    summary = tmp_path / "summary.md"
+    ran = _run(tmp_path, said["run"], tmp_path, GITHUB_STEP_SUMMARY=summary.as_posix())
+    assert ran.returncode == 0 and "::warning::NOT A WHOLE DRY RUN" in ran.stdout, ran.stdout + ran.stderr
+    assert "NOT A WHOLE DRY RUN" in summary.read_text(encoding="utf-8")
+    whole = yaml.safe_load(_text("publish-dry-run.yml"))["jobs"]["whole-road"]
+    passed = _passed_to_the_dry_run()[KEY]
+    for head, trusted in (("oss-invisible/core", True), ("somebody/core", False)):
+        context = {**_world("pull_request", head=head), f"secrets.{KEY}": "the key"}
+        assert bool(evaluate(whole["if"], context)) is trusted and whole["needs"] == "dry-run"
+        assert evaluate(passed, context) == ("the key" if trusted else "")
+
+
+@pytest.mark.parametrize("released, in_the_change, moved, dry_run, replay, repository", [
+    ("firefox-79", "firefox-79", False, "true", "true", PUBLIC),     # the replay of a release proved before the series moved
+    ("firefox-79", "firefox-80", False, "true", "true", PUBLIC),     # the seal of the tag decides, not the seal of the change
+    ("firefox-80", "firefox-79", False, "true", "true", ENGINE),     # a seal altered by the change asks the public repository nothing
+    ("firefox-80", "firefox-80", False, "true", "true", ENGINE),     # a replay of a release proved in the engine's repository
+    ("firefox-79", "firefox-79", False, "", "", ENGINE),             # a publication, whatever its seal says
+    ("firefox-79", "firefox-79", False, "", "true", ENGINE),
+    ("firefox-79", "firefox-79", False, "true", "false", ENGINE),
+    ("firefox-79", "firefox-79", True, "true", "true", ENGINE),      # the run does not stand on the published tag
+])
+def test_the_repository_of_the_series_run_is_read_off_the_published_tag(tmp_path, released, in_the_change, moved, dry_run, replay, repository):
+    repo, git = _repo(tmp_path)
+    seal = repo / "src" / "invisible_core" / "seal.json"
+    seal.parent.mkdir(parents=True)
+    (repo / "scripts").mkdir()
+    shutil.copy(_REPO / "scripts" / "verify_series_run.sh", repo / "scripts" / "verify_series_run.sh")
+    seal.write_text('{"schema":2,"tag":"%s"}' % released, encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "released")
+    git("tag", "v99.1.0")
+    if moved:
+        git("commit", "-q", "--allow-empty", "-m", "a change")
+    seal.write_text('{"schema":2,"tag":"%s"}' % in_the_change, encoding="utf-8")
+    stubs = ('interpreter() { if [ "$2" = read-series-run ]; then echo 7; else echo judged; fi; }\n'
+             'gh() { echo "asked $2 with $GH_TOKEN" >&2; return 1; }\n')
+    ran = _run(tmp_path, "bash scripts/verify_series_run.sh", repo, stubs=stubs, PYTHON="interpreter", RUNNER_TEMP=tmp_path.as_posix(),
+               SERIES_RUN_ALWAYS_JUDGED="true", DRY_RUN=dry_run, REPLAY=replay, GH_TOKEN="engine-token", GITHUB_TOKEN="public-token")
+    token = "public-token" if repository == PUBLIC else "engine-token"
+    assert ran.returncode != 0 and f"asked repos/{repository}/actions/runs/7 with {token}" in ran.stderr, ran.stdout + ran.stderr
+
+
+@pytest.mark.parametrize("road", [*PUBLICATIONS, *DRY_RUNS])
+def test_only_a_replay_in_a_dry_run_tells_the_series_run_it_is_one(road):
+    env = _step("gate", SERIES_STEP)["env"]
+    context = {**PUBLICATIONS, **DRY_RUNS}[road]
+    both = all(str(evaluate(env[name], context)).lower() == "true" for name in ("DRY_RUN", "REPLAY"))
+    assert both is road.startswith("a replay"), env
 
 
 @pytest.mark.parametrize("expression, context, value", [

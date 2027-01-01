@@ -55,6 +55,8 @@ class Domain:
     lo: Optional[float] = None
     hi: Optional[float] = None
     pattern: str = ""
+    #: For a "matching" text of records: the function that parts it, and the pattern is each record's.
+    each: Optional[Callable[[str], List[str]]] = None
     #: Where the limits are known from, or what a value beyond them would do.
     source: str = ""
 
@@ -67,14 +69,18 @@ class Domain:
         if self.kind == "between":
             return (isinstance(value, (int, float)) and not isinstance(value, bool)
                     and self.lo is not None and self.hi is not None and self.lo <= value <= self.hi)
-        return isinstance(value, str) and re.fullmatch(self.pattern, value, re.DOTALL) is not None
+        if not isinstance(value, str):
+            return False
+        # The empty text of records is a list of none; a text that parts into no record is matched whole, and refused.
+        texts = [value] if self.each is None else (self.each(value) or [value]) if value else []
+        return all(re.fullmatch(self.pattern, text, re.DOTALL) is not None for text in texts)
 
     def __str__(self) -> str:
         if self.kind == "one_of":
             return "one of " + ", ".join(repr(v) for v in self.values)
         if self.kind == "between":
             return f"between {self.lo!r} and {self.hi!r}"
-        return f"a text that matches {self.pattern!r}"
+        return f"a text {'' if self.each is None else 'of records '}that matches {self.pattern!r}"
 
 
 def _sourced(source: str) -> str:
@@ -97,11 +103,12 @@ def between(lo: float, hi: float, *, source: str) -> Domain:
     return Domain("between", lo=lo, hi=hi, source=_sourced(source))
 
 
-def matching(pattern: str, *, source: str) -> Domain:
-    """The domain of the texts that `pattern` matches whole (a newline is matched by `.`). For a text that has a
-    format and no list of values: a manifest, a palette, a list of voices."""
+def matching(pattern: str, *, source: str, each: Optional[Callable[[str], List[str]]] = None) -> Domain:
+    """The domain of the texts that `pattern` matches whole (a newline is matched by `.`), or with `each` the texts whose
+    every record it matches, `each(text)` being the records. For a text that has a format and no list of values: a
+    manifest, a palette, a list of voices."""
     re.compile(pattern)
-    return Domain("matching", pattern=pattern, source=_sourced(source))
+    return Domain("matching", pattern=pattern, each=each, source=_sourced(source))
 
 
 @dataclass(frozen=True)

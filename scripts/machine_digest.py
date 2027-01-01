@@ -161,7 +161,7 @@ def _session_entries():
             for name, flags in SESSIONS.items():
                 with mock.patch.object(sys, "platform", system):
                     composed = compose_session_prefs(profile, locale=language, timezone=ZONE, **flags)
-                prefs = dict(composed.prefs)
+                prefs = judge.with_the_held_firefox(dict(composed.prefs))
                 prefs["zoom.stealth.branding.archive"] = \
                     prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
                 rest = [judge._plain(v) for n, v in composed._asdict().items() if n != "prefs"]

@@ -104,12 +104,17 @@ def test_the_round_publish_trusts_ran_both_wrapper_jobs():
     gate = ci["gate"]
     assert {E2E, UNIT, "wrapper-job-needed"} <= set(_needs(gate)), "ci.yml's `gate` does not wait for the wrapper jobs"
     verdict = next(s for s in gate["steps"] if s.get("uses") == "./.github/actions/verdict")
-    # They may be skipped in the verdict only where they were not asked for. The other line is the long jobs of a push to main whose
+    # They may be skipped in the verdict only where they were not asked for. The second line: branding-is-retail reads the engine's private
+    # repository, so it is skipped only where the job that decides it said the engine cannot be read (a pull request from a fork into main), and
+    # the merge queue runs it with the key (test_the_engine_key_is_read_only_by_trusted_code.py). The third: the long jobs of a push to main whose
     # commit the merge queue tested (tests/test_ci_reuse_verdict.py holds that list): no wrapper job is in it.
     declared = verdict["with"]["declared-skips"].strip().splitlines()
+    assert len(declared) == 3, declared
     assert _flat(declared[0]) == _flat(
         "${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}")
-    assert len(declared) == 2 and "reuse-core == 'true'" in declared[1] and "wrapper-on" not in declared[1] and "wrapper-unit" not in declared[1]
+    assert _flat(declared[1]) == _flat(
+        "${{ needs.wrapper-job-needed.outputs.engine == 'no' && needs.branding-is-retail.result == 'skipped' && 'branding-is-retail' || '' }}")
+    assert "reuse-core == 'true'" in declared[2] and "wrapper-on" not in declared[2] and "wrapper-unit" not in declared[2]
     sign = next(s for s in gate["steps"] if s.get("id") == "sign")
     # And a round is signed only where they were: so every signed round ran them, itself or in the run of the same tree its verdict names
     # (`reused`, which verify-verdict checks).

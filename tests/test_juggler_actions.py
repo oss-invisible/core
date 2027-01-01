@@ -13,10 +13,20 @@ pointer modes (`engine_approach` False and True).
 """
 from __future__ import annotations
 
-import pytest
+import ast
+import pathlib
+import re
+import types
+from types import SimpleNamespace
 
+import pytest
+from _stroke_fakes import Clock
+
+import invisible_core.juggler as juggler
+from invisible_core.juggler import keyboard as keyboard_module
 from invisible_core.juggler._behaviour import PageActs
-from invisible_core.juggler.actions import Actions
+from invisible_core.juggler.actions import Actions, ElementNotActionable
+from invisible_core.juggler.keyboard import Keyboard
 
 pytestmark = pytest.mark.unit
 
@@ -191,6 +201,7 @@ class _Recorder:
         self.answers = answers
         self.sent = []
         self.calls = []
+        self.own_task = []
         self.disposed = []
 
     # the connection
@@ -210,6 +221,8 @@ class _Recorder:
 
     def call(self, frame, declaration, *args, **kw):
         self.calls.append((declaration, args))
+        if kw.get("own_task"):
+            self.own_task.append(declaration)
         for needle, answer in self.answers.items():
             if "injected.%s(" % needle in declaration:
                 return answer
@@ -217,6 +230,9 @@ class _Recorder:
 
     def border_widths(self, frame, element):
         return (0.0, 0.0)
+
+    def context_id(self, frame, timeout=None):
+        return "context"
 
     def query_selector(self, frame, selector, strict=False):
         return "element"
@@ -242,6 +258,7 @@ def _recording_actions(**answers):
     a.c = rec
     a.session = "s"
     a.keyboard = None
+    a.position = (0.0, 0.0)  # where `__init__` puts the pointer
     return a, rec
 
 
@@ -278,6 +295,21 @@ def test_a_select_reached_through_its_label_is_the_one_both_halves_use():
     selected = [params for method, params in rec.sent if method == "Page.selectOptions"]
     assert selected == [{"frameId": "main", "objectId": "the-select", "indices": [0, 1]}]
     assert "the-select" in rec.disposed
+
+
+def test_an_option_named_by_its_node_reaches_the_injected_script_as_a_node():
+    """`select_option(element=)`: the injected script compares a node with the
+    options of the select by identity, so each node is an argument of its own.
+
+    Known-bad: put the objectId in the list of options. It arrives as an object
+    with no `value`, `label` or `index`, which matches every option, and the
+    first one is picked."""
+    a, rec = _recording_actions(
+        retarget="the-select", selectOptions={"indices": [1], "values": ["b"]})
+    assert a.select_option("#s", [], elements=["the-option"]) == ["b"]
+    [(declaration, args)] = [(d, args) for d, args in rec.calls if "injected.selectOptions(" in d]
+    assert args == ({"objectId": "the-select"}, [], {"objectId": "the-option"})
+    assert "[...nodes, ...o]" in declaration
 
 
 def test_an_element_gone_from_the_page_is_retried_and_never_selected():
@@ -367,3 +399,211 @@ def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
     rec.scroll_element = lambda frame, element, align: scrolled.append(align)
     a.click("#x", trial=True)
     assert scrolled == []
+
+
+@pytest.mark.parametrize("act, expected", [
+    (lambda a: a.focus("#x"),
+     ["(injected, el) => injected.focusNode(el, true)"]),
+    (lambda a: a.blur("#x"),
+     ["(injected, el) => injected.blurNode(el)"]),
+    (lambda a: a.select_text("#x"),
+     ["(injected, el) => el.isConnected ? injected.selectText(el) : 'error:notconnected'"]),
+    (lambda a: a.press("#x", "Enter"),
+     ["(injected, el) => injected.focusNode(el, true)"]),
+    (lambda a: a.fill("#d", "2026-01-15"),
+     ["(injected, el) => injected.focusNode(el, true)",
+      "(injected, el, v) => injected.fill(el, v)"]),
+], ids=["focus", "blur", "select_text", "press", "fill"])
+def test_a_call_that_moves_the_focus_asks_for_a_task_of_its_own(act, expected):
+    """A call made inside the message that carries it runs the page's listeners
+    for focus, input and change with no microtask checkpoint between one and the
+    next, which no gesture of a user does. These calls ask the engine for a task
+    of their own, and no other call of the action does."""
+    a, rec = _recording_actions(fill={"setUserInput": "2026-01-15"})
+    a.keyboard = types.SimpleNamespace(press=lambda key, dwell_ms=None: None)
+    act(a)
+    assert rec.own_task == expected
+
+
+def test_no_declaration_that_moves_the_focus_is_made_inside_the_message():
+    """The rule, for the next call that is written: a declaration that focuses,
+    blurs, selects or fills is made with `own_task=True`."""
+    moves = re.compile(r"injected\.(focusNode|blurNode|selectText|fill)\(|\.(focus|blur|select)\(\)")
+    seen, missing = 0, []
+    for source in sorted(pathlib.Path(juggler.__file__).parent.rglob("*.py")):
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "call"):
+                continue
+            texts = [a.value for a in node.args if isinstance(a, ast.Constant)
+                     and isinstance(a.value, str) and moves.search(a.value)]
+            if not texts:
+                continue
+            seen += 1
+            if not any(k.arg == "own_task" and isinstance(k.value, ast.Constant) and k.value.value is True
+                       for k in node.keywords):
+                missing.append("%s:%d %s" % (source.name, node.lineno, texts[0]))
+    assert seen >= 6, "the walk found only %d of the six calls: it no longer reads them" % seen
+    assert not missing, "made inside the message: %s" % missing
+
+
+def _mouse(rec):
+    return [(p["type"], p["x"], p["y"], p["modifiers"]) for m, p in rec.sent if m == "Page.dispatchMouseEvent"]
+
+
+def _with_a_keyboard(**answers):
+    """The recorder of above with the real keyboard, so the keys an action presses are on record with its mouse events."""
+    a, rec = _recording_actions(**answers)
+    a.keyboard = Keyboard(rec, "s", acts=None)
+    a.pointer_persona = None  # humanising off: no rest before the press
+    return a, rec
+
+
+def _input(rec):
+    """What the engine was sent, in order: `(keydown|keyup, code)` for a key, `(mouse type, mask)` for the pointer."""
+    out = []
+    for method, p in rec.sent:
+        if method == "Page.dispatchKeyEvent":
+            out.append((p["type"], p["code"]))
+        elif method == "Page.dispatchMouseEvent":
+            out.append((p["type"], p["modifiers"]))
+    return out
+
+
+def test_every_move_of_a_hover_carries_the_modifiers_it_was_given():
+    a, rec = _with_a_keyboard()
+    a.hover("#x", modifiers=["Shift"])
+    moves = _mouse(rec)
+    assert moves and {(kind, mask) for kind, _x, _y, mask in moves} == {("mousemove", 4)}, moves
+
+
+@pytest.mark.parametrize("act,mouse", [
+    ("hover", ["mousemove"]),
+    ("click", ["mousemove", "mousedown", "mouseup"]),
+    ("dblclick", ["mousemove", "mousedown", "mouseup", "mousedown", "mouseup"]),
+])
+def test_the_modifiers_of_an_action_are_keys_pressed_around_it(act, mouse):
+    """A mouse event with `ctrlKey` and no `keydown` of Control is what no keyboard produces."""
+    a, rec = _with_a_keyboard()
+    getattr(a, act)("#x", modifiers=["Shift", "Control"])
+    assert _input(rec) == ([("keydown", "ControlLeft"), ("keydown", "ShiftLeft")]
+                           + [(kind, 6) for kind in mouse]
+                           + [("keyup", "ControlLeft"), ("keyup", "ShiftLeft")])
+    assert not a.keyboard.modifiers and not a.keyboard.pressed
+
+
+def test_a_modifier_the_caller_holds_is_not_pressed_a_second_time():
+    a, rec = _with_a_keyboard()
+    a.keyboard.down("ShiftRight")
+    del rec.sent[:]
+    a.click("#x", modifiers=["Shift"])
+    assert _input(rec) == [("mousemove", 4), ("mousedown", 4), ("mouseup", 4)]
+    assert a.keyboard.pressed == {"ShiftRight"}
+
+
+def test_a_held_modifier_the_action_does_not_name_is_up_for_the_action_only():
+    """Playwright's `ensureModifiers`: exactly the keys named are down while the action runs."""
+    a, rec = _with_a_keyboard()
+    a.keyboard.down("ShiftRight")
+    del rec.sent[:]
+    a.click("#x", modifiers=["Alt"])
+    assert _input(rec) == [("keydown", "AltLeft"), ("keyup", "ShiftRight"),
+                           ("mousemove", 1), ("mousedown", 1), ("mouseup", 1),
+                           ("keyup", "AltLeft"), ("keydown", "ShiftRight")]
+    assert a.keyboard.pressed == {"ShiftRight"} and a.keyboard.modifiers == {"Shift"}
+
+
+def test_an_action_that_names_no_modifiers_leaves_the_held_ones_alone():
+    a, rec = _with_a_keyboard()
+    a.keyboard.down("Control")
+    del rec.sent[:]
+    a.click("#x")
+    assert _input(rec) == [("mousemove", 2), ("mousedown", 2), ("mouseup", 2)]
+
+
+def test_control_or_meta_is_control_on_windows():
+    a, rec = _with_a_keyboard()
+    a.click("#x", modifiers=["ControlOrMeta"])
+    assert _input(rec) == [("keydown", "ControlLeft"), ("mousemove", 2), ("mousedown", 2), ("mouseup", 2),
+                           ("keyup", "ControlLeft")]
+
+
+def test_a_modifier_that_is_not_one_is_refused_with_no_key_pressed():
+    a, rec = _with_a_keyboard()
+    with pytest.raises(ValueError, match="Unknown modifier Hyper"):
+        a.click("#x", modifiers=["Shift", "Hyper"])
+    assert _input(rec) == []
+
+
+def test_the_keys_come_up_when_the_action_raises():
+    a, rec = _with_a_keyboard()
+    send = rec.send
+
+    def refuse_the_press(method, params=None, session=None, timeout=None):
+        answer = send(method, params, session, timeout)
+        if (params or {}).get("type") == "mousedown":
+            raise RuntimeError("the press was refused")
+        return answer
+
+    rec.send = refuse_the_press
+    with pytest.raises(RuntimeError, match="the press was refused"):
+        a.click("#x", modifiers=["Control"])
+    assert _input(rec)[0] == ("keydown", "ControlLeft") and _input(rec)[-1] == ("keyup", "ControlLeft")
+    assert not a.keyboard.modifiers
+
+
+def test_no_key_goes_down_for_a_target_that_is_covered():
+    """Playwright looks at the target before it presses the keys, and sends a covered one no input at all (dom.ts)."""
+    a, rec = _with_a_keyboard()
+    rec.check_hit_target = lambda frame, element, point: "<div></div>"
+    with pytest.raises(ElementNotActionable, match="landed elsewhere"):
+        a.click("#x", modifiers=["Control"], once=True)
+    assert _input(rec) == []
+
+
+@pytest.mark.parametrize("act", ["click", "hover"])
+def test_a_trial_presses_the_modifiers_and_nothing_else(act):
+    a, rec = _with_a_keyboard()
+    getattr(a, act)("#x", modifiers=["Alt"], trial=True)
+    assert _input(rec) == [("keydown", "AltLeft"), ("keyup", "AltLeft")]
+
+
+def test_with_a_persona_the_keys_lead_the_action_and_lag_behind_it(monkeypatch):
+    a, rec = _with_a_keyboard()
+    a.keyboard.persona = object()  # a hand: its timing is the one below
+    a.keyboard._plan_shift = lambda runs: [(120.0, 80.0)] * runs
+    clock = Clock()
+    monkeypatch.setattr(keyboard_module, "time", clock)
+    when = []
+    send = rec.send
+
+    def timed(method, params=None, session=None, timeout=None):
+        if (params or {}).get("type") in ("keydown", "mousemove", "mouseup", "keyup"):
+            when.append((params["type"], round((clock.t - 1000.0) * 1000.0), params.get("at")))
+        return send(method, params, session, timeout)
+
+    rec.send = timed
+    a.click("#x", modifiers=["Control"])
+    assert [(kind, t) for kind, t, _at in when] == [("keydown", 0), ("mousemove", 120), ("mouseup", 120), ("keyup", 200)]
+    assert when[-1][2] == 80.0, "the release carries its instant, so the engine holds it too"
+
+
+@pytest.mark.parametrize("act,extra", [("dblclick", {}), ("click", {"clicks": 2})])
+def test_the_delay_of_two_clicks_is_waited_between_them_too(act, extra):
+    """Playwright's `mouse.click` (input.ts): down, delay, up, delay, down, delay, up."""
+    a, rec = _with_a_keyboard()
+    getattr(a, act)("#x", delay_ms=50, **extra)
+    presses = [(p["type"], p["at"]) for m, p in rec.sent
+               if m == "Page.dispatchMouseEvent" and p["type"] != "mousemove"]
+    assert presses == [("mousedown", 0.0), ("mouseup", 50.0), ("mousedown", 100.0), ("mouseup", 150.0)]
+
+
+@pytest.mark.parametrize("act", ["click", "dblclick"])
+def test_the_steps_of_a_click_are_a_straight_line_to_the_point(act):
+    a, rec = _recording_actions()
+    a.keyboard = SimpleNamespace(modifier_mask=lambda: 0)  # no modifier held: a click asks its keyboard
+    a.pointer_persona = None  # humanising off: no rest before the press
+    getattr(a, act)("#x", steps=4)
+    moves = [(x, y) for kind, x, y, _mask in _mouse(rec) if kind == "mousemove"]
+    assert moves == [(100.0, 75.0), (200.0, 150.0), (300.0, 225.0), (400.0, 300.0)]
+

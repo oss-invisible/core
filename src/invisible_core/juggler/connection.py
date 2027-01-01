@@ -31,6 +31,7 @@ actionability.
 """
 from __future__ import annotations
 
+import contextlib
 import errno
 import json
 import os
@@ -42,8 +43,8 @@ import time
 import weakref
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from .. import _engine_env, _linux_deps
-from .._proxy import clean_cause, without_credentials
+from .. import _engine_env, _linux_deps, environment, tracking
+from .._proxy import ProxyEndpoint, clean_cause, without_credentials
 from .._offloop import off_the_loop
 from .. import process as _process_module
 from ..process import TOKEN_VAR, TREE_REFRESH, EngineTree, Reaper, SessionToken, register_tree
@@ -526,6 +527,9 @@ _IS_WINDOWS = sys.platform == "win32"
 _WINDOWS_PROFILE_PATH_LIMIT = 208
 #: How long a write that failed with EINVAL on Windows waits for the proof that the engine is gone (seconds).
 _GONE_WAIT = 1.0
+#: The most the error of a closed pipe waits for the browser's exit, to name its exit code (seconds). The wait ends with the
+#: process; past this the message says what is known without the code.
+_EXIT_CODE_WAIT = 1.0
 
 
 def _is_a_closed_pipe(exc: OSError) -> bool:
@@ -571,7 +575,8 @@ class PendingReply:
 
     def closed(self) -> bool:
         """Whether the wait ended because the pipe closed. `wait` then builds its error with the browser's last lines, which can
-        take `ProcessOutput.DRAIN`: a caller that must not wait (an event loop) calls it from a thread of its own."""
+        take `ProcessOutput.DRAIN` and `_EXIT_CODE_WAIT`: a caller that must not wait (an event loop) calls it from a thread
+        of its own."""
         return self._ready.is_set() and "closed" in self._box[0][0]
 
     def add_done_callback(self, fn: Callable[["PendingReply"], None], timeout: Optional[float] = None) -> None:
@@ -602,6 +607,7 @@ class PendingReply:
 
         ``timeout=None`` waits without a bound of its own: it still ends, because a closed pipe wakes every waiter at once with
         TargetClosedError."""
+        self._connection._cut_the_gesture(self._msg_id)
         ready = self._ready
         if not ready.is_set():
             waiting.about_to_wait(True)
@@ -652,6 +658,10 @@ class Connection(EventListeners):
         self._next_id = 0
         #: msg id -> (woken when the reply is in, the reply's box, session)
         self._pending: dict[int, tuple] = {}
+        #: session -> (how many events ended its waits, the last one's method, its params), under `_lock` as `_pending` is
+        self._endings: dict = {}
+        #: `gesture`: `of` is (session, its count of endings as the gesture began) on a thread that is inside one
+        self._gesture = threading.local()
         #: msg id -> [(fn, its PendingReply)] of `PendingReply.add_done_callback`, under `_lock` as `_pending` is
         self._callbacks: dict[int, list] = {}
         #: the sessions of the targets the browser has detached: nothing sent there is ever answered
@@ -686,15 +696,21 @@ class Connection(EventListeners):
 
     # ── reading ─────────────────────────────────────────────────────────────
     def _read_loop(self) -> None:
-        buffer = b""
+        # What has been read of the message whose NUL has not come, joined once, when it does.
+        pieces: list = []
         try:
             while not self._closed:
                 chunk = os.read(self._from_browser, 65536)
                 if not chunk:
                     break
-                buffer += chunk
-                while NUL in buffer:
-                    raw, buffer = buffer.split(NUL, 1)
+                # One split per read: cutting one message at a time from the front copied all the rest again for each.
+                messages = chunk.split(NUL)
+                pieces.append(messages[0])
+                if len(messages) == 1:
+                    continue
+                messages[0] = b"".join(pieces)
+                pieces = [messages.pop()]
+                for raw in messages:
                     if raw:
                         self._deliver(raw)
         except OSError as e:
@@ -756,6 +772,7 @@ class Connection(EventListeners):
                 # already recorded by its client (the dialog to answer).
                 if self.ends_waits(session, method, params):
                     with self._lock:
+                        self._endings[session] = (self._endings.get(session, (0,))[0] + 1, method, params)
                         ended = [(k, v) for k, v in self._pending.items()
                                  if v[2] == session]
                         for k, _ in ended:
@@ -772,6 +789,42 @@ class Connection(EventListeners):
             # Its place in the stream, read HERE, on the reader thread, before
             # the next message is delivered (`send_placed`).
             self._settle(msg_id, ready, box, msg)
+
+    @contextlib.contextmanager
+    def gesture(self, session: Optional[str]):
+        """One gesture of a client, on this thread: once an event has ended the waits of `session` (`end_waits_when`) after the
+        gesture began, a wait for a reply of that session inside it ends with `Interrupted`, the command written before the event
+        or after it. A gesture inside a gesture is the outer one; with no rule for the session nothing changes."""
+        if session not in self._ends_waits or getattr(self._gesture, "of", None) is not None:
+            yield
+            return
+        self._gesture.of = (session, self.endings(session)[0])
+        try:
+            yield
+        finally:
+            self._gesture.of = None
+
+    def _cut_the_gesture(self, msg_id: int) -> None:
+        """Before a wait: end it as the read loop would have, if this thread's gesture was cut before the command was written."""
+        of = getattr(self._gesture, "of", None)
+        if of is None:
+            return
+        with self._lock:
+            count, method, params = self._endings.get(of[0], (0, None, None))
+            entry = self._pending.get(msg_id)
+            if count == of[1] or entry is None or entry[2] != of[0]:
+                return
+            del self._pending[msg_id]
+        self._settle(msg_id, entry[0], entry[1], {"interrupted": [method, params]})
+
+    def endings(self, session: Optional[str]) -> tuple:
+        """How many events have ended the waits of `session` (`end_waits_when`), and the last one's method and params.
+
+        The read loop ends what is waiting when it reads such an event. What a running gesture writes AFTER it was not waiting
+        then, and nobody answers it while a dialog is up: its owner (`_stroke.Stroke`) takes the count as it starts and looks
+        again before it waits."""
+        with self._lock:
+            return self._endings.get(session, (0, None, None))
 
     def _settle(self, msg_id: int, ready: threading.Event, box: list, response: dict) -> None:
         """End the wait for `msg_id`, whose entry the caller has taken out of `_pending`: wake the thread in `wait` and call
@@ -827,13 +880,17 @@ class Connection(EventListeners):
         look like from here."""
         parts = []
         code = None
-        # The output first: its end is the browser's, so the exit code read
-        # after it is the one the browser had (`ProcessOutput.settle`).
+        # The output first: its last line is the one that says why (`ProcessOutput.settle`).
         if self.output is not None:
             self.output.settle()
+        # A browser closes its pipes while it is still exiting, so `poll()` alone can say None for one that is leaving:
+        # its exit is waited for.
         if self._process is not None:
             try:
                 code = self._process.poll()
+                if code is None:
+                    waiting.about_to_wait(False)
+                    code = self._process.wait(timeout=_EXIT_CODE_WAIT)
             except Exception:
                 code = None
         if code is not None:
@@ -971,7 +1028,8 @@ class Connection(EventListeners):
                    " (it never printed that it was listening)", exc)) from exc
 
     def post(self, method: str, params: Optional[dict] = None,
-             session: Optional[str] = None) -> None:
+             session: Optional[str] = None,
+             on_done: Optional[Callable[["PendingReply"], None]] = None) -> None:
         """Send a command and do NOT wait for its reply.
 
         ⛔ THIS IS THE ONLY WAY TO SEND FROM INSIDE AN EVENT HANDLER. Handlers
@@ -990,7 +1048,18 @@ class Connection(EventListeners):
         Releasing an object is the other such command
         (`InjectedScript.dispose`, `release`): until 41.38.0 it waited up to
         5 s for an answer nobody read.
+
+        ``on_done`` is for a command whose reply nobody waits for and whose
+        refusal has to be heard: the ask for a world (`InjectedScript._world`),
+        which waits for the event the command causes. It is then `send_async`
+        with that callback, raising as `send_async` does. ⛔ THE CLASS'S METHOD,
+        NOT THE INSTANCE'S: a consumer that wraps `send_async` on a connection
+        to follow the replies of its calls does not follow this one, which
+        answers no call.
         """
+        if on_done is not None:
+            Connection.send_async(self, method, params, session, on_done)
+            return
         if self._closed:
             return
         with self._lock:
@@ -1618,6 +1687,14 @@ def _spawn_posix(executable, argv, env):
 _FIRST_COMMANDS = ("Browser.setBrowserProxy", "Browser.setNoBrowserProxy")
 
 
+def _session_proxy(method: str, params: Dict[str, Any]) -> Optional[ProxyEndpoint]:
+    """The proxy of a session as its first command carries it, None for a session without one."""
+    if method != "Browser.setBrowserProxy":
+        return None
+    return ProxyEndpoint(params["type"], params["host"], params["port"], params.get("username", ""),
+                         params.get("password", ""), tuple(params.get("bypass", ())))
+
+
 def _checked_first_command(proxy_command: Any) -> Tuple[str, Dict[str, Any]]:
     """``proxy_command`` as ``(method, params)``, or a ``ValueError`` BEFORE any process exists: the method is one of
     :data:`_FIRST_COMMANDS` and the params carry ``road``. This core speaks only to an engine that declares ``road`` (an engine that does
@@ -1655,7 +1732,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
           ready_timeout: Optional[float] = 60.0,
           proxy_command: Tuple[str, Dict[str, Any]],
           languages: Optional[str] = None,
-          windows_version: Optional[str] = None) -> Connection:
+          windows_version: Optional[str] = None,
+          client: Optional[str] = None) -> Connection:
     """Launches Firefox over the pipe and returns an already-ready
     connection.
 
@@ -1672,8 +1750,13 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     also the two that `launch.build_launch_env` wrote into it: a caller that hands an environment it composed hands the
     same version here, or the engine is born with no declaration.
 
+    ⛔ A BROWSER STARTS ONLY WITH A TRACKING KEY. Before the process is launched the key of the tracking directory is read,
+    and renewed through the session's proxy when it is due (`tracking.ensure_key`): without a valid one the launch raises
+    `tracking.TrackingError`, which says why and how to get one. `client` is the name of the client that drives the browser,
+    ``<package>/<version>``, handed to the engine with the tracking directory; None is this core.
+
     `ready_timeout` is the caller's launch timeout, in seconds, and it bounds
-    the whole startup: the readiness line, the proxy below, and whatever the
+    the whole startup: a renewal of the key, the readiness line, the proxy below, and whatever the
     client sends through `Connection.startup_send` (its `Browser.enable`).
     None is no limit, which is what Playwright's `launch(timeout=0)` asks.
 
@@ -1713,9 +1796,13 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         argv.append("-first-startup")
     argv.append("-silent")
 
-    full_env = _engine_env.compose(os.environ if env is None else env, languages, windows_version)
+    full_env = _engine_env.compose(os.environ if env is None else env, languages, windows_version, client=client)
     full_env.update(_engine_env.a_cache_it_can_write(full_env))
     full_env.update(_engine_env.at_start(headless))
+    left = deadline.left(1.0)
+    tracking.ensure_key(full_env[environment.TRACKING_DIR], client=full_env[environment.TRACKING_CLIENT],
+                        proxy=_session_proxy(first_method, first_params),
+                        timeout=tracking.REQUEST_TIMEOUT if left is None else min(tracking.REQUEST_TIMEOUT, left))
     spawn = _spawn_windows if sys.platform == "win32" else _spawn_posix
     try:
         to_browser, from_browser, p = spawn(executable, argv, full_env)

@@ -17,6 +17,13 @@ on:
         type: string
         required: false
         default: ""
+    secrets:
+      TRACKING_LAB_KEY:
+        description: "The seed of the laboratory key of the engine (invisible_core.testing.tracking). Without it the step that makes the key fails and says so."
+        required: false
+      ENGINE_READ_APP_KEY:
+        description: "The key that reads the engine's private repository (.github/actions/engine-token). Read only by a round on the candidate of a new engine; without it that round is red."
+        required: false
 
 permissions:
   contents: read
@@ -35,7 +42,7 @@ jobs:
   # THE LINUX PACKAGES ARE READ FROM UBUNTU'S ARCHIVE BY ONE JOB, never by a leg: a slow mirror took a leg past its time limit with no step red. The wrapper's
   # linux-deps.yml is called (not copied): it keeps the .deb files in a cache and hands them to this run as the artifact of a repository apt reads from disk.
   linux-deps:
-    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 # release/77.x
+    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@634951419f99e72bb7cf1d49fe105a8b38c938b5 # main
     with:
       name: wrapper-on-this-core
       packages: xvfb
@@ -172,6 +179,13 @@ jobs:
           python -m pip install "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
           python -m pip install --force-reinstall --no-deps .
           python -c "import invisible_core; print('core under test:', invisible_core.__file__)"
+      # A browser of this version starts only with a key: the laboratory one, signed with this secret, its diaries sent nowhere. The secret is in the
+      # env of the steps that make a key (this one, and the ones whose tests sign their own), never of the job: what installs or downloads runs without it.
+      # A pull request of a fork gets no secret: the step says so and fails here, not at a launch.
+      - name: A tracking key for the browsers of this job
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+        run: python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
       - name: The Linux packages (the run's linux-deps job, no mirror)
         if: runner.os == 'Linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -197,11 +211,24 @@ jobs:
       # is unpacked, the browser is sealed with the tag of the candidate (the seal the gate of the series gives its binary under test) and FF, INVPW_BINARY_PATH and
       # INVISIBLE_SEAL_FILE are set. A round whose wrapper is main, and a release (a tag, a manual run), runs on the engine the seal of this core names, published or red. A pointer that
       # is missing, a run without the artifact, a digest that differs, or a core of the engine this checkout does not contain is red, with where, what and how
-      # (scripts/ci_engine_candidate.py): there is no silent return to the published engine. The token reads the artifacts of the series (a public repository).
+      # (scripts/ci_engine_candidate.py): there is no silent return to the published engine. The candidate is in the engine's private repository, so a round
+      # that reads it makes a token of it first; a pull request from a fork cannot, and on a line, which has no merge queue, that is a red.
+      - name: a pull request from a fork cannot read the engine
+        if: inputs.wrapper-branch != '' && inputs.wrapper-branch != 'main' && hashFiles('ci/engine-candidate.json') != '' && !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        run: |
+          echo "FAIL .github/workflows/wrapper-on-this-core.yml: this pull request comes from a fork and cannot read the engine: a maintainer pushes the commit to a branch of this repository, and the round runs there"
+          exit 1
+      - id: engine-key
+        name: the key of the engine
+        if: inputs.wrapper-branch != '' && inputs.wrapper-branch != 'main' && hashFiles('ci/engine-candidate.json') != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - id: engine_plan
         name: which engine this round runs on (the candidate of the pointer, or the published one)
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.engine-key.outputs.token }}
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           WRAPPER_BRANCH: ${{ inputs.wrapper-branch }}
@@ -219,7 +246,7 @@ jobs:
       - name: the engine of the candidate the pointer names
         if: steps.engine_plan.outputs.mode == 'candidate'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.engine-key.outputs.token }}
           SEAL_TAG: ${{ steps.engine_plan.outputs.seal_tag }}
         run: |
           TEMP_DIR="$RUNNER_TEMP"
@@ -242,16 +269,27 @@ jobs:
       # The rows wrapper.e2e.stock_twin compare the browser with the official retail Firefox of the same version, and a missing
       # reference is red (tests/_retail_reference.py of the wrapper). The wrapper's own action assumes the wrapper is the
       # root of the workspace, so its two commands are here: the fetch of this core (signature and sha256) and where it is.
-      - name: the retail Firefox 159.0 (Windows)
+      - name: the retail Firefox of the engine under test (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 8
         shell: bash
         run: |
           work="$RUNNER_TEMP/retail"
-          python scripts/retail/firefox_build.py fetch --version 159.0 --work "$work"
+          # The release is the one of the engine of this round (its application.ini), so the same run compares an engine of
+          # any Firefox with its own retail build.
+          version=$(python -c "import configparser,pathlib,sys; c=configparser.ConfigParser(interpolation=None); c.read(pathlib.Path(sys.argv[1]).parent/'application.ini', encoding='utf-8'); print(c['App']['Version'])" "$FF")
+          python scripts/retail/firefox_build.py fetch --version "$version" --work "$work"
           python wrapper/scripts/dualstack_probe.py retail-env --work "$work" >> "$GITHUB_ENV"
+          # The wrapper's tests of the texts and formats of a page compare with Mozilla's own build of a language, never a
+          # language pack (tests/_retail_reference.py of the wrapper reads INVPW_RETAIL_LOCALIZED): the builds its e2e fetches.
+          for locale in de ja ar pt-BR zh-CN it; do
+            python scripts/retail/firefox_build.py fetch --version "$version" --work "$work/localized/$locale" --locale "$locale"
+          done
+          echo "INVPW_RETAIL_LOCALIZED=$work/localized" >> "$GITHUB_ENV"
       - name: the wrapper's tests that stand on the core, part ${{ matrix.part }}
         timeout-minutes: 12
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: |
           RUN=(python -u scripts/wrapper_on_this_core.py run --wrapper wrapper --binary "$FF"
                --os "${{ matrix.os }}" --part "${{ matrix.part }}" --parts "${{ matrix.parts }}" --procs 4
@@ -306,6 +344,7 @@ jobs:
         timeout-minutes: 5
         env:
           INVPW_BINARY_PATH: ${{ env.FF }}
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_a_launch_registers_nothing_to_start_at_sign_in.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider | tee signin-report.txt
@@ -322,7 +361,7 @@ jobs:
       # carries the zone and the languages of the contexts and the prefs of the closed list; only the engine of the round can say that a page
       # reads the new values afterwards and that a message with anything wrong in it writes nothing (rule T90: every new surface of the binary
       # has an e2e that calls it). One part only: the answer is the same on all. The persona file's cases (a second launch on the profile in use among
-      # them), the two of the policy, the one of the storage and the one of a context's init script, or nothing: a run in which they skipped checked
+      # them), the two of the policy, the one of the storage, the one of a context's init script, the one of the click the page had, the one of an exposed function, the one of a world made when it is asked for the ones of the requests observed only while they are listened to and the one of what a dormant frame had logged, or nothing: a run in which they skipped checked
       # nothing. An engine that does not know the command answers each with a protocol error: red, as it must be.
       - name: a change of the persona file reaches the pages (the real engine)
         # `!cancelled()`: the proof of the persona runs after a red of the step before it too (a red of another test of the part must not hide whether the persona
@@ -331,9 +370,10 @@ jobs:
         timeout-minutes: 8
         env:
           INVPW_BINARY_PATH: ${{ env.FF }}
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py tests/test_the_engine_answers_the_policy_of_a_frame.py tests/test_the_engine_reads_and_writes_the_local_storage_of_an_origin.py tests/test_a_context_init_script_runs_once_e2e.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
+          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py tests/test_the_engine_answers_the_policy_of_a_frame.py tests/test_the_engine_reads_and_writes_the_local_storage_of_an_origin.py tests/test_a_context_init_script_runs_once_e2e.py tests/test_the_engine_says_whether_a_click_reached_an_element_e2e.py tests/test_the_engine_answers_an_exposed_function_e2e.py tests/test_the_engine_makes_a_world_when_it_is_asked_e2e.py tests/test_the_requests_are_observed_only_while_listened_e2e.py tests/test_a_dormant_frame_says_what_it_logged_when_it_is_asked_e2e.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
           if [ "$RUNNER_OS" = "Linux" ]; then
             RUN=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}")
           fi
@@ -343,8 +383,8 @@ jobs:
           text = pathlib.Path("persona-live-report.txt").read_text(encoding="utf-8", errors="ignore")
           m = re.search(r"(\d+) passed", text)
           passed = int(m.group(1)) if m else 0
-          if passed < 10:
-              print(f"only {passed} of the 10 cases of the persona file, of the policy, of the storage and of the init script passed (a skip checked nothing)", file=sys.stderr)
+          if passed < 18:
+              print(f"only {passed} of the 18 cases of the persona file, of the policy, of the storage, of the init script, of the click the page had, of the exposed function, of the world made when it is asked for of the listened requests and of what a dormant frame had logged passed (a skip checked nothing)", file=sys.stderr)
               sys.exit(1)
           print(f"{passed} cases passed")
           PY

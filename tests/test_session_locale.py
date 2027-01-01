@@ -230,10 +230,12 @@ def test_prepare_session_geo_decides_the_language_with_one_discovery(monkeypatch
 
 
 def test_prepare_session_geo_takes_an_explicit_language_without_a_lookup(monkeypatch):
+    """The language is the caller's: no database decides it. The database is read once, for the country of the exit, which the
+    languages of the persona file take their regional format from (``SessionLocale.regional``)."""
     asked = _egress_country_is(monkeypatch, "AT")
     geo = _geo.prepare_session_geo("auto", SOCKS, "pt-BR")
     assert geo.locale == decide_session_locale("pt-BR")
-    assert asked["locale"] == 0
+    assert (asked["locale"], geo.locale.country, geo.locale.regional) == (1, "AT", "pt-BR")
 
 
 def test_a_failed_discovery_is_not_asked_again_and_the_launch_says_why(monkeypatch):
@@ -440,6 +442,8 @@ def test_every_build_declares_itself():
 @pytest.mark.parametrize("tag,build", [
     ("it-IT", "it"), ("de-AT", "de"), ("fr-FR", "fr"), ("ja-JP", "ja"), ("en-AU", "en-US"), ("es", "es-ES"),
     ("es-CO", "es-ES"), ("pt-AO", "pt-PT"), ("zh-HK", "zh-TW"), ("zh-SG", "zh-CN"), ("nb", "nb-NO"), ("sw-KE", "en-US"),
+    # the script before the region, after the exact build
+    ("zh-Hans-HK", "zh-CN"), ("zh-Hans-MO", "zh-CN"), ("zh-Hant-HK", "zh-TW"), ("zh-Hant-CN", "zh-CN"), ("zh-Hans-TW", "zh-TW"),
 ])
 def test_the_requested_locale_is_the_build_of_the_first_language(tag, build):
     """The interface texts a page reads are those of a Firefox that exists: shipped-locales has no it-IT."""

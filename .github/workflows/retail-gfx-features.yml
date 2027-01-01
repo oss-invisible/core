@@ -1,0 +1,88 @@
+name: retail-gfx-features
+
+# What official retail Firefox answers for the graphics features of every device of
+# data/machine/win_gfx_devices.json (scripts/retail/gfx_features.py, docs/retail-runner-capture.md). It runs when
+# a pull request or a push to main changes captures/GFX_REQUEST.json. It measures the release the table was read
+# on, which proves the method, and the release requested; a job is red when its release does not answer what the
+# table holds, and its artifact is what `gfx_features.py write` writes the table from.
+#
+# Same trigger shape as ci.yml (tests/test_ci_runs_once_per_commit.py): pull requests through
+# `pull_request`, `push` only for main, a new push to a pull request replaces the run it supersedes.
+on:
+  push:
+    branches: [main]
+    paths: [captures/GFX_REQUEST.json]
+  pull_request:
+    paths: [captures/GFX_REQUEST.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # git gives up a transfer that stands still or crawls (under 50 kB/s for 60 s; a job of another kind says its own in its env), and
+  # actions/checkout tries it again: without this, one such fetch holds its job until the time limit
+  # (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "50000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # ten minutes or less: a crawl would not fit in them (under 500 kB/s for 20 s)
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
+    outputs:
+      versions: ${{ steps.request.outputs.versions }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: read captures/GFX_REQUEST.json
+        id: request
+        run: python scripts/retail/gfx_features.py request | tee -a "$GITHUB_OUTPUT"
+
+  measure:
+    needs: request
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.request.outputs.versions) }}
+    # The profile of the browser is made in TEMP: on D:, like every Windows job that launches a browser
+    # (tests/test_ci_windows_temp_is_on_d.py).
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+
+      # The official installer of the version, from archive.mozilla.org, verified and extracted as for a capture.
+      - name: fetch, verify and extract the official build
+        shell: bash
+        run: python scripts/retail/firefox_build.py fetch --version "${{ matrix.version }}" --work "$RUNNER_TEMP/ff"
+
+      - name: read the features of every device
+        shell: bash
+        run: python scripts/retail/gfx_features.py measure --install "$RUNNER_TEMP/ff/extracted/core" --build "$RUNNER_TEMP/ff/build.json" --out "$RUNNER_TEMP/gfx"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: retail-gfx-features-${{ matrix.version }}
+          path: |
+            ${{ runner.temp }}/gfx
+            !${{ runner.temp }}/gfx/**/*.dmp
+            !${{ runner.temp }}/gfx/**/*.mdmp
+          if-no-files-found: warn
+          retention-days: 90

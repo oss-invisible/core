@@ -378,13 +378,14 @@ def test_the_prefs_read_the_appversion_from_constants():
 
 
 def test_the_voices_and_the_fonts_are_the_tables():
+    from invisible_core import _windows_voices
     from invisible_core._fpforge import profile
 
     voices = core_data.document("voices", core_data.RETAIL)["voices"]
     assert profile.VOICES == ",".join(voices) and len(voices) == 5
     assert all(row.split("|")[1] == "en-US" for row in voices), "the table is the en-US set"
-    # the set with a second language pack interleaves its three own rows into the same five
-    it_rows = profile.VOICES_IT.split(",")
+    # the list release 79 wrote for Italian interleaves the three rows of the added language into the same five
+    it_rows = list(_windows_voices.ITALIAN_ADDED)
     assert [r for r in it_rows if r in voices] == voices and len(it_rows) == 8
     assert profile.voices_for("en-US") == profile.VOICES
     fonts = core_data.document("system_fonts", core_data.RETAIL)

@@ -509,6 +509,164 @@ def test_every_repo_runs_the_undefined_name_check():
         "an undefined name would reach main unchallenged in:\n  " + "\n  ".join(missing))
 
 
+# ------------------- what a file names on purpose
+#
+# One row per file and value, with the reason. A row that matches nothing is red: an exception nobody uses any more is deleted.
+
+#: A routable address that is the case itself and not a stand-in for one: (file, address) -> (how many times the file writes it, why).
+_ADDRESSES_ON_PURPOSE = {
+    ("invisible_core/tests/test_a_real_site_is_attempted_in_a_file_of_its_own.py", "8.8.8.8"):
+        (1, "a host that is an address has to count as a real site"),
+    ("invisible_core/tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py", "1.1.1.1"):
+        (3, "an address the table of echoes of the product names: the proxy must be sent exactly it"),
+    ("invisible_core/tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py", "1.0.0.1"):
+        (1, "an address of the table of echoes of the product, asserted as a whole"),
+    ("invisible_core/tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py", "162.159.36.1"):
+        (1, "an address of the table of echoes of the product, asserted as a whole"),
+    ("invisible_core/tests/test_dns_over_https_through_the_proxy.py", "162.159.61.4"):
+        (1, "the bootstrap address of the DNS over HTTPS service the preferences declare"),
+    ("invisible_core/tests/test_published_names.py", "8.8.8.8"):
+        (1, "a public address in a text the scan of names must leave alone"),
+    ("invisible_core/tests/test_the_twin_of_a_probe_is_found_without_a_cache.py", "1.1.1.1"):
+        (1, "the form of an echo URL whose host is a public address"),
+    ("invisible_core/tests/test_the_udp_exit_is_measured_through_the_proxy.py", "141.101.90.1"):
+        (1, "a default STUN server of the product, asserted as a value"),
+    ("invisible_core/tests/test_the_udp_exit_is_measured_through_the_proxy.py", "162.159.207.1"):
+        (1, "a default STUN server of the product, asserted as a value"),
+    ("invisible_core/tests/test_the_udp_exit_is_measured_through_the_proxy.py", "162.159.207.0"):
+        (1, "a default STUN server of the product, asserted as a value"),
+    ("invisible_playwright/tests/test_a_cell_of_a_class_is_a_lab_error_when_its_rule_did_not_fire.py", "1.0.0.1"):
+        (1, "a public literal a proxy is asked to reach"),
+    ("invisible_playwright/tests/test_a_lab_proxy_and_a_doh_gateway_that_declared_their_exit_carry_the_question_of_the_exit_to_the_echo.py", "8.8.8.8"):
+        (3, "a public address outside the lab: the case is that it is not carried"),
+    ("invisible_playwright/tests/test_a_launch_asks_nobody_on_the_internet_where_it_leaves_from.py", "1.1.1.1"):
+        (1, "the echo of the product whose destination is a literal address"),
+    ("invisible_playwright/tests/test_a_test_that_is_not_e2e_never_leaves_the_machine.py", "1.1.1.1"):
+        (7, "the guard must refuse a public address before the system call"),
+    ("invisible_playwright/tests/test_a_test_that_is_not_e2e_never_leaves_the_machine.py", "8.8.8.8"):
+        (10, "the guard must refuse a public address before the system call"),
+    ("invisible_playwright/tests/test_a_test_that_is_not_e2e_never_leaves_the_machine.py", "8.8.4.4"):
+        (4, "the guard must refuse a public address before the system call"),
+    ("invisible_playwright/tests/test_ab_host.py", "1.0.0.1"):
+        (1, "a public destination in a footprint: the study must report it as public"),
+    ("invisible_playwright/tests/test_ab_host.py", "1.1.1.1"):
+        (3, "a public destination in a line of a system trace: the study must report it as public"),
+    ("invisible_playwright/tests/test_ab_host.py", "141.101.90.1"):
+        (4, "a public STUN address in a footprint"),
+    ("invisible_playwright/tests/test_ab_host.py", "162.159.207.1"):
+        (1, "a public STUN address in a footprint"),
+    ("invisible_playwright/tests/test_ab_host.py", "162.159.61.4"):
+        (1, "the address of a DNS over HTTPS service in a footprint"),
+    ("invisible_playwright/tests/test_ab_host.py", "172.32.0.5"):
+        (1, "the first addresses past the private range 172.16/12: it must be read as public"),
+    ("invisible_playwright/tests/test_ab_host.py", "172.64.41.4"):
+        (1, "a public destination in a footprint: the study must report it as public"),
+    ("invisible_playwright/tests/test_ab_host.py", "224.0.0.251"):
+        (1, "the multicast DNS address: it must be read as multicast"),
+    ("invisible_playwright/tests/test_ab_host.py", "8.8.4.4"):
+        (5, "a public destination in a footprint: the study must report it as public"),
+    ("invisible_playwright/tests/test_ab_host.py", "8.8.8.8"):
+        (8, "a public destination in a line of a system trace: the study must report it as public"),
+    ("invisible_playwright/tests/test_ab_network.py", "162.159.207.1"):
+        (4, "a public address the study must call outside the lab"),
+    ("invisible_playwright/tests/test_ci_real_geoip_check.py", "8.8.8.8"):
+        (1, "the public address the check of the real database looks up"),
+    ("invisible_playwright/tests/test_ci_real_geoip_exit_code.py", "8.8.8.8"):
+        (1, "the public address the check of the real database looks up"),
+    ("invisible_playwright/tests/test_doh_through_the_proxy_e2e.py", "162.159.61.4"):
+        (1, "an address of the DNS over HTTPS service the preferences declare"),
+    ("invisible_playwright/tests/test_the_gateways_of_the_tests_carry_only_the_lab.py", "1.1.1.1"):
+        (1, "a public address the gateways must not carry"),
+    ("invisible_playwright/tests/test_the_gateways_of_the_tests_carry_only_the_lab.py", "8.8.8.8"):
+        (3, "a public address the gateways must not carry"),
+    ("invisible_playwright/tests/test_the_gateways_of_the_tests_carry_only_the_lab.py", "162.159.61.4"):
+        (2, "the address of DNS over HTTPS the gateway declares"),
+    ("invisible_playwright/tests/test_the_lab_egress_answers_the_echoes_of_the_published_core.py", "8.8.8.8"):
+        (8, "the exit an echo of the lab is asked to answer, a public address as an exit is"),
+    ("invisible_playwright/tests/test_the_lab_gateway_carries_an_ipv6_exit.py", "8.8.8.8"):
+        (2, "a public address the relay must refuse"),
+    ("invisible_playwright/tests/test_the_tcp_only_proxy_writes_down_every_connection_it_accepts.py", "8.8.8.8"):
+        (1, "a public address the lab refuses"),
+}
+
+#: A control character that string literals carry on purpose: (file, code) -> (how many literals of the file carry it, why).
+_CONTROL_LITERALS_ON_PURPOSE = {
+    ("invisible_core/.github/actions/published-names/published_names.py", 0x00):
+        (10, "NUL separates the fields under a hash and the records git writes with -z"),
+    ("invisible_core/.github/actions/workflow-rules/verdict.py", 0x00):
+        (2, "the records of git -z"),
+    ("invisible_core/scripts/ci_differences_have_a_stock_test.py", 0x00):
+        (1, "the records of git -z"),
+    ("invisible_core/scripts/ci_noreply_identity.py", 0x1F):
+        (1, "the unit separator the git log format writes between fields"),
+    ("invisible_core/scripts/retail/window_geometry/native.py", 0x00):
+        (1, "the terminator of a UTF-16 string from Windows"),
+    ("invisible_core/src/invisible_core/_headless.py", 0x00):
+        (1, "the leading NUL of a socket in the abstract namespace of Linux"),
+    ("invisible_core/tests/test_a_real_site_is_attempted_in_a_file_of_its_own.py", 0x00):
+        (1, "a placeholder no source text can contain"),
+    ("invisible_core/tests/test_a_value_outside_its_domain_is_refused.py", 0x00):
+        (1, "a NUL is the value outside the domain"),
+    ("invisible_core/tests/test_names_of_pull_request.py", 0x00):
+        (1, "the content of a binary file of the case"),
+    ("invisible_core/tests/test_names_of_pull_request.py", 0x01):
+        (1, "the content of a binary file of the case"),
+    ("invisible_core/tests/test_names_of_pull_request.py", 0x02):
+        (1, "the content of a binary file of the case"),
+    ("invisible_core/tests/test_published_names.py", 0x00):
+        (7, "the NUL separators of the list under test, and names hidden with a NUL"),
+    ("invisible_core/tests/test_regressions_prove.py", 0x1B):
+        (3, "the terminal colours a log of GitHub carries"),
+    ("invisible_playwright/ci/linux-images/probe.py", 0x00):
+        (1, "the arguments of /proc are NUL separated"),
+    ("invisible_playwright/scripts/ci_differences_have_a_stock_test.py", 0x00):
+        (1, "the records of git -z"),
+    ("invisible_playwright/scripts/ci_mozilla_test_fonts.py", 0x00):
+        (1, "the records of git -z"),
+    ("invisible_playwright/src/invisible_playwright/_juggler/_marshal.py", 0x0B):
+        (1, "the vertical tab is white space in JavaScript"),
+    ("invisible_playwright/src/invisible_playwright/_juggler/_marshal.py", 0x0C):
+        (1, "the form feed is white space in JavaScript"),
+    ("invisible_playwright/src/invisible_playwright/_juggler/server.py", 0x0C):
+        (1, "the form feed is ASCII white space in a content type"),
+    ("invisible_playwright/tests/test_a_streamed_upload_is_staged_in_the_session.py", 0x00):
+        (1, "a file name with a NUL that must be refused"),
+    ("invisible_playwright/tests/test_a_version_raised_wants_every_copy_green.py", 0x1B):
+        (1, "the terminal colours of a pytest summary"),
+    ("invisible_playwright/tests/test_install_lab_environment_e2e.py", 0x00):
+        (1, "the records of git -z"),
+    ("invisible_selenium/tests/test_release_branches_move_by_pull_request.py", 0x00):
+        (1, "the records of git -z"),
+    ("invisible_puppeteer/tests/test_release_branches_move_by_pull_request.py", 0x00):
+        (1, "the records of git -z"),
+}
+
+
+def _counts_wrong(found: dict, declared: dict) -> list:
+    """What ``found`` ((file, value) -> line numbers, one per time the file writes it) holds that the table does not say, and the
+    other way round. A value is an address, or the code of a control character."""
+    wrong = []
+    for key in sorted(set(found) | set(declared)):
+        lines, wanted = found.get(key, []), declared.get(key, (0, ""))[0]
+        if len(lines) != wanted:
+            value = "0x%02X" % key[1] if isinstance(key[1], int) else key[1]
+            wrong.append("%s %s: %d found (lines %s), %d declared" % (key[0], value, len(lines), sorted(lines), wanted))
+    return wrong
+
+
+def test_a_row_nothing_matches_and_a_literal_nothing_declares_are_both_found():
+    declared = {("r/f.py", 0): (1, "why")}
+    assert _counts_wrong({("r/f.py", 0): [3]}, declared) == []
+    assert _counts_wrong({("r/f.py", 0): [3, 9]}, declared) == ["r/f.py 0x00: 2 found (lines [3, 9]), 1 declared"]
+    assert _counts_wrong({}, declared) == ["r/f.py 0x00: 0 found (lines []), 1 declared"]
+    assert _counts_wrong({("r/f.py", 12): [4]}, {}) == ["r/f.py 0x0C: 1 found (lines [4]), 0 declared"]
+    rows = {("r/t.py", "192.0.2.8"): (2, "why")}
+    assert _counts_wrong({("r/t.py", "192.0.2.8"): [4, 4]}, rows) == []
+    assert _counts_wrong({("r/t.py", "192.0.2.8"): [4, 4, 7]}, rows) == ["r/t.py 192.0.2.8: 3 found (lines [4, 4, 7]), 2 declared"]
+    assert _counts_wrong({("r/t.py", "192.0.2.8"): [4]}, rows) == ["r/t.py 192.0.2.8: 1 found (lines [4]), 2 declared"]
+    assert _counts_wrong({}, rows) == ["r/t.py 192.0.2.8: 0 found (lines []), 2 declared"]
+
+
 def test_no_test_uses_a_globally_routable_placeholder_ip():
     """`1.2.3.4` belongs to someone. RFC 5737 exists for this.
 
@@ -579,14 +737,24 @@ def test_no_test_uses_a_globally_routable_placeholder_ip():
                 covered.update(range(val.lineno, (val.end_lineno or val.lineno) + 1))
         return covered
 
-    offenders = []
+    def table_lines(text):
+        """The lines of the table of addresses, which names every one of them."""
+        for node in ast.parse(text).body:
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "_ADDRESSES_ON_PURPOSE":
+                return set(range(node.lineno, node.end_lineno + 1))
+        return set()
+
+    found = {}
     for repo in _REPOS:
-        tests = _RELEASE / repo / "tests"
+        tests = (_SELF if repo == "invisible_core" else _RELEASE / repo) / "tests"
         if not tests.is_dir():
             pytest.skip("not the workbench - the sibling repos are not here")
         for path in sorted(tests.rglob("test_*.py")):
             text = path.read_text(encoding="utf-8", errors="ignore")
             prose = prose_lines(text)
+            where = f"{repo}/tests/{path.relative_to(tests).as_posix()}"
+            if path.resolve() == Path(__file__).resolve():
+                prose |= table_lines(text)
             for i, line in enumerate(text.splitlines(), 1):
                 if line.lstrip().startswith("#") or i in prose:
                     continue
@@ -596,7 +764,8 @@ def test_no_test_uses_a_globally_routable_placeholder_ip():
                         continue
                     if is_documentation_or_private(*octets):
                         continue
-                    offenders.append(f"{repo}/{path.name}:{i}: {m.group(0)}")
+                    found.setdefault((where, m.group(0)), []).append(i)
+    offenders = _counts_wrong(found, _ADDRESSES_ON_PURPOSE)
     assert not offenders, (
         "these tests use a globally routable address as a placeholder; use an RFC "
         "5737 range (192.0.2.x, 198.51.100.x, 203.0.113.x) so a secrets scan can "
@@ -660,7 +829,7 @@ def test_no_tracked_text_file_carries_an_invisible_control_character():
     # committed); this test calls it for that root, and pins that the two sets of
     # forbidden bytes and text suffixes are the SAME set, so the copy kept here for
     # the repositories cannot drift from it.
-    roots = [_RELEASE / repo for repo in _REPOS]
+    roots = [_SELF if repo == "invisible_core" else _RELEASE / repo for repo in _REPOS]
     offenders = []
     if (_RELEASE.parent / "docs").is_dir():
         rules = _doc_rules()
@@ -673,8 +842,7 @@ def test_no_tracked_text_file_carries_an_invisible_control_character():
                 f"workbench/{path.relative_to(_RELEASE.parent).as_posix()} line ~{line}: "
                 + ", ".join(f"0x{b:02X}" for b in bad))
 
-    for root in roots:
-        repo = root.name
+    for repo, root in zip(_REPOS, roots):
         if not root.is_dir():
             pytest.skip("not the workbench - the sibling repos are not here")
         listing = subprocess.run(["git", "-C", str(root), "ls-files"],
@@ -741,7 +909,7 @@ def test_no_string_LITERAL_evaluates_to_a_control_character():
     # What is left is the set no text format uses: NUL, backspace, vertical tab,
     # formfeed and the rest of C0. Those only ever appear by accident.
     allowed = {chr(10), chr(9), chr(13)}
-    offenders = []
+    found = {}
     for repo in _REPOS:
         # ⛔ THIS REPO IS THE TREE UNDER TEST, not the shared checkout (see
         # `_release_dir`): judged through `_RELEASE` it was whatever commit the
@@ -772,12 +940,10 @@ def test_no_string_LITERAL_evaluates_to_a_control_character():
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
                     continue
-                bad = sorted({c for c in node.value
-                              if ord(c) < 0x20 and c not in allowed})
-                if bad:
-                    offenders.append(
-                        f"{repo}/{rel} line {node.lineno}: "
-                        + ", ".join(f"0x{ord(c):02X}" for c in bad))
+                for c in {c for c in node.value
+                          if ord(c) < 0x20 and c not in allowed}:
+                    found.setdefault((f"{repo}/{rel}", ord(c)), []).append(node.lineno)
+    offenders = _counts_wrong(found, _CONTROL_LITERALS_ON_PURPOSE)
     assert not offenders, (
         "these string literals evaluate to a control character, which is what a "
         "backslash in a non-raw literal does to a Windows path:\n  "

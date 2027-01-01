@@ -45,6 +45,9 @@ class _Injected:
         self.queries = 0
         self.disposed = []
 
+    def context_id(self, frame, timeout=None):
+        return "context"
+
     def query_selector(self, frame, selector, strict=False):
         self.queries += 1
         return self.element

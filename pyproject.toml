@@ -74,10 +74,11 @@ dependencies = [
 # PySocks is imported by a test that reads the reply texts PySocks writes (`socks.SOCKS5_ERRORS`), the texts `_geo._classify` must recognise.
 # tests/test_every_module_the_tests_import_is_declared.py keeps this list whole.
 # mypy checks the generator (`[tool.mypy]`), from tests/test_the_generator_passes_its_lint_and_its_types.py.
+# cryptography signs the laboratory tracking key of a run (invisible_core.testing.tracking).
 # build and hatchling build the wheel the release gate digests (tests/test_release_gate.py).
 dev = ["pytest>=7", "pytest-mock>=3", "responses>=0.24", "build>=1", "ruff>=0.6",
        "pytest-rerunfailures>=14", "pytest-timeout>=2", "pytest-xdist>=3",
-       "pyyaml>=6", "urllib3>=1.26", "pysocks>=1.7.1", "mypy>=1.10", "hatchling"]
+       "pyyaml>=6", "urllib3>=1.26", "pysocks>=1.7.1", "mypy>=1.10", "cryptography>=42", "hatchling"]
 
 [project.scripts]
 invisible-core = "invisible_core.__main__:main"
@@ -120,9 +121,9 @@ markers = [
 #
 # `integration` is NOT excluded. It is in-process and fast, it is what covers
 # the release wiring, and it is the selection a push most needs.
-# `-p ...stack_watchdog` with `stack_watchdog_after`: a test still running after 300 s writes the stack of every thread to the stderr of the
+addopts = "-m 'not slow and not e2e' --strict-markers"
+# The stack watchdog (loaded by tests/conftest.py): a test still running after 300 s writes the stack of every thread to the stderr of the
 # run, and fails nothing (never pytest's faulthandler_timeout, which dumps without the GIL: tests/test_no_file_arms_a_gil_free_thread_dump.py).
-addopts = "-m 'not slow and not e2e' --strict-markers -p invisible_core.testing.stack_watchdog"
 stack_watchdog_after = 300
 
 # ⛔ THE SUITE TESTS *THIS* CHECKOUT, not whatever the shared interpreter's

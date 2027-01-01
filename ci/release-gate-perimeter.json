@@ -667,6 +667,14 @@
       ]
     },
     {
+      "id": "ci-gate-branding-is-retail-did-not-run",
+      "source": "ci.yml:gate",
+      "check": "branding-is-retail=skipped",
+      "kind": "negative",
+      "covers": "job branding-is-retail is skipped for a pull request from a fork, which cannot read the engine",
+      "twin": "ci-gate-branding-is-retail-is-green"
+    },
+    {
       "id": "ci-gate-repair-through-the-installer-is-green",
       "source": "ci.yml:gate",
       "check": "repair-through-the-installer=success",
@@ -897,6 +905,16 @@
       ]
     },
     {
+      "id": "publish-gate-fork-says-it-is-not-whole",
+      "source": "publish.yml:gate",
+      "check": "a pull request from a fork does not walk the engine",
+      "kind": "positive",
+      "covers": "a dry run of a fork read as a whole one: the steps that read the engine are skipped, and this one says so",
+      "proved_by": [
+        "test_a_pull_request_from_a_fork_skips_the_engine_and_a_step_says_so"
+      ]
+    },
+    {
       "id": "publish-gate-series-run-ran-it",
       "source": "publish.yml:gate",
       "check": "the series run it names ran that wrapper commit",
@@ -1018,6 +1036,17 @@
       "check": "package-dist=success",
       "kind": "positive",
       "covers": "a round without the built and signed files",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-sibling-repos-is-green",
+      "source": "ci.yml:gate",
+      "check": "sibling-repos=success",
+      "kind": "positive",
+      "covers": "a round where the tests that read the sibling repositories did not pass on both systems",
       "proved_by": [
         "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
         "test_the_ci_gate_is_red_for_each_job_that_is_not_green"

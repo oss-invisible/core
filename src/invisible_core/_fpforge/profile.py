@@ -4,14 +4,16 @@ from __future__ import annotations
 import zipfile
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, FrozenSet, List, Tuple, cast
 
 from ..data import RETAIL, read
 from .._webgl_personas import _gfx_devices
+from .._windows_voices import DEFAULT, HOME, ITALIAN_ADDED, ROWS, SAME_AS
 from .. import constants
 from ..constants import MSAA_SAMPLES, TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
 from .draw import draw
+from .pick import Option, options_of, pick_option
 from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
 
@@ -23,8 +25,8 @@ from .palette import PALETTE
 #: of the users' tunings are measured (#419).
 #:
 #: 1800 and 100 are the key of the untuned machine, measured on retail Firefox
-#: 151 with its ClearType untuned: its coverage ladder is the 1800/100 one
-#: ([B361]). 2200 is DirectWrite's API default, not a machine's.
+#: 151 with its ClearType untuned: the coverage levels of its glyph edges are
+#: those of 1800/100 ([B361]). 2200 is DirectWrite's API default, not a machine's.
 FONT_CLEARTYPE_GAMMA = 1800
 FONT_CLEARTYPE_CONTRAST = 100
 FONT_CLEARTYPE_LEVEL = 100
@@ -60,57 +62,45 @@ SCREEN_COLOR_DEPTH = 24
 #: An ordinary office monitor, see ScreenProfile.refresh_hz.
 SCREEN_REFRESH_HZ = 60
 
-#: The five Windows English (United States) voices, in the order the binary
-#: parses them (`name|lang|default|local`). See HardwareProfile.voices for why
-#: this is not per-locale yet.
-#:
-#: ⛔ NONE IS THE DEFAULT, AND MARK COMES BEFORE ZIRA, as retail Windows
-#: Firefox 151 lists them (measured 2026-10-13: David, Mark, Zira, then the
-#: Desktop voices, every one `default` false and `localService` true). Gecko's
-#: SAPI backend only ever calls AddVoice and never SetDefaultVoice
-#: (dom/media/webspeech/synth/windows/SapiService.cpp), so on Windows no voice
-#: is the default. Until 43.39.0 David was the default and Zira came second,
-#: and a page reads both from `speechSynthesis.getVoices()`.
-#:
-#: The rows are generated from the retail captures (`data/retail/voices.json`,
-#: R36 of captures/pinned.json) and written nowhere else.
+#: The voices of an English (United States) Windows as retail Firefox lists them (`name|lang|default|localService`): the
+#: retail capture R36 (`data/retail/voices.json`). Mark comes before Zira and no voice is the default: Gecko's SAPI backend
+#: only calls AddVoice (dom/media/webspeech/synth/windows/SapiService.cpp), so on Windows no voice is.
 _EN_VOICES = read("voices", RETAIL)["voices"]
 VOICES = ",".join(_EN_VOICES)
 
-#: The voices of an English (United States) Windows with the Italian language
-#: added, in the order retail Firefox 151 lists them - measured 2026-10-15 on
-#: such a machine (UI en-US, speech tokens for en-US and it-IT in
-#: HKLM/SOFTWARE/Microsoft/Speech and Speech_OneCore): the five en-US voices and
-#: Cosimo, Elsa and Elsa Desktop, interleaved as SAPI enumerates them, none the
-#: default. A REAL configuration and nothing more: an Italian-UI Windows has not
-#: been measured and may list different voices (70-known-bugs.md [B315]).
-#: The five en-US rows are the generated table's (`_EN_VOICES`); the three Italian
-#: rows are typed here, a measurement the registry keeps as R36.it (by hand).
-VOICES_IT = ",".join([
-    _EN_VOICES[0],
-    _EN_VOICES[1],
-    _EN_VOICES[2],
-    "Microsoft Cosimo - Italian (Italy)|it-IT|0|1",
-    "Microsoft Elsa - Italian (Italy)|it-IT|0|1",
-    _EN_VOICES[3],
-    _EN_VOICES[4],
-    "Microsoft Elsa Desktop - Italian (Italy)|it-IT|0|1",
-])
-
-#: The voices a session declares, by the primary language of its first
-#: language tag. Only what has been measured on a real Windows is here; a
-#: language with no row gets VOICES, the en-US set every session declared until
-#: 2026-10-16, because inventing another language's voice names is the guess
-#: this table exists to avoid. Each new row is a measurement, never a guess.
-VOICES_BY_LANGUAGE = {
-    "en": VOICES,
-    "it": VOICES_IT,
-}
+_ROW_TAGS = {tag.lower(): tag for tag in ROWS}
+_SAME_AS = {tag.lower(): row for tag, row in SAME_AS.items()}
 
 
 def voices_for(language_tag: str) -> str:
-    """The declared voices for a session whose first language is `language_tag`."""
-    return VOICES_BY_LANGUAGE.get(language_tag.split("-")[0].lower(), VOICES)
+    """The voices a Windows of the language of ``language_tag`` lists (`_windows_voices`): the row of the tag, else the row
+    of its language, else English (United States) for a language Windows has no voice for. A session asks with its
+    `SessionLocale.voices_tag`."""
+    tag = language_tag.lower()
+    row = _ROW_TAGS.get(tag) or _SAME_AS.get(tag) or HOME.get(tag.split("-")[0], DEFAULT)
+    return ",".join(ROWS[row])
+
+
+def admitted_voices() -> FrozenSet[str]:
+    """The lists a pin or a persona file may name: every row, and the list release 79 wrote for Italian (`ITALIAN_ADDED`)."""
+    return frozenset(",".join(records) for records in (*ROWS.values(), ITALIAN_ADDED))
+
+
+def voice_records(value: str) -> List[str]:
+    """The records of a list of voices, as the engine parses it (`StealthSpeechService.cpp`): a record ends at the first comma
+    after its first `|`, since a name holds commas and never a `|`; spaces and commas around a record are not of it, and an
+    empty one is none."""
+    records, start = [], 0
+    while start < len(value):
+        bar = value.find("|", start)
+        end = value.find(",", bar) if bar >= 0 else -1
+        if end < 0:
+            end = len(value)
+        record = value[start:end].strip(" \t\r\n,")
+        if record:
+            records.append(record)
+        start = end + 1
+    return records
 
 #: One fake audio input and one fake video input, on every host.
 FAKE_MEDIA_DEVICES = True
@@ -171,32 +161,6 @@ FONT_MONOSPACE_SIZE = _SYSTEM_FONTS["monospace_size"]
 FONT_SYSTEM_TEXT_QUALITY = 5
 #: The values the engine accepts for it; anything else is refused at its read.
 SYSTEM_TEXT_QUALITIES = (0, 4, 5)
-
-#: DirectWrite's grayscale coverage ladder, 17 levels, per (gamma, contrast).
-#: Lives here rather than in the binary's font manifest because it is not a
-#: property of any font file: it is what the Windows rasteriser does to a glyph
-#: edge. MEASURED, not computed: no formula reproduces these bytes (the closest
-#: model misses by 1 on a quarter of the values), so the file is generated from
-#: captures of retail Firefox and never edited by hand ([B361]).
-COVERAGE_LADDERS = {
-    (int(row["gamma"]), int(row["contrast"])): tuple(int(v) for v in row["ladder"])
-    for row in read("coverage_ladders")["ladders"]
-}
-
-
-def coverage_ladder(gamma: int, contrast: int) -> Tuple[int, ...]:
-    """The ladder (gamma, contrast) draws, refused when it was never measured.
-
-    The domain is finite and known: a key without a measured row has no ladder
-    to send, and inventing one would be the second source this replaced.
-    """
-    key = (int(gamma), int(contrast))
-    if key not in COVERAGE_LADDERS:
-        raise ValueError(
-            "no measured coverage ladder for ClearType gamma %d, contrast %d; "
-            "the measured keys are %s" % (key[0], key[1], sorted(COVERAGE_LADDERS)))
-    return COVERAGE_LADDERS[key]
-
 
 def branding_archive(branding: str) -> Path:
     """The zip archive holding the files of a declared branding."""
@@ -278,9 +242,8 @@ FONT_MANIFEST = r"""# bundle-fonts.list v3 - generated by scripts/gen_bundle_fon
 #   well would have been a second copy of a value with one owner.
 # A|alias|target  - Windows font substitutes, applied on EVERY OS in place of
 #   the per-host lookup of HKLM\...\FontSubstitutes. Sources: that table of the
-#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,
-#   the optical sizes of the bundled variable fonts and their localized names
-#   (name table, UTF-8).
+#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs
+#   and the localized names of the bundled fonts (name table, UTF-8).
 # f|file|index|w_min|w_max|stretch_min|stretch_max|style|psname|upem|ascent|descent|lineGap|xHeight|capHeight|underlineOffset|underlineSize|strikeoutOffset|strikeoutSize
 # v2 adds the vertical metrics, in FONT UNITS (scale by size/upem).
 # They exist so no platform backend (DWrite/FreeType/CoreText) computes
@@ -464,14 +427,6 @@ A|MS Shell Dlg|Microsoft Sans Serif
 A|MS Shell Dlg 2|Tahoma
 A|Roman|Times New Roman
 A|Script|Mistral
-A|Segoe UI Variable Display|Segoe UI Variable
-A|Segoe UI Variable Small|Segoe UI Variable
-A|Segoe UI Variable Text|Segoe UI Variable
-A|Sitka Banner|Sitka
-A|Sitka Display|Sitka
-A|Sitka Heading|Sitka
-A|Sitka Small|Sitka
-A|Sitka Subheading|Sitka
 A|Small Fonts|Arial
 A|Tahoma Armenian|Tahoma
 A|Times|Times New Roman
@@ -507,7 +462,21 @@ f|ariblk.ttf|0|900|900|100|100|normal|Arial-Black|2048|2254|634|0|1062|1466|-256
 F|Arial Black
 f|ariblk.ttf|0|900|900|100|100|normal|Arial-Black|2048|2254|634|0|1062|1466|-256|123|530|102
 F|Bahnschrift
-f|bahnschrift.ttf|0|300|700|75|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|300|300|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|350|350|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|400|400|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|600|600|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|700|700|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|300|300|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|350|350|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|400|400|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|600|600|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|700|700|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|300|300|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|350|350|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|400|400|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|600|600|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|700|700|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
 F|Calibri
 f|calibri.ttf|0|400|400|100|100|normal|Calibri|2048|1950|550|0|951|1294|-232|134|512|134
 f|calibrib.ttf|0|700|700|100|100|normal|Calibri-Bold|2048|1950|550|0|960|1294|-232|134|512|186
@@ -730,20 +699,72 @@ f|segoeuisl.ttf|0|350|350|100|100|normal|SegoeUI-Semilight|2048|2210|514|0|1024|
 f|seguisli.ttf|0|350|350|100|100|italic|SegoeUI-SemilightItalic|2048|2210|514|0|1024|1434|-178|119|530|102
 F|Segoe UI Symbol
 f|seguisym.ttf|0|400|400|100|100|normal|SegoeUISymbol|2048|2210|514|0|1024|1434|-178|119|530|102
-F|Segoe UI Variable
-f|SegUIVar.ttf|0|300|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+F|Segoe UI Variable Display
+f|SegUIVar.ttf|0|300|300|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|350|350|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|400|400|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|600|600|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|700|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+F|Segoe UI Variable Small
+f|SegUIVar.ttf|0|300|300|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|350|350|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|400|400|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|600|600|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|700|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+F|Segoe UI Variable Text
+f|SegUIVar.ttf|0|300|300|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|350|350|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|400|400|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|600|600|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|700|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
 F|SimSun
 f|simsun.ttc|0|400|400|100|100|normal|SimSun|256|220|36|36|116|175|-22|12|65|12
 F|SimSun-ExtB
 f|simsunb.ttf|0|400|400|100|100|normal|SimSun-ExtB|256|220|36|0|0|0|-18|12|65|12
 F|SimSun-ExtG
 f|SimsunExtG.ttf|0|400|400|100|100|normal|SimSun-ExtG|256|220|36|0|117|176|-25|15|65|12
-F|Sitka
-f|SitkaVF-Italic.ttf|0|400|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
-f|SitkaVF.ttf|0|400|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Banner
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Display
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Heading
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Small
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Subheading
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
 F|Sitka Text
-f|SitkaVF-Italic.ttf|0|400|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
-f|SitkaVF.ttf|0|400|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
 F|Sylfaen
 f|sylfaen.ttf|0|400|400|100|100|normal|Sylfaen|2048|2062|635|0|889|1378|-184|95|530|102
 F|Symbol
@@ -839,9 +860,16 @@ def _screen_tier(width: int, height: int) -> str:
 
 
 def _rendering_mode(value: int) -> int:
-    """DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC is refused: measured against retail, it does not match it (page-05)."""
+    """Two modes are refused: the text would not be the retail text of the declared system.
+
+    DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC (5), measured against retail, does not match it (page-05).
+    DWRITE_RENDERING_MODE_OUTLINE (6) is above what Firefox accepts: on Windows it falls back to GDI classic, on Linux
+    the glyphs are drawn in the default mode, so one profile would give two texts.
+    """
     if value == 5:
         raise ValueError("font.cleartype_rendering_mode cannot be 5, NATURAL_SYMMETRIC (page-05)")
+    if value == 6:
+        raise ValueError("font.cleartype_rendering_mode cannot be 6, OUTLINE: Windows and Linux would draw it differently")
     return value
 
 
@@ -1045,6 +1073,34 @@ class ScreenProfile:
         area's full width, and its height minus the UI above the content."""
         return _content_area(self.width, self.height, self.dpr, self.taskbar_px)
 
+#: How many times of the later calls a seed declares, for a call the engine answers itself after the time the declared
+#: machine would take: at each call it takes one of them at random (gfx/thebes/StealthDeclaredTimes.h).
+_LATER_CALLS = 16
+
+
+def _later_times(table: str) -> Tuple[Option, ...]:
+    """The measured times of the later calls, data/machine/<table>.json, as the options of hardware.<table>."""
+    return options_of("hardware." + table, ((row["ms"], row["calls"]) for row in read(table)["times"]))
+
+
+def _later_draws(seed: int, table: str, times: Tuple[Option, ...]) -> Tuple[int, ...]:
+    """A draw each, in a stream of its own, over the measured times."""
+    return tuple(cast(int, pick_option(seed, "hardware.%s.%d" % (table, i), times)) for i in range(_LATER_CALLS))
+
+
+_UVPAA_LATER_TIMES = _later_times("uvpaa_ms")
+_SPEECH_LATER_TIMES = _later_times("speech_available_ms")
+
+
+def _uvpaa_later_ms(seed: int, platform_authenticator: bool) -> Tuple[int, ...]:
+    """None without Windows Hello."""
+    return _later_draws(seed, "uvpaa_ms", _UVPAA_LATER_TIMES) if platform_authenticator else ()
+
+
+def _speech_later_ms(seed: int) -> Tuple[int, ...]:
+    return _later_draws(seed, "speech_available_ms", _SPEECH_LATER_TIMES)
+
+
 def _volume_kib(quota_mb: int, size_gb: int, reserved_mib: int) -> int:
     """The KiB of the system volume. At the cap of the quota it is that of a GPT disk of `size_gb`: partitions aligned to
     1 MiB after the first MiB, and a volume one 4096-byte sector under its partition. Another quota is the one a volume
@@ -1079,11 +1135,28 @@ class HardwareProfile:
                                             "beside the volume and one 4096-byte sector", domain=_INT32)
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.
     max_touch_points: int = constant(0, source="a desktop Windows machine", domain=between(0, 255, source='our limit on the pin: a desktop reports 0, and a number above it is a digitizer that no PC has'))
-    #: The speechSynthesis voices, "name|lang|default|localService" records. Empty is the voices of the session's
-    #: language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
-    voices: str = constant("", source="voices_for, from data/retail/voices.json (R36)",
-                           domain=matching(r"(?:%s\|[^,|]*\|[01]\|[01](?:,%s\|[^,|]*\|[01]\|[01])*)?" % ("[^,|]+", "[^,|]+"),
-                                           source="the records voices_for writes, which the prefs composition splits"))
+    #: PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(): Windows Hello set up on the machine. The
+    #: parent is the declared Windows version; the table holds the formula.
+    platform_authenticator: bool = drawn("platform_authenticator", parents=("windows_version",), domain=_FLAG)
+    #: How long that answer takes, in ms: the first call of a session, then each later one one of these, at random.
+    #: The engine waits as long before it answers; 0 and no time, no wait, on a machine without Windows Hello.
+    #: scripts/tables/uvpaa_time.py.
+    uvpaa_first_ms: int = drawn("uvpaa_first_ms", parents=("hardware.platform_authenticator",), domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
+    uvpaa_ms: Tuple[int, ...] = derived(_uvpaa_later_ms, parents=("seed", "hardware.platform_authenticator"),
+                                        source="sixteen draws from the measured times of the later calls (data/machine/uvpaa_ms.json)",
+                                        domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
+    #: How long SpeechRecognition.available({processLocally: true}) takes when the engine answers it itself, while a
+    #: context has a proxy of its own: the first call of a browser, then each later one one of these, at random. The
+    #: times of a HEAD to Mozilla's model hub from a home line. scripts/tables/speech_available_time.py.
+    speech_available_first_ms: int = drawn("speech_available_first_ms", domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
+    speech_available_ms: Tuple[int, ...] = derived(_speech_later_ms, parents=("seed",),
+                                        source="sixteen draws from the measured times of a HEAD on an open connection (data/machine/speech_available_ms.json)",
+                                        domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
+    #: The speechSynthesis voices, "name|lang|default|localService" records (`voice_records`). Empty is the voices of the
+    #: session's language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
+    voices: str = constant("", source="voices_for, from the voice tokens of Windows (`_windows_voices`)",
+                           domain=matching(r"[^|]+\|[^,|]*\|[01]\|[01]", each=voice_records,
+                                           source="the records voices_for writes, which the engine parses"))
     #: One fake audio input and one fake video input, on every host (media.navigator.streams.fake).
     fake_media_devices: bool = constant(FAKE_MEDIA_DEVICES, source="the pair every host answers with",
                                         domain=_FLAG)
@@ -1106,8 +1179,8 @@ class HardwareProfile:
         return bool(self.reduced_motion or self.reduced_transparency or self.inverted_colors or self.accessibility_theme)
 
 
-#: retail 159.0, resume() to running of a launch's first AudioContext, the machine warm.
-_FIRST_STREAM = "oss-invisible/RetailCaptures bdc09d5, notes/audio-output-latency.md"
+#: retail 162, an opening of the output with no stream alive or the card asleep: 58 to 294 ms.
+_COLD_OPENING = "oss-invisible/RetailCaptures bac421788842, notes/audio-output-latency.md"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1120,10 +1193,10 @@ class AudioProfile:
     #: The output latency a page reads, in ms.
     output_latency_ms: int = drawn("audio_output_latency",
                                    domain=between(0, 1000, source='our limit on the pin: above a second, sound and picture of a page are visibly apart'))
-    #: The two ends of the time the first stream of a process takes to start, in ms; the engine draws one time
-    #: between them for each process.
-    start_delay_min_ms: int = constant(137, source=_FIRST_STREAM, domain=between(0, 10000, source='our limit on the pin: the first stream starts within ten seconds'))
-    start_delay_max_ms: int = constant(552, source=_FIRST_STREAM, domain=between(0, 10000, source='our limit on the pin: the first stream starts within ten seconds'))
+    #: The two ends of the time the silent output takes to open with no stream open or the card asleep, in ms; the
+    #: engine draws one time between them for each such opening. Both 0: no opening waits.
+    start_delay_min_ms: int = constant(100, source=_COLD_OPENING, domain=between(0, 10000, source='our limit on the pin: a stream opens within ten seconds'))
+    start_delay_max_ms: int = constant(173, source=_COLD_OPENING, domain=between(0, 10000, source='our limit on the pin: a stream opens within ten seconds'))
     #: The channels of the output.
     max_channel_count: int = constant(2, source="#419: one output for every Windows persona, stereo",
                                       domain=between(1, 32, source='our limit on the pin: 32 channels, the most Web Audio asks an implementation to support'))
@@ -1169,11 +1242,6 @@ class FontProfile:
     #: (nsLookAndFeel.cpp, GetLookAndFeelFont), which the bundle resolves to Tahoma.
     dialog_family: str = constant(FONT_DIALOG_FAMILY, source=_SYSTEM_FONTS_SOURCE, domain=matching(_NAME, source="one field of a `|`-separated record"))
     monospace_size: int = constant(FONT_MONOSPACE_SIZE, source=_SYSTEM_FONTS_SOURCE, domain=between(6, 72, source="our limit on the pin: Firefox's monospace default is 13 (font.size.monospace in all.js); outside it, code is unreadable or fills the screen"))
-    #: The grayscale coverage levels a Windows glyph edge produces, ascending, for the ClearType gamma and contrast
-    #: ([B361]). An empty tuple disables the snap.
-    alpha_ladder: Tuple[int, ...] = derived(coverage_ladder, parents=("font.cleartype_gamma", "font.cleartype_contrast"),
-                                  source="data/coverage_ladders.json, measured on retail Firefox 151",
-                                  domain=between(0, 255, source='8-bit coverage'))
     #: The font manifest the binary parses: families, per-face metrics, aliases and fallback lists.
     manifest: str = constant(FONT_MANIFEST, source="scripts/gen_bundle_font_manifest.py over the bundled fonts",
                              domain=matching(r"# bundle-fonts\.list v3.*", source="the header of the manifest format the binary parses"))
@@ -1186,7 +1254,7 @@ class FontProfile:
     cleartype_pixel_structure: int = constant(FONT_CLEARTYPE_PIXEL_STRUCTURE, source=_UNTUNED, domain=one_of(0, 1, 2, source='DWRITE_PIXEL_GEOMETRY: flat, RGB, BGR'))
     #: DWRITE_RENDERING_MODE, without NATURAL_SYMMETRIC (5): measured against retail it does not match (page-05).
     cleartype_rendering_mode: int = constant(FONT_CLEARTYPE_RENDERING_MODE, source=_UNTUNED,
-                                             check=_rendering_mode, domain=between(0, 6, source='the values of DWRITE_RENDERING_MODE'))
+                                             check=_rendering_mode, domain=between(0, 4, source='the values of DWRITE_RENDERING_MODE below the two refused'))
     freetype_gamma: int = constant(FONT_FREETYPE_GAMMA, source="the FreeType curve that matches DirectWrite's",
                                    domain=between(50, 400, source='in hundredths, cut at 400 where Skia is set up (DrawTargetSkia.cpp:1929)'))
     freetype_contrast: int = constant(FONT_FREETYPE_CONTRAST, source="the FreeType curve that matches DirectWrite's",
@@ -1302,7 +1370,6 @@ _PREFS_DICT_FIELDS = {
     "font_ui_size": "font.ui_size",
     "font_dialog_family": "font.dialog_family",
     "font_monospace_size": "font.monospace_size",
-    "font_alpha_ladder": "font.alpha_ladder",
     "font_manifest": "font.manifest",
     "font_cleartype_gamma": "font.cleartype_gamma",
     "font_cleartype_contrast": "font.cleartype_contrast",

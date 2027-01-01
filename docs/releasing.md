@@ -113,6 +113,19 @@ removes a runtime dependency together with its lock is red in `pip check` of a r
 A check added to the publication goes in a job or a step that both roads run:
 `tests/test_the_dry_run_walks_the_whole_road.py` is red otherwise.
 
+## The branches of the sibling repositories
+
+The job `sibling-repos` of `ci.yml` runs the tests that read the wrapper, Selenium, Puppeteer and the MCP server beside the
+core. While the release line of the engine is not in the mains of those four, `ci/sibling-lines` names their branches
+(`scripts/sibling_refs.py`), and every round reads it, a push to `main` too: the pin of the wrapper (`tests/test_pin.py`) and
+the names the others take from the core are compared with the branch the file names. So a pull request that raises the number
+of the core needs that branch of the wrapper to pin the new number already.
+
+The release deletes the file: when the four branches are merged into their mains, a pull request of the core to `main` removes
+`ci/sibling-lines`, and the four branches are deleted after it. Until then the file stays, or `sibling-repos` is red on `main`:
+without it the job reads the siblings' mains, which pin an older core. A branch the file names that is gone is red in the first
+step of the job, with the words to delete the file.
+
 ## The other workflows
 
 `chain-guard.yml`, `noreply-identity.yml`, `sheets.yml`, `retail-capture.yml`, `retail-window-geometry.yml`;
@@ -134,13 +147,15 @@ review of the diff. An organization ruleset is what requires it, and in this rep
 |---|---|---|---|---|
 | `branch.yml` | push (branches-ignore: main, engine/**, gh-readonly-queue/**, release/**, probe/**, proof/**, study/**, caccia/**, hunt/**) | route, ci (calls short.yml), verdict | verdict: route, ci | - |
 | `chain-guard.yml` | push (branches: main; paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml), pull_request (paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml) | tests, bite, verdict | verdict: tests, bite | - |
-| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, images, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), package-round, wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, user-install (calls user-install.yml), published-names, gate | gate: noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, published-names, short | the merge (required check `gate`) |
+| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, sibling-repos, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, images, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), package-round, wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, user-install (calls user-install.yml), published-names, gate | gate: noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, sibling-repos, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, published-names, short | the merge (required check `gate`) |
 | `guard.yml` | pull_request, merge_group | guard | - | - |
 | `names-of-pr.yml` | workflow_dispatch | names | - | - |
 | `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
-| `publish-dry-run.yml` | pull_request (branches: main, release/**; paths: .github/workflows/publish.yml, .github/workflows/publish-dry-run.yml, .github/workflows/user-install.yml, .github/actions/**, scripts/**, ci/py-lock/**, ci/wrapper-proof.json, src/invisible_core/_version.py, src/invisible_core/release.py, src/invisible_core/seal.json, pyproject.toml), workflow_dispatch | plan, dry-run (calls publish.yml) | - | - |
+| `publish-dry-run.yml` | pull_request (branches: main, release/**; paths: .github/workflows/publish.yml, .github/workflows/publish-dry-run.yml, .github/workflows/user-install.yml, .github/actions/**, scripts/**, ci/py-lock/**, ci/wrapper-proof.json, src/invisible_core/_version.py, src/invisible_core/release.py, src/invisible_core/seal.json, pyproject.toml), workflow_dispatch | plan, dry-run (calls publish.yml), whole-road | - | - |
 | `publish.yml` | workflow_call, push (branches: release/**), workflow_dispatch | already-published, gate, rehearse, upload, on-index, user-install (calls user-install.yml), release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
 | `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |
+| `retail-compare.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | releases, capture, compare | - | - |
+| `retail-gfx-features.yml` | push (branches: main; paths: captures/GFX_REQUEST.json), pull_request (paths: captures/GFX_REQUEST.json) | request, measure | - | - |
 | `retail-window-geometry.yml` | push (branches: main; paths: captures/WINDOW_GEOMETRY_REQUEST.json), pull_request (paths: captures/WINDOW_GEOMETRY_REQUEST.json) | request, capture, judge | - | - |
 | `sheets.yml` | push (branches: main; paths: scripts/sheets/**, .github/workflows/sheets.yml), pull_request (paths: scripts/sheets/**, .github/workflows/sheets.yml) | tests, bite, verdict | verdict: tests, bite | - |
 | `short.yml` | workflow_call | short | - | - |

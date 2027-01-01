@@ -1,5 +1,16 @@
 [
  {
+  "test": "tests/test_a_click_out_of_view_turns_the_wheel.py::test_a_click_on_an_element_out_of_view_turns_the_wheel",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click on an element out of view scrolled it in with no wheel event, where a person turns the mouse wheel to it",
+  "fix": "oss-invisible/core@6a86cdc8d12549de3190c9be70fd5e004fe61112",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_wait_for_selector_hidden_with_no_element.py::test_hidden_with_no_element_returns_none_in_the_first_turn",
   "os": [
    "linux",
@@ -97,6 +108,39 @@
   "added": "2026-12-01"
  },
  {
+  "test": "tests/test_pacing.py::test_the_reach_covers_the_same_time_when_the_plan_is_sampled_more_often",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the ceiling on what one event may stand in for was counted in steps of the plan, so at the report period it was half the time and a machine that woke late stretched the movement instead of dropping points",
+  "fix": "oss-invisible/core@62ea7193c822c5afa81785128736413d36526aae",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_pacing.py::test_a_wheel_notch_is_not_where_the_pointer_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a machine behind its plan dropped every pointer move next to a notch of the wheel and one move then carried the pointer across the whole path: the notch, which moves no pointer, counted as the last position sent",
+  "fix": "oss-invisible/core@c120efaa119d28564267aac3cb4eee250c73e4d8",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_pacing.py::test_no_move_beyond_the_reach_while_the_wheel_turns",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pointer move was skipped on the reach of the wheel notch after it, which moves no pointer, so the move sent next could be one step longer than the reach",
+  "fix": "oss-invisible/core@d86936763be9dc985a9d65eea1ef39ec65367a15",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_palette_is_windows_11.py::test_the_light_palette_is_the_windows_11_capture",
   "os": [
    "linux",
@@ -106,6 +150,17 @@
   "fix": "oss-invisible/core@bf2c48b3405ba186243a365312955fb722c50725",
   "pr": "oss-invisible/core#376",
   "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_the_pipe_is_cut_with_one_split_per_read.py::test_the_bytes_of_the_pipe_are_copied_about_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The reader of the pipe copied the rest of its buffer at every message cut from it, and everything received of a large message at every read: 100 times the bytes of small events, 60 times those of an 8 MB message (F545)",
+  "fix": "oss-invisible/core@790e5654730ce721ed1d7ea43338b99f8d7ac3b2",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_regressions_prove.py::test_a_conftest_of_the_head_that_imports_a_name_the_parent_lacks_is_not_used",
@@ -215,6 +270,17 @@
    "why": "the generics table is gone: the engine answers as Windows (gtest StealthFcDeclaredFamilies.DefaultFontIsArialAsOnWindows) and the core names no family",
    "pr": "oss-invisible/core#482"
   }
+ },
+ {
+  "test": "tests/test_the_hand_of_a_seed_does_not_follow_the_libm.py::test_the_quantiles_of_a_seed_do_not_follow_the_erf_of_the_c_library[above]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the quantiles of a hand read the erf of the C library, which differs by one float between two versions of glibc and the Windows runtime, so one seed gave another hand on another machine",
+  "fix": "oss-invisible/core@bf7defda292c69373fb49f2224eb908c779d1661",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_compose_writes_the_core_s_toolkit_variables_over_the_hosts",
@@ -415,6 +481,50 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_a_tracking_key_is_in_no_log.py::test_a_key_is_in_no_repr_and_no_message",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The repr of a tracking key held its whole text, so any message, log or test report that showed a key object showed the key.",
+  "fix": "oss-invisible/core@19d95ae507d8d20d5d1ef7d489dd97d7f925604a",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_tracking_key_is_in_no_log.py::test_a_run_of_github_is_told_to_hide_the_key_it_makes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The tool that makes the laboratory key of a run did not tell the runner to hide it: a job that printed it left it in the log of a public repository.",
+  "fix": "oss-invisible/core@19d95ae507d8d20d5d1ef7d489dd97d7f925604a",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_tracking_key_is_in_no_log.py::test_no_report_and_no_junit_file_holds_a_key",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A failing test that held a tracking key printed it in the log and stored it in the junit file of the run, both public.",
+  "fix": "oss-invisible/core@19d95ae507d8d20d5d1ef7d489dd97d7f925604a",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_translation_reads_no_file.py::test_a_translation_reads_no_data_file_and_lists_no_zone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every translation of a profile read the GPU pool, the extension lists and the GPU devices again and walked the zone database: half of its time, and with the times of engine 162 in the digest the default selection ran past its 40 minutes",
+  "fix": "oss-invisible/core@474f3204a28e11865b935c956870f8eacce1e1ec",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_prefs_module_comment_says_what_the_baseline_does_with_safe_browsing.py::test_the_module_comment_says_safe_browsing_is_on_but_for_the_remote_check_of_a_download",
   "os": [
    "linux",
@@ -459,6 +569,17 @@
   "added": "2026-12-11"
  },
  {
+  "test": "tests/test_differences_have_a_stock_test.py::test_a_file_reads_the_same_with_either_line_ending",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "scripts/ci_differences_have_a_stock_test.py never finished on a checkout that ends the lines with CRLF: a CR had two readings in its patterns, and the unit job on Windows ran into its limit on three machines out of three (run 52127089736).",
+  "fix": "oss-invisible/core@8137f86e1741e6ca8a34c13dd5415aef9b218250",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_download.py::test_another_threads_clock_read_takes_no_reading_of_the_download",
   "os": [
    "linux",
@@ -501,6 +622,17 @@
   "fix": "oss-invisible/core@456ba8e08b65a083e4cb0263e9009556d59805fb",
   "pr": "oss-invisible/core#401",
   "added": "2026-12-11"
+ },
+ {
+  "test": "tests/test_first_run_is_declared.py::test_declared_in_the_baseline_not_by_a_platform_table",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F508: a profile that is kept showed a bar of Firefox over the page on its second launch (the offer of the session of before, and on a Linux without unprivileged user namespaces a warning), which took a strip of innerHeight",
+  "fix": "oss-invisible/core@0b0be8c632b49a159474d567bbc24783192d59d2",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_candidate_plan_is_refused_from_any_workflow_but_release_with_one_problem[another-workflow]",
@@ -877,6 +1009,50 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_a_directory_that_stays_is_this_user_s_and_never_closed_to_them",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
+  "defect": "F511: the tracking key folder, made once from an administrator terminal, could not be read by the same user in a normal one (mode 0o700 is a protected DACL on Windows), and no launch started from there",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_no_source_file_but_the_helper_asks_mkdir_for_a_mode",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: eight places asked mkdir for mode 0o700, which on Windows closes the directory to its own user when it was made elevated",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_mkdtemp_makes_only_directories_that_end_with_their_process",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: directories that stay on the disk (the engine, the GeoIP database, the security state) were made with tempfile.mkdtemp, closed to the user when made elevated",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_a_geoip_database_this_user_cannot_read_is_downloaded_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: a GeoIP database directory left closed by an earlier core ended every launch that needed it",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
   "os": [
    "linux",
@@ -1205,6 +1381,28 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_the_legs_of_the_suite_run_every_part",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "7 of the 8 legs of the suite ran out of the 35 minutes of the job with no test at fault (run 52055391908): the seconds of the tests had doubled and each leg ran on one runner",
+  "fix": "oss-invisible/core@3e44058334f06e1a1fbca08c0684a6e3cc5cf693",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_the_linux_job_of_the_default_selection_runs_every_part",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Linux job of the default selection was cut at 99% by the 40 minutes of its step with no test at fault (run 52078492896): it ran the whole selection on one runner",
+  "fix": "oss-invisible/core@7889210c1dd36e5cc2ab03167cedc81ca7a10ae6",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv4",
   "os": [
    "linux",
@@ -1252,6 +1450,17 @@
    "why": "the v4 of the exit travels as road.exit.v4 of the three proxy commands, which the mirror declares as a required Boolean",
    "pr": "oss-invisible/core#430"
   }
+ },
+ {
+  "test": "tests/test_lab_key_in_workflows.py::test_only_the_steps_that_make_a_key_see_the_secret",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The job of the wrapper's e2e on this core gave the laboratory key to every step, the installs of third party packages included",
+  "fix": "oss-invisible/core@0489b4e2bf23030a4f92dad4a3f10b6a17ed996b",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_webrtc_network_declaration.py::test_an_exit_without_ipv4_declares_v4_none_with_both_fields",
@@ -1374,6 +1583,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_a_quiet_a_crowd_rules_out_scans_no_frame.py::test_only_a_quiet_the_requests_in_flight_allow_reads_the_frames",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The lifecycle built the lists of the frames owed a quiet at every message of a page before looking at the requests in flight, and threw them away while the page loaded (F545)",
+  "fix": "oss-invisible/core@c0b42ce959d11ea47ba4845c5683b114f17bf5fb",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_answers_403_to_every_connect_lets_a_zone_written_go_on_with_the_exit_unmeasured",
   "os": [
    "linux",
@@ -1416,6 +1636,17 @@
   "fix": "oss-invisible/core@f312ed4d2fdcefc78cd6f2e7d6a4b0313040b24c",
   "pr": "oss-invisible/core#537",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_a_hidden_location_is_taken_from_the_exit_network.py::test_of_the_zones_of_zone_tab_only_troll_hides_the_place",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "From 2027 an exit in Atikokan had no Windows name, so it was taken for one that does not say where it is and got a place at random (F656)",
+  "fix": "oss-invisible/core@c953878d49c883b8de8c686b96ecfbbcad257ce2",
+  "pr": "oss-invisible/core#563",
+  "added": "2027-01-01"
  },
  {
   "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_the_round_when_no_pull_request_covers_the_commit",
@@ -1493,6 +1724,28 @@
   "fix": "oss-invisible/core@64d56d0ed26a2ea8bd5ab6211a28627b563d6381",
   "pr": "oss-invisible/core#535",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_input_is_born_before_the_page_sees_it.py::test_with_the_tick_of_the_engine_an_event_is_as_old_as_on_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core declared as the age of an input event the delivery plus the part of the Windows tick that the engine already puts on its birth, so it was counted twice",
+  "fix": "oss-invisible/core@f3a32ac4f25454743cd08934a20baa43dd603d88",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_install_job.py::test_a_file_named_only_in_a_comment_of_the_workflow_is_not_run",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the check of the install workflow took a test file named in a comment for a file the workflow runs, and refused the workflow for it",
+  "fix": "oss-invisible/core@7587d69fc404835116002bfc8ca2691eede58e99",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
@@ -1682,6 +1935,17 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_of_another_repository_that_we_call_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the linux-deps workflow we call from another repository had no limit on a stalled git fetch, and the env of the workflow that calls it does not reach it: one fetch the server did not answer held its job until the time limit, and no test read the called file",
+  "fix": "oss-invisible/core@5139bfa8d221037a18bee3ca9c17676ec2156ab5",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_published_names.py::test_an_address_under_a_reserved_top_level_name_is_green",
   "os": [
    "linux",
@@ -1803,6 +2067,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_shortcut_letter_is_pressed_without_shift.py::test_on_every_keyboard_of_windows_the_capital_of_a_shortcut_does_what_the_small_letter_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "press(\"Control+A\") sent Control+Shift+A, another command, where the lowercase letter was not on the active keyboard of the persona (Russian, Greek, Arabic, Hebrew), so select-all, copy and paste did something else",
+  "fix": "oss-invisible/core@8794e3e82c5ea17e335f6e9dc9242892551001f6",
+  "pr": "oss-invisible/core#571",
+  "added": "2026-12-31"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_the_proxy_of_a_context_is_the_last_command_about_it_before_its_first_page",
   "os": [
    "linux",
@@ -1911,6 +2186,17 @@
   "fix": "oss-invisible/core@33eefc2e8e9199dac1841c2ab7debd55e10d9cb4",
   "pr": "oss-invisible/core#541",
   "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_regional_format_is_windows_s.py::test_a_language_without_a_country_declares_a_format_windows_has",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a session whose language has no country (ja, de, ar) formatted numbers, dates and hours as the language alone, which no Windows does; ar gave Latin digits where a Saudi Windows gives the Arabic ones",
+  "fix": "oss-invisible/core@77d849b66ce9276acaace4db2536454301a78079",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_behind_an_http_proxy_with_credentials_every_probe_sends_them_as_the_retail_does.py::test_a_password_that_is_not_ascii_reaches_the_proxy_as_the_retail_sends_it_and_every_form_is_accepted",
@@ -2211,6 +2497,39 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_behaviour.py::test_a_hand_stops_near_its_end_as_often_as_people_at_that_distance[100-to-300px]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a hand rested 100 ms or more near the end of a movement of 100 to 300 px in 27% of them, above the 90th percentile (25%) of the participants of a public mouse dataset",
+  "fix": "oss-invisible/core@877f64ac73f20b5f83cacde10175e570e5bbb998",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_behaviour.py::test_a_movement_does_not_end_in_one_late_step_more_often_than_people_do",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the duration of a drawn movement was the time of the hand, which ends after its last report, while the duration of a person is measured from the first report to the last: movements ended on a rest and then one late step under 1.5 px far more often than people's",
+  "fix": "oss-invisible/core@1c2f8569f577e8d045ab66b9a7e70bb36343d172",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_behaviour.py::test_a_hand_rests_more_often_after_a_long_reach_and_after_passing_its_end",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an approach aimed past its end and came back in a second planned pass, on top of the one the reach already makes, and left a button-sized box far more often than people do; a hand never came to rest before a correction",
+  "fix": "oss-invisible/core@00fc588a73c4575cce5423a78447523bf7f26d7f",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
   "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_the_screen_has_no_parent",
   "os": [
    "linux",
@@ -2286,6 +2605,39 @@
   "fix": "oss-invisible/core@239647644aee6e3327c8d13fa1ea9c3793bbf2cb",
   "pr": "oss-invisible/core#454",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_seal_download.py::test_a_downloaded_engine_is_never_closed_to_its_user",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
+  "defect": "F511: an engine downloaded from an administrator terminal was closed to the same user in a normal one (tempfile.mkdtemp writes the same protected DACL)",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_seal_download.py::test_an_engine_this_user_cannot_read_is_downloaded_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: an engine directory left closed by an earlier core ended every launch of the user with a permission error",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_seal_download.py::test_when_no_second_copy_can_be_made_one_line_says_what_to_remove",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: with a closed engine directory and no way to download a second copy, the launch did not say which directory, why and how to remove it",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_session_locale.py::test_a_lithuanian_session_takes_the_list_of_the_lithuanian_firefox",
@@ -2508,6 +2860,94 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_the_wheel[click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after the wheel of a click the pointer of a client that walks its own cursor was not walked onto the element again, so the event of the action jumped there from where the wheel had turned",
+  "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_the_wheel[hover]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after the wheel of a hover the pointer of a client that walks its own cursor was not walked onto the element again, so the event of the action jumped there from where the wheel had turned",
+  "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_the_wheel[check]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after the wheel of a check the pointer of a client that walks its own cursor was not walked onto the element again, so the event of the action jumped there from where the wheel had turned",
+  "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_drag_turns_the_wheel_until_the_button_goes_down",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the press of a drag on an element out of view scrolled it in with no wheel event",
+  "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_boxes_of_an_element_of_a_nested_frame_are_those_of_every_frame_above",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wheel read the boxes of the element's frame and of the top document only: those of a frame in between, and the scrollers around an iframe, were not seen and the wrong box was turned",
+  "fix": "oss-invisible/core@027d4e580aa41547ed0cbbf17a0ccc7ffd67fb3c",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_frames_element_is_asked_to_stand_still_once_it_is_in_view[child-asked1]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an element of another site's frame out of view was asked to stand still before it was scrolled in: that frame draws few frames or none there, so the question got no answer and the click ended at its timeout",
+  "fix": "oss-invisible/core@027d4e580aa41547ed0cbbf17a0ccc7ffd67fb3c",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_hand_holds_still_from_the_last_notch_of_a_reach[7]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the hand moved the pointer after the last notch of the wheel, while the page was still scrolling to it",
+  "fix": "oss-invisible/core@87f4630bd0b2766e55fddc0032076867e5e9d273",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_box_is_waited_on_by_the_frames_of_the_page_until_it_stands",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the end of a wheel scroll was two looks a fixed time apart, so a scroll not yet begun or a slow one could be taken for done",
+  "fix": "oss-invisible/core@87f4630bd0b2766e55fddc0032076867e5e9d273",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_workflow_rules_refuse_what_they_forbid.py::test_a_job_that_runs_when_the_short_check_fails_is_red",
   "os": [
    "linux",
@@ -2651,6 +3091,28 @@
   "added": "2026-12-26"
  },
  {
+  "test": "tests/test_persona_file.py::test_a_file_runs_the_build_a_launch_runs_for_the_tag_it_names",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a language of Firefox set in the persona file of a running session was written as the tag it named (de-DE), where a launch writes the Firefox build of it (de)",
+  "fix": "oss-invisible/core@0bb449640d477cbea2360f59b48cca782179f0b4",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_persona_file.py::test_a_file_that_names_a_language_no_firefox_speaks_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the persona file accepted as the language of Firefox a tag no Firefox build speaks (sw)",
+  "fix": "oss-invisible/core@0bb449640d477cbea2360f59b48cca782179f0b4",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_launch.py::test_build_launch_plan_writes_userjs_env_and_argv",
   "os": [
    "linux",
@@ -2660,6 +3122,94 @@
   "fix": "oss-invisible/core@af65cc72dc0659899b05dd695e7e45b591ee1e2e",
   "pr": "oss-invisible/core#457",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_media_modules.py::test_a_new_profile_gets_the_modules_and_the_prefs_that_say_they_are_installed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a new profile started without H.264 and Widevine until Firefox had downloaded them: the first page read codecs and an EME access that a browser a user has had for a while does not show",
+  "fix": "oss-invisible/core@95f405a6ed93ecb1103b6b98a0fc5794bf656d06",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-30"
+ },
+ {
+  "test": "tests/test_motion.py::test_a_movement_is_as_wide_as_a_hand_s_and_its_reach_does_not_stretch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a movement of the pointer was one stroke that landed on its target, along an arc 3 px off the straight line where the people of a public mouse dataset go 29 px off, and it never turned back to correct",
+  "fix": "oss-invisible/core@9e28b2241e1c9802b9dd150ed60fc6d51b8e97ec",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_motion.py::test_the_points_of_a_movement_are_the_reports_of_the_mouse",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the points of a movement were a gap drawn per seed apart and a point that did not move the pointer was still sent, where a mouse reports at its own period and only a change",
+  "fix": "oss-invisible/core@ab2d5b574d8a3baed272112a694ad3d656f131b4",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_motion.py::test_the_pointer_is_as_hard_to_predict_as_a_hand",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the drawn pointer was smoother than a hand: the cubic through the four reports around one predicted it within a third of a pixel at every speed, rounding alone, while people miss it by 0.6 to 1.1 px at the median, more the faster they move",
+  "fix": "oss-invisible/core@0dd5569c5df5728822f34fe47b0390e5ab36e5f9",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_motion.py::test_how_unlike_its_corrections_are_in_length_is_the_seed_s",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a number of the shape of a movement, how unlike the corrections of one hand are in length, was one constant for every seed, while people differ in it beyond the error of each one's own: the same spread in every hand of ours ties the hands to one another (page-13)",
+  "fix": "oss-invisible/core@4ffa97f246e16e9bc581ab4693d98c019b994364",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_motion.py::test_a_reach_passes_its_end_as_a_hand_s",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "where the reach of a movement landed was drawn along and to the side on their own and did not depend on its length, so the reaches that passed their end went as far off to the side as the others, unlike a hand's",
+  "fix": "oss-invisible/core@5d3e52fbfea9388d28c278d396c5f977906bd275",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_motion.py::test_one_hand_spreads_its_shapes_as_people_do",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the shapes of one hand spread the same at every length, where people's spread more the longer the movement is, and two sessions differed more than two people do",
+  "fix": "oss-invisible/core@3eec995d34d9f3e4834de45b593a500cdf0b9fda",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_motion.py::test_the_detour_is_a_hand_s_not_a_few_times_and_not_a_ruler_s",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "under 80 px the tremor and the count noise kept their size while the travel shrank, so an aimed short movement went a longer way than a hand's",
+  "fix": "oss-invisible/core@9b79a13915dbc4e3fa0433d0859a1a486c19a199",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
  },
  {
   "test": "tests/test_no_ctypes_class_is_defined_inside_a_function.py::test_no_ctypes_class_is_declared_inside_a_function_in_src",
@@ -3036,6 +3586,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_failed_goto_waits_for_its_error_page.py::test_goto_raises_after_the_error_page_has_committed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto that failed on a network error raised before Firefox's error page had taken the frame, so a reload sent right after it loaded the document before it again",
+  "fix": "oss-invisible/core@087cbaff28af78119095e4229e9cb309b1ec5b3c",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_click_presses_inside_the_border",
   "os": [
    "linux",
@@ -3056,6 +3617,39 @@
   "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
   "pr": "oss-invisible/core#490",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_the_second_press_is_later_than_the_double_click_time",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a press that made no click was pressed again within the double-click time of Windows, so the engine counted it as the second of a double click: the page read detail 2 and dblclick, a double click the client never asked for (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_an_action_with_no_time_for_that_wait_does_not_press_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an action with less time left than the double-click time pressed again all the same, and the page read a double click the client never asked for (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_the_hand_stops_before_it_presses_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pause before a second press was one hesitation alone, well under the double-click time of Windows (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_launch_with_a_generation_of_25_hours_does_not_wait_and_the_next_one_has_the_renewed_state",
@@ -3296,6 +3890,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_the_engine_key_is_read_only_by_trusted_code.py::test_the_series_is_read_from_the_engine_and_the_public_repository_only_for_releases",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The core's release and candidate rounds read the engine's series, its runs and its open defects from the public repository, which stops carrying the engine's code",
+  "fix": "oss-invisible/core@ee26f0e5c4e303d37e43bcdf9ab7bd3026abc863",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_browsers_output_pipe_is_closed_when_it_ends.py::test_the_read_end_is_closed_after_the_output_ends",
   "os": [
    "linux",
@@ -3371,6 +3976,28 @@
   "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
   "pr": "oss-invisible/core#506",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_udp_double_outlives_a_client_that_left.py::test_every_udp_read_of_the_tests_goes_on_after_a_client_that_left",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the three UDP read loops of the STUN and SOCKS doubles ended on ConnectionResetError, which Windows raises after a reply to a client that had left, so the double stayed deaf",
+  "fix": "oss-invisible/core@aa785e7cf7613025ae04811c33754f802e6532b2",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_udp_double_outlives_a_client_that_left.py::test_the_stun_double_answers_after_a_reply_that_reached_nobody",
+  "os": [
+   "windows"
+  ],
+  "why_os": "only Windows reports a datagram that reached nobody on a later read of an unconnected UDP socket",
+  "defect": "after a reply that reached nobody the STUN double answered no request any more",
+  "fix": "oss-invisible/core@aa785e7cf7613025ae04811c33754f802e6532b2",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[report]",
@@ -3648,6 +4275,17 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_when_the_end_of_a_tree_returns_its_processes_have_ended",
+  "os": [
+   "windows"
+  ],
+  "why_os": "only a job object of Windows counts a process out before the process has ended",
+  "defect": "the network script of the CI took a job count of zero for processes that had ended: the next try could start, and the lock of the ended one be removed, while a file was still held",
+  "fix": "oss-invisible/core@0bf1b9e897512ffdc4589466ea562244a91d8d2b",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-30"
+ },
+ {
   "test": "tests/test_regressions_prove.py::test_a_report_a_plugin_turned_into_text_is_read_for_what_it_raised[a-long-report-of-an-assert]",
   "os": [
    "linux",
@@ -3785,6 +4423,28 @@
   }
  },
  {
+  "test": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_every_name_of_the_database_is_of_the_zone_firefox_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The zone of a name came from the links of the tz database, which merge zones ICU keeps apart: a page read the country of another zone, Atikokan was Etc/UTC from 2027, and four POSIX names were refused (F656)",
+  "fix": "oss-invisible/core@c953878d49c883b8de8c686b96ecfbbcad257ce2",
+  "pr": "oss-invisible/core#563",
+  "added": "2027-01-01"
+ },
+ {
+  "test": "tests/test_two_keys_of_one_command_never_share_an_instant.py::test_no_sequence_of_the_verbs_puts_two_events_on_one_instant",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two events of one keyboard command reached the page at the same instant (a caller's modifiers, AltGr around down(\"@\"), a keyboard switch, a Shift run in a short gap), which no hand on a keyboard does",
+  "fix": "oss-invisible/core@9af29db0031c7ea867c255d11157ad5239ee8546",
+  "pr": "oss-invisible/core#571",
+  "added": "2026-12-31"
+ },
+ {
   "test": "tests/test_verdict_action.py::test_a_job_that_ended_is_judged_by_its_conclusion_whatever_its_status_says",
   "os": [
    "linux",
@@ -3895,6 +4555,53 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_a_world_born_late_is_waited_as_long_as_the_command.py::test_a_world_born_after_12_seconds_serves_a_command_that_has_the_time",
+  "defect": "a command of 30 s, or with no limit, failed after 10 s with 'the utility world (__ctx_aux__) has not been born' on a host whose CPU was full: the wait for the world had a bound of its own, not the time of the command",
+  "fix": "oss-invisible/core@2f33d974f12ce3106bf757e60a7ee9c5ede802ab",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_world_born_late_is_waited_as_long_as_the_command.py::test_every_internal_call_that_waits_for_the_utility_world_says_how_long",
+  "defect": "a call inside the core could wait for the utility world without saying how long, and get a bound that was not the one of its command",
+  "fix": "oss-invisible/core@2f33d974f12ce3106bf757e60a7ee9c5ede802ab",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-29"
+ },
+ {
+  "test": "tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py::test_a_new_document_of_a_frame_leaves_no_world_of_the_one_before",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "An evaluate made right after a frame changed process answered Execution context was destroyed: the world of the document it left stayed in the registry, and the caller's code, sent once, went to it (e2e test_nested_frame_actions.py::test_nested_navigation_updates_url and test_fission_frames_history_and_processes_e2e.py::test_a_goto_of_a_frame_that_changes_process_ends_with_its_answer)",
+  "fix": "oss-invisible/core@afd22905884fa25170f58995c59664e59276e3a9",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py::test_an_answered_ask_still_ends_its_wait_when_the_page_goes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page closed while a command waited for one of its worlds was answered ten seconds later with 'world has not been born', not with the closed-target error",
+  "fix": "oss-invisible/core@0e89a60ca0e5e8fe16529879a4fd5a1ef08632b2",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_write_to_a_dead_engine_says_why.py::test_the_error_of_a_closed_pipe_waits_for_the_exit_of_a_browser_that_is_still_leaving",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a browser closes its pipes while it is still exiting, and the error of a closed pipe read the exit code with one poll(): a launch refused for an expired tracking key failed without \"the browser exited with code 1\"",
+  "fix": "oss-invisible/core@8124e546ceec49e8d0badb80c7f373fc88665108",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_allowed_skips_judge.py::test_a_module_skipped_as_a_whole_everywhere_is_red",
   "os": [
    "linux",
@@ -3904,6 +4611,61 @@
   "fix": "oss-invisible/core@f07123f5c34bbbf2889b66195080dd9455c63117",
   "pr": "oss-invisible/core#553",
   "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_goto_answers_the_navigation_of_an_error_status_with_no_body",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto and reload of a 4xx or 5xx with an empty body raised NS_ERROR_NET_EMPTY_RESPONSE or NS_ERROR_NET_ERROR_RESPONSE instead of returning the Response, so response.status could not be read",
+  "fix": "oss-invisible/core@a60df59ce0683597aaf420839930de8ffba1ae24",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_goto_of_a_frame_below_ends_on_the_error_page_of_an_error_status_with_no_body",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "in a frame below, a goto or a click that navigates to an error status with no body waited out its whole timeout, because the engine tells the error page as an abort and never as a commit",
+  "fix": "oss-invisible/core@a60df59ce0683597aaf420839930de8ffba1ae24",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_an_answer_with_no_length_ends_on_its_error_page_and_is_told_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an error status whose answer has no Content-Length and no body still raised, or waited out the timeout in a frame, because the engine learns it is empty only once the error page took its place",
+  "fix": "oss-invisible/core@7c2f8ed161cc73b6ae69b17af7498fc187bf9514",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_an_event_ends_the_waits.py::test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a dialog that opened while a gesture was still writing its events left the call waiting for ever: the commands written after the event were not waiting when the read loop ended the waits, and the stroke waited for replies nobody sends while the dialog is up",
+  "fix": "oss-invisible/core@c8260d6941b6585f9601d925c728272a05176faf",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_an_event_ends_the_waits.py::test_a_dialog_in_the_pause_before_a_press_ends_the_click",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a dialog that opened between two pieces of one gesture (during the approach, the pause before a press, or before the check of the target) left the call waiting for ever: nothing was waiting when the read loop ended the waits, and the next command went to a page that does not answer while the dialog is up",
+  "fix": "oss-invisible/core@342a34624b7944404e8a50692c8ec97c75d77159",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_a_release_pull_request_under_any_branch_name_is_judged",
@@ -3926,6 +4688,17 @@
   "fix": "oss-invisible/core@5e2085cfee183fb0b269f97b2565a51489361005",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_wrapper_job_fetches_the_retail_builds_its_tests_of_the_texts_compare_with",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job that runs the wrapper's tests on this core fetched only the en-US retail Firefox, so the tests of the texts and formats of a page, which compare with the retail build of each language, were red there with MissingReference",
+  "fix": "oss-invisible/core@ade8e66a514032e1a408ba0dbdbbc2f227d01ced",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_ci_sets_the_security_state.py::test_a_launch_with_the_fixed_state_dates_it",
@@ -4027,6 +4800,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_two_files_that_ran_a_windows_leg_past_its_limit_are_split_between_the_legs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the table of seconds had no row for the newer test files of the wrapper, so the plan counted 30 seconds each and put two long ones in one Windows leg, which passed the time limit of its step",
+  "fix": "oss-invisible/core@a2d70f0674eb3e27c2c715e854d16b88da3f96d6",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_a_part_fetches_the_wrappers_main_before_its_suite",
   "os": [
    "linux",
@@ -4082,6 +4866,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_drawn_hover_arrives_at_the_instant_its_path_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a hover drawn on this side walked its path without the arrival and sent the move onto the point as soon as the report before it was answered: the time the path draws between the two was lost",
+  "fix": "oss-invisible/core@160678d57c047efae79391d6b4353ce4c271c9ab",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_launch_on_a_profile_in_use_writes_nothing.py::test_the_client_that_drives_the_browser_leaves_the_persona_file_of_a_profile_in_use",
   "os": [
    "linux",
@@ -4091,6 +4886,105 @@
   "fix": "oss-invisible/core@cb4b5a5e2b43ee55262d266195ee8acf2b2f503e",
   "pr": "oss-invisible/core#508",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_launch_on_a_profile_in_use_writes_nothing.py::test_the_seed_record_of_a_profile_in_use_is_not_written",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a client records the seed before it launches, so a refused launch left invisible-seed.json in the profile another browser was running on",
+  "fix": "oss-invisible/core@67ac95fe3ad8b1aa26ba25a55a773729695c20ba",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_keeps_no_renewed_key_and_is_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A computer whose clock is days ahead saved the renewed tracking key, over already by that clock: the browser stopped saying the key had expired, and nothing said that the clock was wrong",
+  "fix": "oss-invisible/core@1678f93ffe3f8fdaffe17fc8294fbd6459e0d972",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_is_said_for_the_key_a_diary_brings_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A computer whose clock is days ahead saved the renewed tracking key, over already by that clock: the browser stopped saying the key had expired, and nothing said that the clock was wrong",
+  "fix": "oss-invisible/core@1678f93ffe3f8fdaffe17fc8294fbd6459e0d972",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_the_secret_of_the_laboratory_is_never_given_to_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The engine inherited TRACKING_LAB_KEY, the secret that signs laboratory keys, from the environment of the launch: a crash file of the browser could hold it.",
+  "fix": "oss-invisible/core@a353128ea8c7a80778934ac89153e6dbef135027",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_the_key_of_the_environment_that_is_no_key_is_refused_and_says_what_to_do",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A value of INVISIBLE_KEY that is no key, and a tracking server addressed without https, stopped the launch with a message that did not say how to get out.",
+  "fix": "oss-invisible/core@d05955a05c77541cd2cd705ce80a255797cc2366",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_renewal_costs_a_launch_five_seconds_at_most",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A renewal of the tracking key was bounded per read and not in all: a server or a proxy that sends a byte at a time held the launch. A silent, refusing or dropping proxy costs the launch no more than the budget, and the renewal never goes by another road.",
+  "fix": "oss-invisible/core@ec93f32ba18c9da65da06e9399b5966571af06ec",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_user_with_no_home_directory_keeps_it_under_the_temporary_one",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a user with no home directory (HOME unset, no passwd entry) got an error of the client, raised while it named the tracking directory, and the browser was never started",
+  "fix": "oss-invisible/core@e3aa24afc0a65e81becd4f46f1059596df193201",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_the_secret_leaves_the_environment_of_the_process_that_signs_with_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests' key is read once and taken out of the environment of the process that signs with it",
+  "fix": "oss-invisible/core@dcb5f6085c79739756581d2d1cb56765568dd052",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_requests_are_observed_only_while_listened.py::test_a_listener_of_the_web_sockets_alone_has_networkidle_judged_as_one_of_the_requests",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with only the WebSockets of a page listened to, the engine reported its requests and the client did not know it, so a networkidle was judged as if nobody heard them",
+  "fix": "oss-invisible/core@7ef9914304339902004887334167025f1efd81ca",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_startup_of_the_engine_adds_no_name_to_its_environment.py::test_the_process_is_born_with_every_name_its_startup_writes",
@@ -4115,7 +5009,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_coverage_ladder.py::test_on_windows_no_byte_of_a_glyph_mask_is_moved",
+  "test": "tests/test_cleartype_tuning.py::test_no_coverage_ladder_is_declared",
   "os": [
    "linux",
    "windows"
@@ -4123,10 +5017,15 @@
   "defect": "on Windows the declared coverage ladder snapped the alpha bytes of a glyph mask, which left 14 to 34 alpha values retail Firefox never draws",
   "fix": "oss-invisible/core@400ad180d1d3d5b39f666ba4246df93d31f2e30a",
   "pr": "oss-invisible/core#527",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "replaced": {
+   "old": "tests/test_coverage_ladder.py::test_on_windows_no_byte_of_a_glyph_mask_is_moved",
+   "why": "the coverage ladder pref and the file of its tests are gone, so no table can snap a glyph byte: what is checked is that no ladder is declared, on both engines",
+   "pr": "oss-invisible/core#563"
+  }
  },
  {
-  "test": "tests/test_coverage_ladder.py::test_a_pinned_ladder_is_refused_on_windows_with_the_reason",
+  "test": "tests/test_profile.py::test_a_pinned_coverage_ladder_is_refused_on_both_engines",
   "os": [
    "linux",
    "windows"
@@ -4134,7 +5033,12 @@
   "defect": "a pin of font.alpha_ladder was taken on Windows, where no pref reads it (DirectWrite draws the edges): it changed nothing and said nothing",
   "fix": "oss-invisible/core@bb5514d5d5f9b38ea68f7eab4dba42262568c7f5",
   "pr": "oss-invisible/core#540",
-  "added": "2026-12-26"
+  "added": "2026-12-26",
+  "replaced": {
+   "old": "tests/test_coverage_ladder.py::test_a_pinned_ladder_is_refused_on_windows_with_the_reason",
+   "why": "the coverage ladder and its profile field are gone, so the pin names no field: it is refused on both engines, not only on Windows",
+   "pr": "oss-invisible/core#563"
+  }
  },
  {
   "test": "tests/test_release_proof.py::test_the_first_core_of_an_engine_is_proved_with_the_head_of_the_wrappers_pull_request",
@@ -4203,6 +5107,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_generation_this_user_cannot_read_is_made_again_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: a security state generation left closed by an earlier core was no generation and could not be replaced: the next update removed the version's files and failed",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-27"
+ },
+ {
    "test": "tests/test_the_install_job_waits_for_the_index.py::test_the_install_after_the_upload_waits_for_and_installs_the_version_uploaded",
    "os": [
      "linux",
@@ -4212,6 +5127,17 @@
    "fix": "oss-invisible/core@22398552bc25815a917e4380a5cf884e7672c73a",
    "pr": "oss-invisible/core#527",
    "added": "2026-12-25"
+ },
+ {
+   "test": "tests/test_the_key_of_the_tests_is_named_for_every_test.py::test_a_process_a_test_starts_has_the_key",
+   "os": [
+     "linux",
+     "windows"
+   ],
+   "defect": "the key of the run left the environment after the first test of a worker, because the world plugin takes the library's variables away around every test, so a client started in a process of its own had no tracking key",
+   "fix": "oss-invisible/core@76f900bbdc3ae9a068bfd898ff5640795a5d8103",
+   "pr": "oss-invisible/core#563",
+   "added": "2026-12-27"
  },
  {
    "test": "tests/test_the_next_navigation.py::test_a_navigation_replaced_before_it_commits_decides_nothing",
@@ -4355,5 +5281,16 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_node_that_is_gone_is_not_acted_on.py::test_a_handle_is_told_at_the_first_turn_and_nothing_goes_out",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "An action on the handle of a node the page had removed went on: it waited for its whole timeout, or sent the gesture to a node that was no longer in the document (F595)",
+  "fix": "oss-invisible/core@0de4a4e711a8c2c74a4b57673e2fe2b083c15dbe",
+  "pr": "oss-invisible/core#563",
+  "added": "2026-12-31"
  }
 ]

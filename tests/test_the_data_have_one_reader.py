@@ -29,7 +29,7 @@ FOLDERS = {"data", "machine", "retail", "exit"}
 #: The constants of the reader that hold a folder: they go to `read`/`document`, and to nothing else.
 HOLDERS = {"DATA", "MACHINE", "RETAIL", "EXIT", "_RETAIL", "_MACHINE"}
 #: The data files no script writes. Closed: a new data file comes with its script.
-NO_SCRIPT = {"machine/coverage_ladders.json", "machine/webgl_gpu_pool.json", "machine/win_gfx_devices.json"}
+NO_SCRIPT = {"machine/webgl_gpu_pool.json"}
 
 
 def _text(node):

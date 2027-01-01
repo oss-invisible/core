@@ -53,11 +53,15 @@ class _Engine(EventListeners):
         self.interrupted = set()
         self.on_refusal = None
         self.sent = []
+        self.asked = []
 
     def world(self, context, name=UTILITY_WORLD):
         self.dispatch_event("Runtime.executionContextCreated",
                             {"executionContextId": context,
                              "auxData": {"frameId": F, "name": name}}, S)
+
+    def post(self, method, params=None, session=None, on_done=None):
+        self.asked.append((method, params))        # a world asked for: the test makes it with `world`
 
     def send(self, method, params=None, session=None, timeout=None):
         params = params or {}
@@ -142,6 +146,9 @@ class _Resolver:
 
     def __init__(self, refuse_states=0):
         self.refuse_states = refuse_states
+
+    def context_id(self, frame, timeout=None):
+        return "context"
 
     def query_selector(self, frame, selector, strict=False):
         return "element"

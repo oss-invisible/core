@@ -1,9 +1,9 @@
 """The gfx blocklist outcome is declared per real device, not asked of the host adapter.
 
 A pool renderer is a SanitizeRenderer bucket, and inside three buckets official
-Firefox 159 answers GetFeatureStatus differently per real device (video decoder
+Firefox answers GetFeatureStatus differently per real device (video decoder
 reuse, zero-copy decode, hardware encode, native GL WebGL). So every Windows persona
-declares one real device of its bucket and that device's 63 outcomes, measured on the
+declares one real device of its bucket and that device's outcome for every live feature, measured on the
 retail build with Mozilla's own MOZ_GFX_SPOOF_* variables (coord/gfxinfo):
 `zoom.stealth.gfx.feature_status` = "NAME|STATUS[|failureId],...".
 
@@ -13,6 +13,7 @@ for those GPUs.
 from __future__ import annotations
 
 import json
+import pathlib
 import re
 import sys
 from pathlib import Path
@@ -211,7 +212,9 @@ def test_every_device_sanitizes_to_its_bucket():
 
 
 def test_feature_status_lists_every_live_feature():
-    assert len(_FEATURES) == 63
+    # retail 162.0.2 lists 64 (159.0 listed 63): WEBRENDER_ANGLE_GL, read on the retail build
+    # (scripts/retail/gfx_features.py) and declared by widget/GfxInfoFeatureDefs.inc of that tag
+    assert len(_FEATURES) == 64
     for devs in _DATA["by_renderer"].values():
         for d in devs:
             parts = [p.split("|") for p in d["feature_status"].split(",")]
@@ -238,6 +241,68 @@ def test_features_are_the_engines():
     live = [m.group(2) for m in re.finditer(r"^\s*(GFXINFO_FEATURE\w*)\((\w+)", inc, re.M)
             if m.group(1) != "GFXINFO_FEATURE_RETIRED" and m.group(2) not in ("ALL", "OPTIONAL")]
     assert live == _FEATURES
+
+
+def _the_workflow():
+    return (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+
+def _refused(what, how):
+    """Where, what, how to correct and which rule, for a round that lost a part."""
+    return (".github/workflows/ci.yml, job branding-is-retail: %s. To correct: %s. Rule: a test that skips without the engine's tree is "
+            "run by the job that rebuilds it, and a skip there is red." % (what, how))
+
+
+def _lacks(text):
+    return _refused("the step lacks %s" % text, "write %s back in that step" % text)
+
+
+def test_a_round_that_has_the_engine_tree_runs_the_tests_that_need_it():
+    """These tests skip without the engine's tree, which is every unit leg, so
+    a table or a pref of another Firefox was green on every round. The job that
+    rebuilds the tree runs them, and a skip there is red."""
+    needing = ("tests/test_gfx_device_is_declared.py::test_features_are_the_engines",
+               "tests/test_pref_types.py", "tests/test_prefs_surface.py",
+               "tests/test_first_run_is_declared.py")
+    root = pathlib.Path(__file__).resolve().parents[1]
+    ci = _the_workflow()
+    assert "\n  branding-is-retail:\n" in ci, _refused("there is no such job",
+                                                       "give the job that rebuilds the engine's tree that name again")
+    job = ci[ci.index("\n  branding-is-retail:\n") + 1:]
+    nxt = re.search(r"^  [A-Za-z0-9_-]+:$", job[job.index("\n") + 1:], re.M)
+    job = job[:job.index("\n") + 1 + nxt.start()] if nxt else job
+    steps = [s for s in job.split("\n      - ") if needing[0] in s]
+    assert len(steps) == 1, _refused("%d steps run %s" % (len(steps), needing[0]), "run it in exactly one step of the job")
+    step = steps[0]
+    for name in needing:
+        assert re.search(re.escape(name) + r"(\s|$)", step), _refused(
+            "the step does not run %s" % name, "add it to the pytest command of that step")
+        assert (root / name.split("::")[0]).is_file(), _refused(
+            "the step runs %s and there is no such file" % name, "write the new path of the test in the step and in this list")
+    assert 'STEALTH_FIREFOX_SRC="$PWD/engine"' in step, _lacks('STEALTH_FIREFOX_SRC="$PWD/engine"')
+    assert "STEALTH_FIREFOX_COMMIT=HEAD" in step, _lacks("STEALTH_FIREFOX_COMMIT=HEAD")
+    assert "set -o pipefail" in step, _lacks("set -o pipefail")
+    assert "[0-9]+ skipped|^SKIPPED" in step, _lacks("[0-9]+ skipped|^SKIPPED")
+    assert "exit 1" in step, _lacks("exit 1")
+    assert "-p no:rerunfailures" in step, _lacks("-p no:rerunfailures")
+
+
+@pytest.mark.parametrize("taken_out, said", [
+    ("\n  branding-is-retail:\n", "there is no such job"),
+    ("tests/test_gfx_device_is_declared.py::test_features_are_the_engines", "0 steps run"),
+    ("tests/test_pref_types.py", "does not run tests/test_pref_types.py"),
+    ("STEALTH_FIREFOX_COMMIT=HEAD", "lacks STEALTH_FIREFOX_COMMIT=HEAD"),
+    ("-p no:rerunfailures", "lacks -p no:rerunfailures"),
+])
+def test_a_round_that_lost_a_part_is_refused_with_where_what_and_how(monkeypatch, taken_out, said):
+    ci = _the_workflow()
+    assert taken_out in ci
+    monkeypatch.setitem(globals(), "_the_workflow", lambda: ci.replace(taken_out, "\n"))
+    with pytest.raises(AssertionError) as caught:
+        test_a_round_that_has_the_engine_tree_runs_the_tests_that_need_it()
+    message = str(caught.value)
+    assert ".github/workflows/ci.yml, job branding-is-retail: " in message and said in message, message
+    assert "To correct: " in message and "Rule: " in message, message
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux"])
@@ -303,7 +368,7 @@ def contract_violations(value):
         if fail is not None and not _FAILURE.fullmatch(fail):
             out.append("%s: failure %r" % (name, fail))
     if sorted(names) != sorted(_FEATURES) or len(set(names)) != len(names):
-        out.append("not each of the 63 live features exactly once")
+        out.append("not each of the %d live features exactly once" % len(_FEATURES))
     return out
 
 

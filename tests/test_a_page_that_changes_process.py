@@ -66,6 +66,9 @@ class _Engine(EventListeners):
         if announce:
             self.world()
 
+    def post(self, method, params=None, session=None, on_done=None):
+        pass                                        # a world asked for: the test makes it, or never does
+
     def send(self, method, params=None, session=None, timeout=None):
         params = params or {}
         context = params.get("executionContextId")

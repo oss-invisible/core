@@ -188,6 +188,14 @@ def test_a_verdict_of_the_udp_exit_is_said_before_it_is_waited_for(told):
     assert told == [(False, threading.current_thread())]
 
 
+def _connection_with_no_pipe() -> connection.Connection:
+    """The real class with the state a wait for a reply reads, and no browser behind it."""
+    conn = connection.Connection.__new__(connection.Connection)
+    conn._lock, conn._callbacks, conn._deadlines, conn.delivered, conn.handler_errors = threading.Lock(), {}, None, 0, []
+    conn._gesture = threading.local()
+    return conn
+
+
 def test_a_reply_that_has_not_arrived_is_said_before_it_is_waited_for(told):
     ready, box = threading.Event(), []
 
@@ -196,7 +204,7 @@ def test_a_reply_that_has_not_arrived_is_said_before_it_is_waited_for(told):
         ready.set()
 
     told.then = the_reply_arrives              # said after the wait, the wait would end by its bound
-    reply = connection.PendingReply(None, "Page.dispatchKeyEvent", 1, ready, box)
+    reply = connection.PendingReply(_connection_with_no_pipe(), "Page.dispatchKeyEvent", 1, ready, box)
     assert reply.wait(None) == ({"n": 1}, 7)
     assert told == [(True, threading.current_thread())]
 
@@ -204,8 +212,7 @@ def test_a_reply_that_has_not_arrived_is_said_before_it_is_waited_for(told):
 def test_the_reply_can_be_there_when_the_hook_hears_of_its_wait(told):
     """The reader has its own thread: the reply and its callbacks can come between the look at the reply and the call of the hook.
     What a consumer did for that reply in its callback is then done when the hook runs, and the hook must not undo it."""
-    conn = connection.Connection.__new__(connection.Connection)
-    conn._lock, conn._callbacks, conn._deadlines, conn.delivered, conn.handler_errors = threading.Lock(), {}, None, 0, []
+    conn = _connection_with_no_pipe()
     the_reader, happened = [], []
 
     class Looked(threading.Event):
@@ -227,7 +234,7 @@ def test_the_reply_can_be_there_when_the_hook_hears_of_its_wait(told):
 def test_a_reply_that_is_already_there_is_no_wait(told):
     ready = threading.Event()
     ready.set()
-    reply = connection.PendingReply(None, "Page.dispatchKeyEvent", 1, ready, [({"result": {}}, 7)])
+    reply = connection.PendingReply(_connection_with_no_pipe(), "Page.dispatchKeyEvent", 1, ready, [({"result": {}}, 7)])
     assert reply.wait(None) == ({}, 7)
     assert told == []
 
@@ -235,7 +242,9 @@ def test_a_reply_that_is_already_there_is_no_wait(told):
 def _page_without_a_world() -> injected.InjectedScript:
     script = injected.InjectedScript.__new__(injected.InjectedScript)
     script._contexts_changed = threading.Condition()
-    script.contexts, script._gone = {}, set()
+    script.contexts, script._gone, script._documents, script._asked = {}, set(), {}, {}
+    # the ask for the world goes out and the test is the engine that makes it
+    script.c, script.session = SimpleNamespace(post=lambda *args, **kwargs: None), "S1"
     return script
 
 
@@ -408,7 +417,7 @@ class _Replies(EventListeners):
         self.ready, self.box = threading.Event(), []
 
     def send_async(self, method, params=None, session=None):
-        return connection.PendingReply(None, method, 1, self.ready, self.box)
+        return connection.PendingReply(_connection_with_no_pipe(), method, 1, self.ready, self.box)
 
     def send(self, method, params=None, session=None, timeout=None):
         return self.send_async(method, params, session).wait(timeout)[0]

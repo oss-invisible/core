@@ -3,6 +3,7 @@
 Test cases derived via ECP/BVA/error guessing.
 """
 import dataclasses
+import sys
 from dataclasses import FrozenInstanceError
 
 import pytest
@@ -40,6 +41,16 @@ def test_a_field_no_pref_reads_cannot_be_pinned(key):
 def test_a_key_that_names_no_field_is_refused(key):
     with pytest.raises(ValueError, match="no field has this key"):
         generate_profile(seed=42, pin={key: 1})
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_a_pinned_coverage_ladder_is_refused_on_both_engines(monkeypatch, platform):
+    """The coverage ladder went with the engine that read it: a pin of `font.alpha_ladder`, which a caller could write
+    before, names no field now and is refused on Windows and on Linux alike, never taken in silence."""
+    monkeypatch.setattr(sys, "platform", platform)
+    with pytest.raises(ValueError, match=r"'font\.alpha_ladder': no field has this key"):
+        generate_profile(seed=42, pin={"font.alpha_ladder": ()})
 
 
 @pytest.mark.unit

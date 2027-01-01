@@ -39,9 +39,7 @@ class Rollout(NamedTuple):
 #: born with the browser, as a user who has started Firefox before has it.
 ROLLOUTS = (
     Rollout("happy-eyeballs-release-rollout", "network.http.happy_eyeballs_enabled", True, 10000,
-            "release channel, Firefox 157 or later", "2026-09-28", "2026-12-23", "159.0"),
-    Rollout("compression-dictionaries-rollout-153-release", "network.http.dictionaries.enable", True, 10000,
-            "aurora, beta and release channels, Firefox 153 or later", "2026-07-22", "2026-12-23", "159.0"),
+            "release channel, Firefox 157 or later", "2026-09-28", "2026-12-26", "162.0.2"),
 )
 
 BASELINE = (

@@ -232,9 +232,10 @@ def problems(text: str, root: "pathlib.Path | None" = None) -> list:
 
 
 def install_files(root: pathlib.Path, text: str) -> list:
-    """The test files the workflow runs, read from it rather than listed."""
+    """The test files the workflow runs, read from it rather than listed. A line
+    that is a comment runs nothing, so a file named there is not one of them."""
     found = []
-    for hit in _TEST_FILE.findall(text):
+    for hit in _TEST_FILE.findall("\n".join(_significant(text.splitlines()))):
         path = root / hit
         if path.is_file() and path not in found:
             found.append(path)

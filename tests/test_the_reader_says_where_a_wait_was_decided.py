@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from _listening import Listening
 from invisible_core.juggler import waiting
 from invisible_core.juggler.connection import Connection, EventListeners, ProtocolError, TargetClosedError
 from invisible_core.juggler.deadline import Deadline
@@ -66,7 +67,7 @@ def resumed(monkeypatch):
     return waits
 
 
-class Page(EventListeners):
+class Page(Listening, EventListeners):
     """A loaded page, and `heard`: what a listener registered after the lifecycle's (the consumer's own, which says the events to
     its client) and `decided` said, in the order they said it."""
 
@@ -78,6 +79,7 @@ class Page(EventListeners):
         self.replies = {}
         self.asked_by = []
         self.lifecycle = Lifecycle(self, SESSION)
+        self.lifecycle.context_listens(("networkIdle",))
         self.add_listener(lambda method, params, session: self.heard.append(method))
         self.say(("Page.frameAttached", {"frameId": "F1"}), started("N1"), committed("N1"), LOAD)
         del self.heard[:]
@@ -382,6 +384,7 @@ def test_a_message_that_changes_nothing_resumes_no_wait(resumed):
 def test_a_message_of_a_frame_resumes_the_waits_on_it_and_those_above_that_wait_for_it(resumed):
     page = Page()
     other = Lifecycle(page, "S2")
+    other.context_listens(("networkIdle",))
     page.say(attached("F2", "F1"), attached("F3", "F1"))
     page.dispatch_event(*attached("G1", None), "S2")
     main, main_and_below = armed(page.lifecycle, "F1"), armed(page.lifecycle, "F1", children=True)

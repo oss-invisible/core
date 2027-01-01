@@ -39,13 +39,17 @@ import hashlib
 import json
 import os
 import platform
+import shlex
 import sys
 import tarfile
 import zipfile
 from pathlib import Path
 
 import pytest
+import requests
 import responses
+
+from test_a_directory_that_stays_is_never_closed_to_its_user import takes_its_parents_permissions
 
 from invisible_core import download
 from invisible_core.constants import RELEASE_URL_TEMPLATE
@@ -836,3 +840,73 @@ def test_the_installed_engine_directory_has_the_permission_bits_of_the_engine_ro
     ensure_binary(seal=seal)
 
     assert stat.S_IMODE(cache_dir_for_seal(seal).stat().st_mode) == stat.S_IMODE(cache.stat().st_mode) == 0o755
+
+
+# --------------------------------------------- the cache an administrator terminal made (F511)
+
+def _sealed_leg(tmp_path):
+    """The leg of this system, published: (seal, url, archive_bytes, build_id)."""
+    seal, name, archive_bytes, build_id = publish(tmp_path, sys.platform)
+    return seal, RELEASE_URL_TEMPLATE.format(tag=seal.tag, asset=name), archive_bytes, build_id
+
+
+@pytest.mark.integration
+@responses.activate
+def test_a_downloaded_engine_is_never_closed_to_its_user(cache, tmp_path):
+    """Windows: the engine directory takes the permissions of the engine store (mkdtemp gave it a protected DACL). POSIX: its bits."""
+    seal, url, archive_bytes, _ = _sealed_leg(tmp_path)
+    responses.add(responses.GET, url, body=archive_bytes, status=200)
+
+    ensure_binary(seal=seal)
+
+    if os.name == "nt":
+        takes_its_parents_permissions(cache_dir_for_seal(seal), tmp_path)
+    else:
+        assert cache_dir_for_seal(seal).stat().st_mode == download.engine_root().stat().st_mode
+
+
+@pytest.mark.integration
+@responses.activate
+def test_an_engine_this_user_cannot_read_is_downloaded_beside_it(cache, tmp_path, closed_to_this_user):
+    seal, url, archive_bytes, build_id = _sealed_leg(tmp_path)
+    responses.add(responses.GET, url, body=archive_bytes, status=200)
+    named = cache_dir_for_seal(seal)
+    build_tree(named, sys.platform, build_id=build_id)    # what an administrator terminal left
+    closed_to_this_user(named)
+
+    try:
+        got = ensure_binary(seal=seal)
+    except PermissionError as error:    # the closed directory is taken for the engine
+        got = error
+
+    beside = named.with_name(named.name + "-2")
+    assert not isinstance(got, PermissionError), got
+    assert beside in got.parents and got.exists()
+    assert cache_dir_for_seal(seal) == beside
+    assert ensure_binary(seal=seal) == got and len(responses.calls) == 1
+    assert [(d, ident is None) for d, ident in download.iter_cached_engines()] == [(named, True), (beside, False)]
+    assert download.clear_cache(seal.tag) == [beside]    # the closed one is still there, and is not said to be removed
+    assert named.is_dir()
+
+
+@pytest.mark.integration
+@responses.activate
+def test_when_no_second_copy_can_be_made_one_line_says_what_to_remove(cache, tmp_path, monkeypatch, closed_to_this_user):
+    monkeypatch.setattr(download, "_SLEEP", lambda seconds: None)
+    seal, url, _, build_id = _sealed_leg(tmp_path)
+    responses.add(responses.GET, url, body=requests.exceptions.ConnectionError("no route to the release"))
+    named = cache_dir_for_seal(seal)
+    build_tree(named, sys.platform, build_id=build_id)
+    closed_to_this_user(named)
+
+    try:
+        got = ensure_binary(seal=seal)
+    except (RuntimeError, PermissionError) as error:
+        got = error
+
+    assert isinstance(got, RuntimeError), repr(got)    # not the bare refusal of the closed directory
+    message = str(got)
+    assert "\n" not in message, message
+    assert str(named) in message and "no route to the release" in message
+    command = 'Remove-Item -Recurse -Force "%s"' % named if os.name == "nt" else "sudo rm -rf %s" % shlex.quote(str(named))
+    assert message.endswith(command + (" from an administrator PowerShell" if os.name == "nt" else "")), message

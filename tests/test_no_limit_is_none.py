@@ -76,6 +76,9 @@ class _Injected:
     def __init__(self):
         self.queries = 0
 
+    def context_id(self, frame, timeout=None):
+        return "context"
+
     def query_selector(self, frame, selector, strict=False):
         self.queries += 1
         return "node" if self.queries >= 20 else None

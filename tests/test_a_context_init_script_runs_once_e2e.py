@@ -15,7 +15,7 @@ import threading
 
 import pytest
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("_the_key_of_the_tests")]
 
 SEED = 4261
 SCRIPT = "(window.__runs = window.__runs || []).push('init');"

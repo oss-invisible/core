@@ -30,6 +30,12 @@ THE WAITS, and which event closes each:
                        IDLE_QUIET seconds: pyppeteer's `networkidle2`, which
                        is Chrome's `networkAlmostIdle` (`_settle` too)
 
+⛔ THE ENGINE REPORTS A PAGE'S REQUESTS ONLY WHILE SOMEBODY LISTENS
+(`Lifecycle.listen`, `context_listens`): otherwise the documents arrive and
+nothing else, and no quiet is judged. A wait on a quiet listens by itself.
+What happened while nobody listened is told late (`late`): it may be in
+flight, but it breaks no silence.
+
 ⛔ networkidle IS A STATE LIKE THE OTHERS, kept in `Frame.states` and
 cleared with them, and `announce` hands it to the page so the client hears it
 too. It used to be a predicate evaluated inside `wait_for_state`, which only a
@@ -60,6 +66,10 @@ from .injected import FrameDetached
 IDLE_QUIET = 0.5
 
 STATES = ("commit", "domcontentloaded", "load", "networkidle", "networkidle2")
+_QUIETS = ("networkidle", "networkidle2")
+
+#: The events whose listening makes the engine report a page's requests.
+_NETWORK_EVENTS = frozenset(("request", "response", "requestFinished", "requestFailed", "networkIdle", "webSocket"))
 
 
 class NavigationError(RuntimeError):
@@ -118,6 +128,11 @@ def _navigating(url: str, until: Optional[str]) -> str:
     return '  - navigating to "%s", waiting until "%s"' % (url, until or "commit")
 
 
+#: How the engine names a document answered with an error status and no body:
+#: it shows its own error page in its place (`Lifecycle._answered_empty`).
+_EMPTY_ANSWER = ("NS_ERROR_NET_EMPTY_RESPONSE", "NS_ERROR_NET_ERROR_RESPONSE")
+
+
 class Frame:
     def __init__(self, frame_id: str, parent: Optional[str]):
         self.id = frame_id
@@ -134,6 +149,12 @@ class Frame:
         #: the error (`_apply`): Firefox commits the empty document before it
         #: reports such a stop.
         self.failed_document: dict = {}
+        #: the navigation whose server answered an error status and no body,
+        #: until the engine's error page has taken its place (`_apply`,
+        #: `_answered_empty`, `_finished_empty`), and whether the committed
+        #: document is that page.
+        self.empty_answer: Optional[dict] = None
+        self.error_page = False
         #: HTTPS-First's fall back to http (`Lifecycle._successor`): the count
         #: of `asked` when each navigation started, the successor the engine
         #: named on an abort (Firefox 78), and the successor a wait moved on to.
@@ -284,7 +305,7 @@ class Wait:
 
     def __init__(self, lifecycle: "Lifecycle", frame_id: str, *, children: bool = False, timeout: Optional[float] = None,
                  deadline: Optional[Deadline] = None, decided: Optional[Callable[[], None]] = None,
-                 ready: Optional[Callable[[], bool]] = None) -> None:
+                 ready: Optional[Callable[[], bool]] = None, quiet: bool = False) -> None:
         self._lifecycle = lifecycle
         self.frame = frame_id
         self.children = children
@@ -300,6 +321,10 @@ class Wait:
         self._left = False
         self._value = None
         self._error: Optional[BaseException] = None
+        #: A wait on a quiet, or on the frames below, needs the page's requests for as long as it lasts (`drop`).
+        self._quiet = quiet
+        if quiet:
+            lifecycle.listen(self, ("networkIdle",))
 
     def follow(self, steps) -> "Wait":
         """What this wait reads, set once: a second call keeps the first."""
@@ -396,6 +421,9 @@ class Wait:
             self._left = True
             if self in self._lifecycle._watches:
                 self._lifecycle._watches.remove(self)
+            quiet, self._quiet = self._quiet, False
+        if quiet:
+            self._lifecycle.listen(self, ())
 
     def __enter__(self) -> "Wait":
         return self
@@ -438,6 +466,19 @@ class Lifecycle:
         #: where networkidle2's quiet is measured from.
         self._last_crowded = self._last_activity
         self._cv = threading.Condition()
+        #: What each holder listens to on this page (`listen`), what the context listens to (`context_listens`), and the union of
+        #: the holders' events the engine was last told.
+        self._listeners: dict = {}
+        self._context_listens: frozenset = frozenset()
+        self._page_told: frozenset = frozenset()
+        #: Whether the engine reports this page's requests, so that a quiet can be judged (`_settle`). Raised by the engine's reply
+        #: to the command that turns the observation on, or by a context that listens.
+        self._observing = False
+        #: The commands of `listen`, numbered, and the last that turned the observation off: an older reply turns nothing on.
+        self._listen_sent = 0
+        self._listen_off = 0
+        #: Orders the computing and the writing of `Page.setListenedEvents`. Never taken under `_cv`.
+        self._listen_lock = threading.Lock()
         #: How many events have ended this page's waits, and the last one,
         #: for the waits that began before it (`Connection.end_waits_when`,
         #: which keeps the rule; `_check_alive` raises it).
@@ -592,6 +633,80 @@ class Lifecycle:
         """
         return self.frames.get(frame_id)
 
+    # ── what is listened to ─────────────────────────────────────────────────
+    def listen(self, holder, events) -> None:
+        """The whole set of events `holder` listens to on this page; empty, it lets go. The engine is told the union of the
+        holders when it changes, without waiting for its reply: a command sent after is processed after. Not to be called
+        with `_cv` held."""
+        with self._listen_lock:
+            with self._cv:
+                if events:
+                    self._listeners[holder] = frozenset(events)
+                else:
+                    self._listeners.pop(holder, None)
+                wanted = frozenset().union(*self._listeners.values())
+                if wanted == self._page_told or self._gone or self._detached:
+                    return
+                was, now = self._watched(self._page_told), self._watched(wanted)
+                self._page_told = wanted
+                self._listen_sent += 1
+                number = self._listen_sent
+                if not now:
+                    self._observing = False
+                    self._listen_off = number
+            try:
+                self.c.send_async("Page.setListenedEvents", {"events": sorted(wanted)}, session=self.session,
+                                  on_done=functools.partial(self._listened, number) if now and not was else None)
+            except TargetClosedError:
+                pass  # the page or the browser is gone: whoever waits on it hears that
+
+    def context_listens(self, events) -> None:
+        """What the page's context listens to. Nothing is sent: the context has told the engine (`Browser.setListenedEvents`),
+        and this page's quiets are judged accordingly."""
+        with self._cv:
+            self._context_listens = frozenset(events)
+            if not self._watched(self._page_told):
+                self._observing = False
+            elif not self._observing and not _NETWORK_EVENTS.isdisjoint(self._context_listens):
+                self._observe(False)
+                self._cv.notify_all()
+
+    def _watched(self, page_events: frozenset) -> bool:
+        """Whether the engine reports the page's requests with `page_events` listened to on the page."""
+        return not _NETWORK_EVENTS.isdisjoint(page_events | self._context_listens)
+
+    def _listened(self, number: int, reply) -> None:
+        """The reply of the command `number`, which turned the observation on, on the reader. `quietMs` is the longest quiet the
+        page has had since its document arrived."""
+        try:
+            quiet = (reply.outcome()[0] or {}).get("quietMs") or 0
+        except Exception:  # noqa: BLE001 - interrupted by a dialog, the engine takes the command all the same
+            quiet = 0
+        with self._cv:
+            if number < self._listen_off or self._observing or self._gone or self._detached:
+                return
+            self._observe(quiet >= IDLE_QUIET * 1000)
+            self._judge()
+            self._cv.notify_all()
+
+    def _observe(self, been_quiet: bool) -> None:
+        """The engine reports the page's requests from here on: the quiets are counted from now, and those the page has had while
+        nobody listened (`been_quiet`) are given at once. Under the lock."""
+        self._observing = True
+        self._last_activity = self._last_crowded = time.monotonic()
+        if been_quiet:
+            for state in _QUIETS:
+                for f in list(self.frames.values()):
+                    if "load" in f.states and state not in f.states:
+                        f.states.add(state)
+                        self._tell(state, f.id)
+                        self._change(f.id)
+                    elif "load" not in f.states and f.over:
+                        f.idle_over.add(state)
+                        self._change(f.id)
+        for given in self._settle():
+            self._change(given)
+
     # ── event intake ────────────────────────────────────────────────────────
     def _on_event(self, method: str, p: dict) -> None:
         with self._cv:
@@ -634,8 +749,12 @@ class Lifecycle:
         Once given it stays until the next document, as in Playwright: a
         request the page makes later does not take it back.
 
+        Nothing is judged while the engine does not report the requests (`_observing`): no request would read as quiet.
+
         Returns the ids of the frames it gave a quiet to.
         """
+        if not self._observing:
+            return []
         now = time.monotonic()
         later = None
         given = []
@@ -644,6 +763,9 @@ class Lifecycle:
         # more than two were in flight.
         for state, most, since in (("networkidle", 0, self._last_activity),
                                    ("networkidle2", 2, self._last_crowded)):
+            # Asked first: a loading page has requests in flight at almost every message, and the lists below are then of no use.
+            if len(self._open) > most:
+                continue
             waiting = [f for f in self.frames.values()
                        if "load" in f.states and state not in f.states]
             # A document over without `load` gets the same quiet, apart: it
@@ -651,7 +773,7 @@ class Lifecycle:
             ended = [f for f in self.frames.values()
                      if "load" not in f.states and f.over
                      and state not in f.idle_over]
-            if not (waiting or ended) or len(self._open) > most:
+            if not (waiting or ended):
                 continue
             quiet_for = now - since
             if quiet_for < IDLE_QUIET:
@@ -736,12 +858,18 @@ class Lifecycle:
             f = self._frame(p["frameId"])
             if f is None:
                 return None
-            if f.navigation != p["navigationId"] or p["navigationId"] not in f._started:
-                self._change(f.id)
-            f.navigation = p["navigationId"]
-            f._begins(f.navigation)
-            f._started.setdefault(f.navigation, self.c.delivered)
-            f._asked_when.setdefault(f.navigation, f.asked)
+            nav = p["navigationId"]
+            held = f.empty_answer
+            if held and nav != held["nav"]:
+                if nav == held["page"]:
+                    return f
+                # The engine's own error page starts a navigation of its own, with no request: it is held until it
+                # commits, so whoever waits on the answered navigation is not taken off it.
+                if held["page"] is None and nav not in self._hops:
+                    held["page"], held["place"] = nav, self.c.delivered
+                    return f
+                self._release_empty_answer(f)
+            self._start_navigation(f, nav, self.c.delivered)
             # ⛔ The states stay: they are the COMMITTED document's, and the
             # commit is what replaces them (Playwright's `_onClearLifecycle`).
             # Cleared here too, a `location.replace` started by `load` erased
@@ -767,6 +895,32 @@ class Lifecycle:
                 return None
             self._change(f.id)
             nav = p.get("navigationId")
+            held, error_page = f.empty_answer, False
+            if held and nav is not None:
+                if nav == held["page"] and p.get("url", "").split("#", 1)[0] == held["url"].split("#", 1)[0]:
+                    # Only an empty body is given way to the error page: the page itself says the body was empty,
+                    # whatever the length of the request said (a compressed empty body has one), and whether or not
+                    # the empty document committed first. The engine drops the body it held, so a client asks
+                    # `answered_empty`.
+                    hops = self._hops.get(held["nav"])
+                    if hops:
+                        hops[-1]["answered_empty"] = True
+                    if held["committed"]:
+                        # The empty document already announced gives way to the error page: the same navigation,
+                        # told once. Only its `load` is still to say.
+                        f.empty_answer, f.error_page = None, True
+                        self._last_activity = self._last_crowded = time.monotonic()
+                        return f
+                    # The error page of the answered navigation is that navigation's document.
+                    nav, error_page, f.empty_answer = held["nav"], True, None
+                elif nav == held["nav"]:
+                    if held["finished"]:
+                        # The request ended well: the empty document commits first and the error page comes after.
+                        held["committed"] = True
+                    else:
+                        f.empty_answer = None
+                else:
+                    self._release_empty_answer(f)
             # ⛔ Only a NEW document retires them. A commit without an id, or
             # the id this frame committed last, is the same document
             # re-announced (below): its children are still its own, and
@@ -801,6 +955,7 @@ class Lifecycle:
                 # the lifecycle at the commit too.
                 f.states = set()
                 f.idle_over = set()
+                f.error_page = error_page
                 # Its quiet starts here too, as Playwright's idle timer restarts at the commit (`_onClearLifecycle`):
                 # the silence before it (a process swap after the parent ended the request) is not this document's.
                 self._last_activity = self._last_crowded = time.monotonic()
@@ -819,12 +974,35 @@ class Lifecycle:
             if f is None:
                 return None
             self._change(f.id)
-            f.aborted[p["navigationId"]] = p.get("errorText", "aborted")
-            # The engine's abort decides, with its own text and fall back.
-            f.failed_document.pop(p["navigationId"], None)
+            nav, text = p["navigationId"], p.get("errorText", "aborted")
             named = p.get("httpsFirstFallbackNavigationId")
+            held = f.empty_answer
+            if held and nav == held["nav"]:
+                if text in _EMPTY_ANSWER and not named:
+                    # The server answered: the navigation is not lost, its document is the error page that follows.
+                    held["abort"] = text
+                    f.failed_document.pop(nav, None)
+                    return f
+                f.empty_answer = None
+            elif held and nav == held["page"]:
+                if text in _EMPTY_ANSWER:
+                    # In a frame below, the error page is told as an abort of its own navigation, never as a commit.
+                    return self._apply("Page.navigationCommitted",
+                                       {"frameId": f.id, "navigationId": nav, "url": held["url"]})
+                self._release_empty_answer(f)
+            if text in _EMPTY_ANSWER:
+                if nav not in self._hops:
+                    # A frame below again, with no answer at all: the abort names the error page's navigation, and the
+                    # one whose request failed would be left to wait.
+                    for failed in list(f.failed_document):
+                        f.aborted.setdefault(failed, f.failed_document.pop(failed))
+                # No answer: the request knows why better than the abort does (a proxy that refused the tunnel).
+                text = self._request_error(nav) or text
+            f.aborted[nav] = text
+            # The engine's abort decides, with its own fall back.
+            f.failed_document.pop(nav, None)
             if named:
-                f._named[p["navigationId"]] = named
+                f._named[nav] = named
             return f
 
         if method == "Page.sameDocumentNavigation":
@@ -849,6 +1027,9 @@ class Lifecycle:
             had = len(f.states)
             if name == "load":
                 f.states.add("load")
+                if f.empty_answer and f.empty_answer["committed"]:
+                    # The document loaded: the engine shows no error page over it.
+                    self._release_empty_answer(f)
                 # ⛔ A document's `load` waits for the frames below it: what
                 # had started loading there is finished, loaded or stopped.
                 for c in self.frames.values():
@@ -863,6 +1044,9 @@ class Lifecycle:
                 f.states.add("domcontentloaded")
             elif name == "DOMContentLoaded":
                 f.states.add("domcontentloaded")
+                # The engine's error page sends no `load`: the answer it stands for is complete.
+                if f.error_page:
+                    f.states.add("load")
             if len(f.states) != had:
                 self._change(f.id)
             return f
@@ -903,25 +1087,37 @@ class Lifecycle:
                 self._record_went(nav, p.get("url"))
                 self._record_hop(nav, p, frame_id or self.main_frame)
                 self._change(frame_id or self.main_frame)
+                holder = self.frames.get(frame_id or self.main_frame)
+                # A request of its own: the held navigation was a real one, not the error page.
+                if holder and holder.empty_answer and holder.empty_answer["page"] == nav:
+                    self._release_empty_answer(holder)
+                elif holder and holder.empty_answer and holder.empty_answer["nav"] == nav:
+                    # The same navigation asks again (an authentication retry): its answer is still to come.
+                    holder.empty_answer = None
             rid = p.get("requestId")
             # Playwright drops a request whose frame it does not have: a beacon sent at `pagehide` is announced after
             # its frame left, no end ever comes for it, and held here it would keep `networkidle` away for good.
             if rid is not None and frame_id not in self._left_frames:
                 self._open[rid] = (frame_id, nav)
-            self._last_activity = time.monotonic()
-            if len(self._open) > 2:
-                self._last_crowded = self._last_activity
+            # A request told late happened while nobody listened: it breaks no silence now.
+            if not p.get("late"):
+                self._last_activity = time.monotonic()
+                if len(self._open) > 2:
+                    self._last_crowded = self._last_activity
         elif method == "Network.responseReceived":
             hop = self._hop_of.get(p.get("requestId"))
             if hop is not None:
                 hop["status"] = p.get("status")
+                hop["compressed"] = any((h.get("name") or "").lower() == "content-encoding"
+                                        for h in p.get("headers") or ())
                 self._change(hop["frame"])
         elif method in ("Network.requestFinished", "Network.requestFailed"):
             hop = self._hop_of.get(p.get("requestId"))
             if hop is not None and method == "Network.requestFailed":
                 hop["failed"] = True
+                hop["error"] = p.get("errorCode")
                 self._change(hop["frame"])
-            if len(self._open) > 2:
+            if len(self._open) > 2 and not p.get("late"):
                 self._last_crowded = time.monotonic()
             # An end for a request not held is nothing: a response without its request does arrive for real (a load
             # that started before we hooked in), an end can come twice, and a request may already have been forgotten
@@ -932,9 +1128,12 @@ class Lifecycle:
                 # A document that is over closes a wait on the frames below once it fetches nothing (`_children_behind`).
                 if owner is not None and owner.over:
                     self._change(owner.id)
-                if method == "Network.requestFailed":
+                if method == "Network.requestFinished":
+                    self._finished_empty(*ended, hop, p.get("encodedBodySize"))
+                elif not self._answered_empty(*ended, hop):
                     self._remember_failed_document(*ended, p.get("errorCode"))
-            self._last_activity = time.monotonic()
+            if not p.get("late"):
+                self._last_activity = time.monotonic()
         return None
 
     def _remember_failed_document(self, frame_id: Optional[str], navigation: Optional[str],
@@ -951,6 +1150,74 @@ class Lifecycle:
             return
         if not any(committed == navigation for _, committed, _ in f._commits):
             f.failed_document[navigation] = error
+
+    def _start_navigation(self, f: Frame, navigation: str, place: int) -> None:
+        if f.navigation != navigation or navigation not in f._started:
+            self._change(f.id)
+        f.navigation = navigation
+        f._begins(navigation)
+        f._started.setdefault(navigation, place)
+        f._asked_when.setdefault(navigation, f.asked)
+
+    def _answered_empty(self, frame_id: Optional[str], navigation: Optional[str], hop: Optional[dict]) -> bool:
+        """Whether the request that failed is a document the server answered, with an error status and no body.
+
+        Playwright documents that `goto` does not raise for a valid HTTP status, 404 and 500 included, and the script
+        reads `response.status`. With a body Firefox shows the server's document; with none it shows its error page
+        (`browser.http.blank_page_with_error_response.enabled` is false, as retail, and a page can read the
+        difference) and ends the navigation with a network error. The navigation is answered all the same: it is
+        kept on its frame until the error page has taken its place."""
+        if not navigation or hop is None or hop.get("error") not in _EMPTY_ANSWER or (hop.get("status") or 0) < 400:
+            return False
+        f = self.frames.get(frame_id or self.main_frame)
+        if f is None or any(committed == navigation for _, committed, _ in f._commits):
+            return False
+        f.empty_answer = {"nav": navigation, "url": hop["url"], "abort": None, "page": None, "place": None,
+                          "finished": False, "committed": False}
+        hop["answered_empty"] = True
+        return True
+
+    def _finished_empty(self, frame_id: Optional[str], navigation: Optional[str], hop: Optional[dict],
+                        size: Optional[int]) -> None:
+        """The same answer without a Content-Length (chunked, ended by the close, or fulfilled by a route): the
+        request ends well, the empty document commits and fires its `DOMContentLoaded`, and only then the engine
+        loads its error page over it, under a navigation with no request.
+
+        `size` is 0 for an empty body and for every fulfilled one, and a compressed empty body has a size: such a
+        document is only watched, until its `load` says that nothing takes its place."""
+        if not navigation or hop is None or (hop.get("status") or 0) < 400 or (size and not hop.get("compressed")):
+            return
+        f = self.frames.get(frame_id or self.main_frame)
+        if f is None or f.navigation != navigation:
+            return
+        committed = any(c == navigation for _, c, _ in f._commits)
+        if committed and "load" in f.states:
+            return
+        f.empty_answer = {"nav": navigation, "url": hop["url"], "abort": None, "page": None, "place": None,
+                          "finished": True, "committed": committed}
+
+    def answered_empty(self, request_id: str) -> bool:
+        """Whether this request is a document the server answered with an error status and no body: for a client it
+        is a request that finished, with an empty body. The engine ends it with `Network.requestFailed`; with no
+        Content-Length it ends it well, and this is true once the error page has taken the document's place."""
+        with self._cv:
+            return bool(self._hop_of.get(request_id, {}).get("answered_empty"))
+
+    def _release_empty_answer(self, f: Frame) -> None:
+        """No error page took the answered navigation's place: it ends as the engine said, and the navigation held
+        for the error page is one of its own."""
+        held, f.empty_answer = f.empty_answer, None
+        if held["abort"]:
+            f.aborted.setdefault(held["nav"], held["abort"])
+        if held["page"]:
+            self._start_navigation(f, held["page"], held["place"])
+
+    def _request_error(self, navigation: str) -> Optional[str]:
+        """The error of `navigation`'s last request, when nothing answered it."""
+        hops = self._hops.get(navigation)
+        if not hops or hops[-1]["status"] is not None or hops[-1]["error"] == "NS_BINDING_ABORTED":
+            return None
+        return hops[-1]["error"]
 
     def _forget_requests(self, frame_ids, keep_navigation=None) -> None:
         """Drop the requests of these frames, except the one of `keep_navigation` (the new document's own request,
@@ -1048,12 +1315,13 @@ class Lifecycle:
         `window.stop()` after it committed kept every such wait to its
         timeout. Such a child is over (`Frame.over`) once it is fetching
         nothing: HTML lets a `loading=lazy` iframe fetch on after its parent's
-        `load`. For the two quiets it must have had them too (`_settle`)."""
-        quiet = state in ("networkidle", "networkidle2")
+        `load`. For the two quiets it must have had them too (`_settle`).
+        Until the engine reports the requests, none is known to fetch nothing."""
+        quiet = state in _QUIETS
         for c in self.frames.values():
             if c.parent == f.id and c.started_loading:
                 if not self._reached(c, state):
-                    yield c, (c.over and not self._fetching(c.id)
+                    yield c, (c.over and self._observing and not self._fetching(c.id)
                               and (not quiet or state in c.idle_over))
                 yield from self._children_behind(c, state)
 
@@ -1152,7 +1420,8 @@ class Lifecycle:
                             decided: Optional[Callable[[], None]] = None) -> Wait:
         """`wait_for_new_navigation` as a `Wait`. With `decided`, it is made before the command that navigates, and its `arm` is that
         command's `on_done`."""
-        wait = Wait(self, frame_id, children=children, timeout=timeout, decided=decided)
+        wait = Wait(self, frame_id, children=children, timeout=timeout, decided=decided,
+                    quiet=state is not None and (children or state in _QUIETS))
         return wait.follow(self._moved_steps(wait, frame_id, since, state,
                                              timeout, replaced, children,
                                              new_document))
@@ -1335,6 +1604,8 @@ class Lifecycle:
                 return
             self._forget_requests({f.id}, keep_navigation=f.navigation)
             f.states = {"commit"}
+            # The content written next is the script's own, and it says its `load`.
+            f.error_page = False
             self._change(f.id)
             self._last_activity = self._last_crowded = time.monotonic()
             self._tell("documentOpened", f.id, f.url)
@@ -1403,7 +1674,7 @@ class Lifecycle:
         of the command, so what ended the page's waits while the command ran is not counted against this one. `timeout` None with a
         `deadline` bounds the wait by that deadline, whenever its first read comes."""
         wait = Wait(self, frame_id, children=children, timeout=timeout, deadline=deadline, decided=decided,
-                    ready=ready)
+                    ready=ready, quiet=children or state in _QUIETS)
         return wait.follow(self._state_steps(
             frame_id, state, navigation, timeout, after, url, began, replaced,
             children, asked, wait.deadline))
@@ -1636,7 +1907,7 @@ class Lifecycle:
                               % (sorted(f.states) or "none"))
                 raise TimeoutError(
                     "%s not reached in %.0fs (%s, inflight requests: "
-                    "%d)" % (state, timeout, reason, len(self._open)))
+                    "%s)" % (state, timeout, reason, len(self._open) if self._observing else "not observed"))
             # networkidle comes true on a SILENCE DEADLINE, when nothing
             # happens; `_settle`'s timer notifies then, so every state
             # can sleep until the next notify.
@@ -1709,7 +1980,8 @@ class Lifecycle:
             asked = f.asked
             # A wait on this frame for an earlier navigation reads what has been asked since.
             self._change(fid)
-        wait = Wait(self, fid, children=children, deadline=deadline, decided=decided)
+        wait = Wait(self, fid, children=children, deadline=deadline, decided=decided,
+                    quiet=until is not None and (children or until in _QUIETS))
 
         def steps(result, after):
             return self._goto_steps(
@@ -1767,15 +2039,62 @@ class Lifecycle:
 
         landed = nav
         if until is not None:
-            landed = yield from self._state_steps(
-                fid, until, nav, timeout, after, url, began, replaced,
-                children, asked, deadline)
+            try:
+                landed = yield from self._state_steps(
+                    fid, until, nav, timeout, after, url, began, replaced,
+                    children, asked, deadline)
+            except NavigationInterrupted:
+                raise
+            except NavigationError as failed:
+                # A stop decides on its own (`_state_steps`); a document that failed is followed by Firefox's error page.
+                if str(failed) != "NS_BINDING_ABORTED":
+                    yield from self._error_page_steps(fid, failed.navigation,
+                                                      asked, began, deadline)
+                raise
             # HTTPS-First's fall back: the navigation that went on to the http address is the one this command made.
             nav = self.frames[fid].fallback.get(nav, nav)
             if landed == nav:
                 self._check_landed(fid, nav, url)
         return {"navigationId": nav, "landed": landed,
                 "url": self.frames[fid].url}
+
+    def _error_page_steps(self, fid: str, failed: str, asked: int,
+                          began: int, deadline: Deadline):
+        """Wait until the navigation the frame makes by itself after `failed` has ended: Firefox's error page.
+
+        ⛔ THE ENGINE SAYS THE FAILURE BEFORE THE ERROR PAGE HAS TAKEN THE
+        FRAME. A command sent right after `goto` raised found the document from
+        before it: `reload` after a failed goto loaded about:blank again, and a
+        `goto` of its own could be cut by the error page still on its way. The
+        error page's start is read after one round trip with the page's process
+        (`_ask_the_page`); a navigation no command asked for is then waited for
+        up to its commit, or its end. Never a time: the frame leaving, the page
+        closing, a dialog, another navigation or the goto's own deadline end
+        the wait, and the caller raises the failure it had."""
+        def barrier() -> bool:
+            try:
+                return self._ask_the_page(fid, deadline)
+            except TargetClosedError:
+                return False
+
+        answered = yield barrier
+        f = self.frames.get(fid)
+        if not answered or f is None:
+            return
+        page = f.navigation
+        while (page not in (None, failed) and f.navigation == page
+               and f.asked == asked and page not in f.aborted
+               and not any(nav == page for _, nav, _ in f._commits)):
+            try:
+                self._check_alive("the error page of %s" % failed, began)
+            except (TargetClosedError, Interrupted):
+                return
+            if deadline.passed():
+                return
+            yield deadline, deadline.left()
+            f = self.frames.get(fid)
+            if f is None:
+                return
 
     def _check_landed(self, fid: str, nav: str, url: str) -> None:
         """Refuse a success the engine made up: our navigation reported
@@ -1831,7 +2150,8 @@ class Lifecycle:
     def _record_hop(self, navigation_id: str, p: dict, frame_id: Optional[str]) -> None:
         """One hop of a navigation's document request, made by `frame_id`. Under `_cv`."""
         hop = {"url": p.get("url") or "", "first": not p.get("redirectedFrom"),
-               "status": None, "failed": False, "rid": p.get("requestId"), "frame": frame_id}
+               "status": None, "failed": False, "error": None, "compressed": False, "rid": p.get("requestId"),
+               "frame": frame_id}
         self._hops.setdefault(navigation_id, []).append(hop)
         self._hop_of[hop["rid"]] = hop
         while len(self._hops) > _WENT_KEPT:

@@ -26,9 +26,11 @@ installed copy is legitimately the one under test.
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import pathlib
 import ssl
+import subprocess
 import threading
 import types
 
@@ -41,11 +43,22 @@ if not hasattr(ssl, "enum_certificates"):
 
 # A test reaches the network, the engine or a display only when it is marked
 # e2e, and a default test that tries is refused before the call happens
-# (`invisible_core.testing.world`, [B345]). The install job, whose runner has
-# no invisible_core on purpose, blocks it with -p no:invisible_core.testing.world.
-pytest_plugins = ["invisible_core.testing.world"]
+# (`invisible_core.testing.world`, [B345]). The stack watchdog is loaded here too
+# and not in addopts, which every repository of the family writes the same. The
+# install job, whose runner has no invisible_core on purpose, blocks both with
+# -p no:<name>.
+pytest_plugins = ["invisible_core.testing.world", "invisible_core.testing.stack_watchdog"]
 
 _REPO = pathlib.Path(__file__).resolve().parents[1]
+
+# A tracking key is a secret and the log of a run is public: the report of every test is rewritten by
+# `invisible_core.testing.hidden_keys`, as the hook of this conftest.
+# ⛔ LOADED FROM ITS FILE. Under its dotted name the import runs `invisible_core/__init__.py` first, with every dependency of the core, and
+# the install job (user-install.yml) has none of them on purpose: it stopped on `No module named 'platformdirs'` before a single test.
+_spec = importlib.util.spec_from_file_location("hidden_keys_from_its_file", _REPO / "src" / "invisible_core" / "testing" / "hidden_keys.py")
+_hidden_keys = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_hidden_keys)
+pytest_no_key_in_a_report = _hidden_keys.pytest_no_key_in_a_report
 
 # ⛔ A SUBPROCESS ESCAPES EVERYTHING THIS FILE GUARDS, so this is where it is
 # caught. `pythonpath = ["src"]` in the pyproject points pytest ITSELF at this
@@ -202,6 +215,61 @@ def _git_in_a_test_is_nobodys_git(monkeypatch, request, _empty_git_config):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(_empty_git_config))
+
+
+#: The directory of the run's tracking key, one per process, made at its first use.
+_KEY_FOLDER: list = []
+
+
+def _the_folder_of_the_key(tmp_path_factory) -> str:
+    if not _KEY_FOLDER:
+        from invisible_core.testing.tracking import write_lab_key
+
+        _KEY_FOLDER.append(write_lab_key(str(tmp_path_factory.mktemp("tracking"))))
+    return _KEY_FOLDER[0]
+
+
+@pytest.fixture(scope="session")
+def _the_key_of_the_tests(tmp_path_factory):
+    """A launch starts only with a tracking key: the run has one of its own, never the person's. An `e2e` module that starts a
+    browser asks for it with `usefixtures`; every other test has it from the hook below. Not autouse: the install job runs its
+    e2e tests with pytest alone, where the package cannot be imported."""
+    from invisible_core import environment
+
+    folder = _the_folder_of_the_key(tmp_path_factory)
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setenv(environment.TRACKING_DIR, folder)
+        yield folder
+
+
+@pytest.hookimpl(hookwrapper=True, trylast=True)
+def pytest_runtest_protocol(item, nextitem):
+    """The directory of the run's key is named in the environment of every test that is not `e2e`, from the setup of its
+    fixtures, whatever their scope, to their teardown, so a browser a fixture starts and a process a test starts have it.
+
+    Inside `invisible_core.testing.world` (`trylast`), which takes the library's variables out of the environment around such
+    a test and gives back only what was there before it: a name that a fixture of a wider scope sets is gone after the first
+    test."""
+    if item.get_closest_marker("e2e"):
+        yield
+        return
+    from invisible_core import environment
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setenv(environment.TRACKING_DIR, _the_folder_of_the_key(item.config._tmp_path_factory))
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _a_launch_that_hands_its_own_environment_has_the_key(monkeypatch, request):
+    """A unit test that hands a launch an environment without the variable is given the same directory, not the person's."""
+    if request.node.get_closest_marker("e2e"):
+        return
+    from invisible_core import environment, tracking
+
+    folder = request.getfixturevalue("_the_key_of_the_tests")
+    named = tracking.directory
+    monkeypatch.setattr(tracking, "directory", lambda env: named(env) if env.get(environment.TRACKING_DIR) else folder)
 
 
 @pytest.fixture(autouse=True)
@@ -384,3 +452,82 @@ def _geoip_check_memory_is_per_test(monkeypatch):
     geoip_db = sys.modules.get("invisible_core._geoip_db")
     if geoip_db is not None:
         monkeypatch.setattr(geoip_db, "_CHECKED_THIS_PROCESS", False, raising=False)
+
+
+@pytest.fixture
+def disk_of_before(monkeypatch):
+    """The disk sizes of before in the generator, for the tests that find the digests of a time when the seeds drew them
+    (`test_every_value_of_a_seed_of_*.py`)."""
+    import _every_value_of_a_seed as judge
+    from invisible_core._fpforge import generate as generator
+    monkeypatch.setattr(generator, "TABLES", judge.tables_with_the_disk_of_before())
+
+
+@pytest.fixture
+def windows_versions_of_159(monkeypatch):
+    """The Windows versions of before in the generator, for the tests that find the digests of a time when the data was
+    captured on Firefox 159 (`test_every_value_of_a_seed_of_*.py`)."""
+    import _every_value_of_a_seed as judge
+    from invisible_core._fpforge import generate as generator
+    monkeypatch.setattr(generator, "TABLES", judge.tables_with_the_windows_versions_of_159(generator.TABLES))
+
+
+@pytest.fixture
+def before_the_report_period(monkeypatch):
+    """The judge without the report period of the mouse in the prefs, nor the prefs added after it, for the tests that find
+    the digests of before the core declared them (`test_every_value_of_a_seed_of_*.py`)."""
+    import _every_value_of_a_seed as judge
+    real = judge._prefs
+    monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.as_before_the_prefs_added_last(real(profile, platform)))
+
+
+@pytest.fixture
+def stream_wait_of_before(monkeypatch):
+    """The judge with the two ends of the opening of the silent output as they were before F554, for the tests that find the
+    digests of before (`test_every_value_of_a_seed_of_*.py`)."""
+    import _every_value_of_a_seed as judge
+    real_prefs, real_values = judge._prefs, judge.values
+
+    def values(seed, pins="no pin"):
+        out = real_values(seed, pins)
+        fields = out if pins == "no pin" else dict(out["profile"])
+        for name, value in judge.STREAM_WAIT_OF_BEFORE.items():
+            if name not in fields:
+                raise KeyError(name)
+            fields[name] = value
+        return out if pins == "no pin" else dict(out, profile=fields)
+
+    monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.with_the_stream_wait_of_before(real_prefs(profile, platform)))
+    monkeypatch.setattr(judge, "values", values)
+
+
+@pytest.fixture
+def closed_to_this_user():
+    """`closed_to_this_user(path)` leaves the directory `path` as an administrator terminal left one (F511): on Windows no permission for this user
+    (SYSTEM alone), on POSIX mode 000. An elevated runner may hold SeBackupPrivilege and SeRestorePrivilege, which walk past any DACL: off while the
+    test runs. Asked of the system, not of the core, so the case is red on a core that has no answer to it."""
+    shut, privileges = [], []
+    if os.name == "nt":
+        import ctypes
+        adjust, was = ctypes.windll.ntdll.RtlAdjustPrivilege, ctypes.c_ubyte()
+        for number in (17, 18):    # SeBackupPrivilege, SeRestorePrivilege
+            if adjust(number, False, False, ctypes.byref(was)) == 0 and was.value:
+                privileges.append(number)
+
+    def close(path):
+        shut.append(path)
+        if os.name == "nt":
+            subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F"], check=True, capture_output=True)
+        else:
+            os.chmod(path, 0)
+        with pytest.raises(PermissionError):    # still open to this process: what follows would prove nothing
+            os.scandir(path)
+
+    yield close
+    for path in shut:
+        if os.name == "nt":
+            subprocess.run(["icacls", str(path), "/reset", "/T", "/C"], check=False, capture_output=True)
+        else:
+            os.chmod(path, 0o700)
+    for number in privileges:
+        adjust(number, True, False, ctypes.byref(was))

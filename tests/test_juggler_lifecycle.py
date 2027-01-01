@@ -13,12 +13,13 @@ import time
 
 import pytest
 
+from _listening import Listening
 from invisible_core.juggler.lifecycle import (
     Lifecycle, NavigationError, NavigationInterrupted, IDLE_QUIET)
 from invisible_core.juggler.connection import EventListeners, ReplyTimeout
 
 
-class FakeConnection(EventListeners):
+class FakeConnection(Listening, EventListeners):
     """The minimum that `Lifecycle` uses: the subscriber registry and a `send`.
 
     It INHERITS the registry rather than imitating it, so what these tests
@@ -36,7 +37,9 @@ class FakeConnection(EventListeners):
 
 def lifecycle(responses=None):
     c = FakeConnection(responses)
-    return c, Lifecycle(c, "S1")
+    v = Lifecycle(c, "S1")
+    v.context_listens(("networkIdle",))
+    return c, v
 
 
 def events(v, *pairs):
@@ -84,6 +87,7 @@ def test_does_not_steal_events_from_whoever_was_already_subscribed():
     seen = []
     c.add_listener(lambda m, p, s: seen.append(m))
     v = Lifecycle(c, "S1")
+    v.context_listens(("networkIdle",))
     c.dispatch_event("Page.frameAttached", {"frameId": "F1"}, "S1")
     assert seen == ["Page.frameAttached"], "the other subscriber went silent"
     assert "F1" in v.frames
@@ -95,6 +99,7 @@ def test_a_subscriber_that_raises_does_not_cost_the_others_their_event():
         raise RuntimeError("boom")
     c.add_listener(explodes)
     v = Lifecycle(c, "S1")
+    v.context_listens(("networkIdle",))
     c.dispatch_event("Page.frameAttached", {"frameId": "F1"}, "S1")
     assert "F1" in v.frames, "the raising subscriber took the event with it"
     assert any("boom" in e for e in c.handler_errors),         "the failure was swallowed without a trace"

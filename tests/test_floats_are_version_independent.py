@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import random
 import re
+import types
 from decimal import Context, Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -70,39 +71,13 @@ def test_a_sum_of_counts_stays_an_integer():
     assert type(_floats.exact_sum(iter([1, 2, 3]))) is int
 
 
-def test_the_pointer_sampler_adds_its_steps_exactly():
-    """_sample_times divides by the TOTAL of its steps, so a last-bit difference in the total
-    is a last-bit difference in every time and in every coordinate after it. The 61 steps
-    below (the draws of seed 2) add to ...811 left to right and to ...812 exactly: this failed
-    on 3.11 with the builtin sum."""
-    st = _motion.style_for_seed(5)
-    n = 61
-    duration = n * st.step_ms
-
-    class Replay:
-        def __init__(self):
-            self.draws = random.Random(2)
-
-        def gauss(self, mu, sigma):
-            return self.draws.gauss(0.0, 0.3)
-
-    times = _motion._sample_times(Replay(), duration, st)
-    draws = random.Random(2)
-    incs = [math.exp(draws.gauss(0.0, 0.3)) for _ in range(n)]
-    total = float(sum(Fraction(v) for v in incs))
-    acc, expected = 0.0, [0.0]
-    for c in incs:
-        acc += c
-        expected.append(duration * acc / total)
-    expected[-1] = duration
-    kept = [expected[0]]
-    for tm in expected[1:-1]:
-        if tm - kept[-1] >= _motion.SAMPLE_FLOOR_MS:
-            kept.append(tm)
-    if len(kept) > 1 and duration - kept[-1] < _motion.SAMPLE_FLOOR_MS:
-        kept.pop()
-    kept.append(duration)
-    assert times == kept
+def test_the_pointer_sampler_has_no_float_to_round_differently():
+    """Every instant of a movement is a whole number of report periods, exact in every Python:
+    the sampler divides nothing by a total of floats."""
+    rng = random.Random(2)
+    for _ in range(500):
+        times = _motion._sample_times(rng.uniform(0.0, 3000.0))
+        assert all(t == int(t) and int(t) % _motion.REPORT_PERIOD_MS == 0 for t in times)
 
 
 # ── the logarithm ──────────────────────────────────────────────────────────
@@ -142,12 +117,58 @@ def test_the_movement_duration_uses_the_correctly_rounded_log2():
         width = rng.uniform(4.0, 120.0)
         got = _motion._movement_duration(random.Random(k), axis, st, width)
         bits = _exact_log2(axis.dist / width + 1.0)
-        want = _motion._clamp((st.fitts_a_ms + st.fitts_b_ms * bits)
+        want = _motion._clamp((st.fitts_a_ms * _motion._reach_gain(axis, st) + st.fitts_b_ms * bits)
                               * math.exp(random.Random(k).gauss(0.0, st.dur_jitter)),
                               _motion.MIN_DURATION_MS, _motion.MAX_DURATION_MS)
         if got != want:
             wrong.append((dist, width))
     assert not wrong, "%d of 400 durations are not the exact Fitts value, first %r" % (len(wrong), wrong[0])
+
+
+def _exact_ln(x: float) -> float:
+    return float(Context(prec=120).ln(Decimal(x)))
+
+
+def test_log_is_the_correctly_rounded_one():
+    """The values the pointer asks for: a length over 300, and a length. The C library's ``log`` is a float off on some."""
+    rng = random.Random(7)
+    xs = [rng.uniform(0.1, 2000.0) for _ in range(3000)]
+    wrong = [x for x in xs if _floats.log(x) != _exact_ln(x)]
+    assert not wrong, "%d of %d are not correctly rounded, the first is %r" % (len(wrong), len(xs), wrong[0])
+    assert _floats.log(1.0) == 0.0
+
+
+def test_log_outside_its_domain_answers_as_math_log_does():
+    for bad in (0.0, -1.0, -0.0):
+        with pytest.raises(ValueError):
+            _floats.log(bad)
+    assert _floats.log(math.inf) == math.inf
+    assert math.isnan(_floats.log(math.nan))
+
+
+def _with_a_log_one_float_off(monkeypatch):
+    """The sampler over a C library whose ``log`` answers the next float up, which another library may."""
+    names = {n: getattr(math, n) for n in dir(math) if not n.startswith("_")}
+    names["log"] = lambda x: math.nextafter(math.log(x), math.inf)
+    monkeypatch.setattr(_motion, "math", types.SimpleNamespace(**names))
+
+
+def test_where_the_reach_lands_does_not_come_from_the_c_library_s_log(monkeypatch):
+    st = _motion.style_for_seed(9)
+    axes = [_motion._Axis.between(0.0, 0.0, 5.0 + 3.7 * k, 0.0) for k in range(400)]
+    want = [_motion._landing(random.Random(k), axis, st) for k, axis in enumerate(axes)]
+    _with_a_log_one_float_off(monkeypatch)
+    moved = [k for k, axis in enumerate(axes) if _motion._landing(random.Random(k), axis, st) != want[k]]
+    assert not moved, "%d of 400 landings moved with the library's log, first the one of draw %d" % (len(moved), moved[0])
+
+
+def test_how_often_a_hand_rests_does_not_come_from_the_c_library_s_log(monkeypatch):
+    st = _motion.style_for_seed(9)
+    asked = [((-5.0, 0.0, 5.0)[k % 3], 5.0 + 3.7 * k) for k in range(400)]
+    want = [_motion._rest_share(past, dist, st) for past, dist in asked]
+    _with_a_log_one_float_off(monkeypatch)
+    moved = [a for a, w in zip(asked, want) if _motion._rest_share(*a, st) != w]
+    assert not moved, "%d of 400 shares moved with the library's log, first %r" % (len(moved), moved[0])
 
 
 # ── nothing is left on the builtins ────────────────────────────────────────

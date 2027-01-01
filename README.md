@@ -29,10 +29,8 @@ And through it, for anyone who would rather prompt than script:
 - **[AIHawk](https://github.com/feder-cr/AIHawk)** - an interface and a model, from
   one command.
 
-The engine itself lives in
-[firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch),
-a Firefox patched at the C++ source level so the fingerprint is produced by the
-browser instead of injected into the page.
+The engine itself is a Firefox patched at the C++ source level, so the fingerprint
+is produced by the browser instead of injected into the page.
 
 ```bash
 uv add invisible-core
@@ -50,6 +48,20 @@ binary  = ensure_binary()                   # path to the patched Firefox binary
 
 Same seed → same fingerprint, every time. The timezone is required: a session
 without one would run on the host's own zone.
+
+## Tracking
+
+This version starts the browser only with a personal key, and a key turns tracking on: a diary of the commands sent to the
+browser, sent to the project's server when the browser closes. It is tied to your email address and can be used to report
+misuse, including to the police. Every package built on this one needs the key too.
+
+```bash
+python -m invisible_core key
+```
+
+The command shows what is recorded and asks you to sign in with GitHub. In a container or in CI, pass the key in
+`INVISIBLE_KEY` and keep `INVISIBLE_TRACKING_DIR` on a volume. What is recorded, what never is, how long it is kept and how
+to have it deleted: [Tracking](https://github.com/oss-invisible/playwright/blob/main/docs/tracking.md).
 
 ## Asking for less than the retail does
 
@@ -69,7 +81,8 @@ is larger than its screen. `None`, the default, draws the screen from the seed a
 
 `invisible_libraries` (`build_launch_plan`, `get_default_stealth_prefs`, `compose_session_prefs`) tells the engine
 whether to use the libraries this project rebuilt. It is a bool, `True` by default, and anything else raises `TypeError`. The core always writes it, as the one
-pref `zoom.stealth.libraries.enabled` (`true` or `false`); the engine reads it. In this release nothing a page reads depends on it: only the engine's own gtest does.
+pref `zoom.stealth.libraries.enabled` (`true` or `false`); the engine reads it. With it on, canvas and SVG text is drawn and measured by the rebuilt text library; with it off, by the code Firefox
+ships for the system it runs on, so a page can read a different result on Linux than on Windows.
 A `zoom.stealth.libraries.enabled` in `extra_prefs` wins over the option.
 
 The core also always writes `zoom.stealth.display.core_owned`: `true` when the browser runs on the hidden display the core started for `headless=True`

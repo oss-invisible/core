@@ -1,0 +1,154 @@
+name: retail-compare
+
+# What a page reads differently between the Firefox release of the bundled seal and the release a port goes to
+# (scripts/retail/capture_diff.py, docs/retail-runner-capture.md). It runs with retail-capture, when a pull request
+# or a push to main changes captures/REQUEST.json, and does something only while the request names another release
+# than the seal: each official build is captured with the same page on its own fresh runner, the state every
+# reference capture is taken in (a browser started second on the same runner drew some canvas text with other
+# pixels), and the two results are compared. The runner image of each side is printed. It writes no table and it
+# is not red on a difference.
+#
+# Same trigger shape as ci.yml (tests/test_ci_runs_once_per_commit.py): pull requests through
+# `pull_request`, `push` only for main, a new push to a pull request replaces the run it supersedes.
+on:
+  push:
+    branches: [main]
+    paths: [captures/REQUEST.json]
+  pull_request:
+    paths: [captures/REQUEST.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # git gives up a transfer that stands still or crawls (under 50 kB/s for 60 s; a job of another kind says its own in its env), and
+  # actions/checkout tries it again: without this, one such fetch holds its job until the time limit
+  # (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "50000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  releases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # ten minutes or less: a crawl would not fit in them (under 500 kB/s for 20 s)
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
+    outputs:
+      released: ${{ steps.releases.outputs.released }}
+      firefox_version: ${{ steps.releases.outputs.firefox_version }}
+      dpr: ${{ steps.releases.outputs.dpr }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: read the two releases
+        id: releases
+        run: |
+          set -eu
+          python scripts/retail/capture_request.py | tee -a "$GITHUB_OUTPUT"
+          echo "released=$(python scripts/retail/port_release.py --released)" | tee -a "$GITHUB_OUTPUT"
+
+  capture:
+    needs: releases
+    if: needs.releases.outputs.released != needs.releases.outputs.firefox_version
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [old, new]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    # The profile of the browser is made in TEMP: on D:, like every Windows job that launches a browser
+    # (tests/test_ci_windows_temp_is_on_d.py).
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+      VERSION: ${{ matrix.side == 'old' && needs.releases.outputs.released || needs.releases.outputs.firefox_version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+
+      - name: fetch, verify and extract the official build
+        shell: bash
+        run: |
+          set -eu
+          python scripts/retail/firefox_build.py fetch --version "$VERSION" --work "$RUNNER_TEMP/build"
+
+      - name: capture
+        shell: bash
+        run: |
+          set -eu
+          python scripts/retail/run_retail_capture.py --install "$RUNNER_TEMP/build/extracted/core" --out "$RUNNER_TEMP/build/raw" --dpr ${{ needs.releases.outputs.dpr }}
+
+      - name: gather the artifact
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/artifact"
+          mkdir -p "$out"
+          if [ -d "$RUNNER_TEMP/build/raw" ]; then cp -r "$RUNNER_TEMP/build/raw/." "$out/"; fi
+          if [ -f "$RUNNER_TEMP/build/build.json" ]; then cp "$RUNNER_TEMP/build/build.json" "$out/build.json"; fi
+          echo "$VERSION on ${ImageOS:-unknown} ${ImageVersion:-unknown}" > "$out/runner.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: retail-compare-side-${{ matrix.side }}
+          path: |
+            ${{ runner.temp }}/artifact
+            !${{ runner.temp }}/artifact/**/*.dmp
+            !${{ runner.temp }}/artifact/**/*.mdmp
+          if-no-files-found: ignore
+          retention-days: 90
+
+  compare:
+    needs: [releases, capture]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # ten minutes or less: a crawl would not fit in them (under 500 kB/s for 20 s)
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: retail-compare-side-*
+          path: sides
+
+      - name: what a page reads differently
+        run: |
+          set -u
+          old=sides/retail-compare-side-old
+          new=sides/retail-compare-side-new
+          mkdir -p out
+          for label in ${{ needs.releases.outputs.dpr }}; do
+            rc=0
+            python scripts/retail/capture_diff.py "$old/dpr${label}.json" "$new/dpr${label}.json" > "out/diff-dpr${label}.txt" || rc=$?
+            # 1 is "something differs", which is the measurement; anything else is a comparison that did not happen
+            [ "$rc" -le 1 ] || exit "$rc"
+            cat "out/diff-dpr${label}.txt"
+            { echo "## ${{ needs.releases.outputs.released }} -> ${{ needs.releases.outputs.firefox_version }}, scale ${label}"; cat "$old/runner.txt" "$new/runner.txt"; echo '```'; cat "out/diff-dpr${label}.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+          cat "$old/runner.txt" "$new/runner.txt"
+          cp -r "$old" out/old
+          cp -r "$new" out/new
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: retail-compare-${{ needs.releases.outputs.firefox_version }}
+          path: |
+            out
+            !out/**/*.dmp
+            !out/**/*.mdmp
+          retention-days: 90

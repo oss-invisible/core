@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Optional
 
+from ._user_dirs import make_user_dir, new_kept_dir
 from ._waits import about_to_wait
 
 #: Where the time of the last good check is kept: a file of the asset's root, not inside a version directory (nothing that lists the versions sees it).
@@ -116,21 +117,26 @@ def can_write(root: Path) -> bool:
 
 
 def writable_root(root: Path) -> Path:
-    """`root`, or when it cannot be written the same directory under the system's temporary one: a cache that is read-only never stops a launch. The temporary
-    one belongs to this user alone: a directory somebody else made under that name is refused, never read."""
+    """`root`, or when it cannot be written the same directory under the system's temporary one (`temporary_state`): a cache that is read-only never stops a launch."""
     if can_write(root):
         return root
+    return temporary_state(root.name)
+
+
+def temporary_state(name: str) -> Path:
+    """The directory `name` under the system's temporary one, for what a directory of the user cannot hold. The base that holds it belongs to this user alone:
+    one somebody else made under that name is refused, never read."""
     uid = os.getuid() if hasattr(os, "getuid") else None
     base = Path(tempfile.gettempdir()) / ("invisible-playwright-state" + ("" if uid is None else "-%d" % uid))
     try:
-        base.mkdir(mode=0o700)
+        make_user_dir(base)
     except FileExistsError:
         pass
     if uid is not None:
         info = os.lstat(base)
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o022:
             raise PermissionError("%s cannot be used for the state the cache cannot hold: it is not a directory of this user alone" % base)
-    return base / root.name
+    return base / name
 
 
 def check_state_path(root: Path) -> Path:
@@ -234,7 +240,7 @@ def new_staging(root: Path, prefix: str) -> Path:
     """A directory to build a version in: BESIDE the root, on the same filesystem so the rename into it is atomic, and outside it so nothing that lists the
     versions can see it."""
     root.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix=prefix, dir=root.parent))
+    return Path(new_kept_dir(prefix, root.parent))
 
 
 def put_in_place(staging: Path, dst: Path, complete: Callable[[Path], bool]) -> None:

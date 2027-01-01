@@ -42,6 +42,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(HERE.parent / "src"))  # the command reads this checkout, not the package that is installed
 
 from invisible_core import translate_profile_to_prefs  # noqa: E402
+from invisible_core.constants import UA_VERSION  # noqa: E402
 # The loop of the generator and not `generate_profile` of the package, which refuses a pin that makes an impossible
 # machine: the pins below hold what each pin reaches, the taskbar, a codec and the thread count among them.
 from invisible_core._fpforge.generate import REGISTRY, generate_profile  # noqa: E402
@@ -85,6 +86,24 @@ NOISE_AS_BEFORE = "EVERY_VALUE_OF_A_SEED_NOISE_SEED_OF_EIGHT"
 EIGHT_NOISE_SEEDS = (5, 6, 9, 11, 16, 19, 20, 28)
 
 
+#: With this variable set (or `AS_THREE`), the two codec prefs say HEVC as they did before it was "no" on every seed.
+HEVC_AS_BEFORE = "EVERY_VALUE_OF_A_SEED_HEVC_DECODED"
+
+
+def hevc_of_before(prefs):
+    """The two codec prefs with HEVC decoded in software and hardware and its two rows of decodingInfo all true, as
+    every seed declared it before it was "no" (test_codec_tables_are_retail_on_every_persona.py)."""
+    prefs = dict(prefs)
+    support = prefs["zoom.stealth.media.decode_support"].split(chr(10))
+    support[support.index("video/hevc|no")] = "video/hevc|swhw"
+    info = prefs["zoom.stealth.media.decoding_info"].split(chr(10))
+    for family in ("hev1", "hvc1"):
+        info[info.index("video/mp4|%s|000" % family)] = "video/mp4|%s|111" % family
+    prefs["zoom.stealth.media.decode_support"] = chr(10).join(support)
+    prefs["zoom.stealth.media.decoding_info"] = chr(10).join(info)
+    return prefs
+
+
 def noise_seed_of_before(seed):
     return pick_option(seed, "webgl.render_noise_seed", [option(value, 1) for value in EIGHT_NOISE_SEEDS])
 
@@ -106,12 +125,34 @@ VIEWPORT, BOX = (1280.0, 720.0), (620.0, 240.0, 180.0, 40.0)
 
 # ── the values ─────────────────────────────────────────────────────────────
 
+#: The prefs of the times a page's call takes when the engine answers it (F447, F459), added after the GPU pref.
+PLATFORM_AUTHENTICATOR_PREFS = ("zoom.stealth.webauthn.platform_authenticator",
+                                "zoom.stealth.webauthn.uvpaa_first_ms", "zoom.stealth.webauthn.uvpaa_ms")
+SPEECH_TIME_PREFS = ("zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms")
+
+
+#: The Firefox the digests held here were first taken with. It is written where the declared user agent carries the version
+#: of the seal's Firefox, and nowhere else: a port of the engine, which changes that one text of that one pref, moves no
+#: digest. The pref itself is held against the seal by `test_the_user_agent_carries_the_version_of_the_seal`.
+HELD_FIREFOX = "159.0"
+
+
+def with_the_held_firefox(prefs):
+    prefs["general.useragent.override"] = prefs["general.useragent.override"].replace(UA_VERSION, HELD_FIREFOX)
+    return prefs
+
+
 def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
-        prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
+        prefs = with_the_held_firefox(translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE))
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
+    if os.environ.get(HEVC_AS_BEFORE) or os.environ.get(AS_THREE):
+        prefs = hevc_of_before(prefs)
     if not os.environ.get(AS_THREE):
         return prefs
+    prefs = with_the_stream_wait_of_before(prefs)
+    prefs = {k: v for k, v in as_before_the_prefs_added_last(prefs).items() if k not in PLATFORM_AUTHENTICATOR_PREFS + SPEECH_TIME_PREFS}
+    prefs = without_the_data_of_engine_162(prefs)
     before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
     return with_the_ladder_of_before(lambda profile, platform: before)(profile, platform)
 
@@ -142,11 +183,59 @@ ONE_BUILD_PREFS = (
 )
 
 
+#: The pref added after the prefs of the engine of 162: the report period of the mouse, the same value for every seed.
+REPORT_PERIOD_PREF = "zoom.stealth.input.report_period_ms"
+
+
+def without_the_report_period(prefs):
+    """The prefs without `REPORT_PERIOD_PREF`, which has to be there. Every digest of before is taken without it."""
+    prefs = dict(prefs)
+    del prefs[REPORT_PERIOD_PREF]
+    return prefs
+
+
+#: The prefs added last: what a profile already in use holds, so that no bar of its second launch covers the page (F508).
+#: The same value for every seed.
+PROFILE_IN_USE_PREFS = ("browser.startup.couldRestoreSession.count", "security.sandbox.warn_unprivileged_namespaces")
+
+
+def without_the_prefs_of_a_profile_in_use(prefs):
+    """The prefs without `PROFILE_IN_USE_PREFS`, each of which has to be there. Every digest of before is taken without them."""
+    prefs = dict(prefs)
+    for name in PROFILE_IN_USE_PREFS:
+        del prefs[name]
+    return prefs
+
+
+def as_before_the_prefs_added_last(prefs):
+    """The prefs without the ones every digest of before was taken without: the report period and the profile in use."""
+    return without_the_report_period(without_the_prefs_of_a_profile_in_use(prefs))
+
+
 def without_the_one_build_prefs(prefs):
     """The prefs without `ONE_BUILD_PREFS`, each of which has to be there."""
     prefs = dict(prefs)
     for name in ONE_BUILD_PREFS:
         del prefs[name]
+    return prefs
+
+
+def without_the_data_of_engine_162(prefs):
+    """The prefs without what reading Firefox 162.0.2 changed in them: the build has compression dictionaries on by
+    itself, so the core declares that rollout no more; the release has one graphics feature more,
+    WEBRENDER_ANGLE_GL, on in the row of every card; and its version is shown a notice of the updated privacy terms,
+    so the core declares it as seen, with a later time of acceptance and the first acceptance beside it. Each has to be
+    there to be taken back."""
+    prefs = dict(prefs)
+    assert prefs["termsofuse.acceptedDate"] == "1797336000000"
+    prefs["termsofuse.acceptedDate"] = "1785573000000"
+    del prefs["termsofuse.firstAcceptedDate"]
+    assert "network.http.dictionaries.enable" not in prefs
+    prefs["network.http.dictionaries.enable"] = True
+    name = "zoom.stealth.gfx.feature_status"
+    features = prefs[name].split(",")
+    features.remove("WEBRENDER_ANGLE_GL|1")
+    prefs[name] = ",".join(features)
     return prefs
 
 
@@ -172,6 +261,21 @@ def tables_with_the_disk_of_before():
     from invisible_core._fpforge import generate as generator
     before = {(): options_of("disk_sizes", DISK_SIZES_BEFORE)}
     return {**generator.TABLES, "disk_sizes": replace(generator.TABLES["disk_sizes"], options=before)}
+
+
+#: The Windows versions of the capture on Firefox 159, from before the data was captured on the versions of the engine, 162.
+WINDOWS_VERSIONS_OF_159 = Path(__file__).resolve().parent / "data" / "windows_versions_of_159.json"
+
+
+def tables_with_the_windows_versions_of_159(tables):
+    """`tables` with the Windows versions of before in place of today's, and a row of the platform authenticator for each
+    of them (its options are the same in every row)."""
+    from invisible_core._fpforge import tables as table_files
+    versions = table_files.parse("windows_versions", json.loads(WINDOWS_VERSIONS_OF_159.read_bytes()))
+    authenticator = tables["platform_authenticator"]
+    options, = set(authenticator.options.values())
+    return {**tables, "windows_versions": versions,
+            "platform_authenticator": replace(authenticator, options={(o.text,): options for o in versions.options[()]})}
 
 
 #: The output latency of every seed before it was drawn from the seed.
@@ -256,10 +360,47 @@ def with_the_fonts_of_before(prefs):
     return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS, "zoom.stealth.fonts.manifest": MANIFEST_BEFORE})
 
 
+#: The families of the variable fonts as the manifest listed them before F357, one face over the whole weight and width range of each file.
+_FACE_OF_BAHNSCHRIFT = "|bahnschrift.ttf|0|300|700|75|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102".lstrip("|")
+_FACE_OF_SEGOE_VARIABLE = "SegUIVar.ttf|0|300|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102"
+_FACES_OF_SITKA = ["SitkaVF-Italic.ttf|0|400|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112",
+                   "SitkaVF.ttf|0|400|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112"]
+
+
+def manifest_before_the_optical_names(manifest):
+    """The font manifest as it was before F357, the same for every seed: the families are those of the named instances of the variable fonts, one face for each
+    weight and width, in place of one family with the whole range, and the optical sizes of Sitka and Segoe UI Variable were aliases of the family."""
+    header = "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs\n#   and the localized names of the bundled fonts (name table, UTF-8).\n"
+    assert manifest.count(header) == 1
+    manifest = manifest.replace(header, "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,\n"
+                                        "#   the optical sizes of the bundled variable fonts and their localized names\n"
+                                        "#   (name table, UTF-8).\n")
+    blocks = re.split(r"(?m)^(?=F\|)", manifest)
+    put = {"Bahnschrift": "F|Bahnschrift\nf|%s\n" % _FACE_OF_BAHNSCHRIFT,
+           "Segoe UI Variable Display": "F|Segoe UI Variable\nf|%s\n" % _FACE_OF_SEGOE_VARIABLE,
+           "Segoe UI Variable Small": "", "Segoe UI Variable Text": "",
+           "Sitka Banner": "F|Sitka\n" + "".join("f|%s\n" % f for f in _FACES_OF_SITKA),
+           "Sitka Display": "", "Sitka Heading": "", "Sitka Small": "", "Sitka Subheading": "",
+           "Sitka Text": "F|Sitka Text\n" + "".join("f|%s\n" % f for f in _FACES_OF_SITKA)}
+    names = [b[2:b.index("\n")] if b.startswith("F|") else "" for b in blocks]
+    assert sorted(n for n in names if n in put) == sorted(put), names
+    manifest = "".join(put.get(n, b) for n, b in zip(names, blocks))
+    rows = [("Segoe UI Variable %s" % s, "Segoe UI Variable") for s in ("Display", "Small", "Text")]
+    rows += [("Sitka %s" % s, "Sitka") for s in ("Banner", "Display", "Heading", "Small", "Subheading")]
+    assert manifest.count("\nA|Small Fonts|") == 1
+    return manifest.replace("\nA|Small Fonts|", "".join("\nA|%s|%s" % row for row in rows) + "\nA|Small Fonts|")
+
+
+def prefs_with_the_manifest_of_before_the_optical_names(prefs):
+    name = "zoom.stealth.fonts.manifest"
+    return dict(prefs, **{name: manifest_before_the_optical_names(prefs[name])})
+
+
 def manifest_before_the_localized_names(manifest):
     """The font manifest without what `e7da90bb` gave it, the same for every seed: the seven optical-size aliases of
     Sitka and Segoe UI Variable, the names the bundled files declare in other languages (the only rows that are not
-    ascii), and the two lines of the header that say so."""
+    ascii), and the two lines of the header that say so. What came after it goes first: the instances of the variable fonts."""
+    manifest = manifest_before_the_optical_names(manifest)
     header = ("#   the optical sizes of the bundled variable fonts and their localized names\n"
               "#   (name table, UTF-8).\n")
     assert manifest.count(header) == 1
@@ -276,12 +417,23 @@ def prefs_with_the_manifest_of_before_the_localized_names(prefs):
     return dict(prefs, **{name: manifest_before_the_localized_names(prefs[name])})
 
 
+#: The coverage ladder the core declared until the engine stopped reading one (the text rasterizer computes the edge from
+#: the declared gamma and contrast): the pref `zoom.stealth.text.coverage_ladder` and the profile field `font.alpha_ladder`,
+#: the 17 levels of a (gamma, contrast) key. Kept here only to find the digests of before again, for the two keys the
+#: seeds of the gate declare: the one of every persona, and the gamma 2200 of the pin set "font".
+LADDERS_BEFORE = {
+    (1800, 100): (0, 18, 35, 53, 70, 87, 104, 121, 138, 153, 169, 185, 200, 215, 230, 243, 255),
+    (2200, 100): (0, 15, 29, 44, 59, 74, 89, 105, 120, 135, 151, 167, 183, 200, 217, 235, 255),
+}
+LADDER_PREF = "zoom.stealth.text.coverage_ladder"
+
+
 def with_the_ladder_of_before(prefs_of):
     """`prefs_of` with the coverage ladder Windows had before 400ad180 put back: the one of the declared ClearType, which
-    the Linux engine still takes; on Windows each byte keeps its value now."""
+    the Linux engine took too, until the engine stopped reading the pref."""
     def prefs(profile, platform):
-        ladder = ",".join(str(int(v)) for v in profile.font.alpha_ladder)
-        return dict(prefs_of(profile, platform), **{"zoom.stealth.text.coverage_ladder": ladder})
+        ladder = LADDERS_BEFORE[(profile.font.cleartype_gamma, profile.font.cleartype_contrast)]
+        return dict(prefs_of(profile, platform), **{LADDER_PREF: ",".join(str(v) for v in ladder)})
     return prefs
 
 
@@ -347,9 +499,27 @@ def _hand(seed):
         "shift": hand.plan_shift(typist, 2, nonce=acts.next("typing-shift")),
         "hesitation": hand.plan_hesitation(typist, "field", nonce=acts.next("field")),
         "latency": latency.draw(acts.next("latency")),
+        # The two draws for the keys nobody timed (`Keyboard._emit`): a key's dwell, and a lead with a lag.
+        "typing-chord": [hand.plan_typing("x", typist, nonce=acts.next("typing-chord"), act="typing-chord"),
+                         hand.plan_shift(typist, 1, nonce=acts.next("typing-chord"), act="typing-chord")],
     }
     return {"pointer": pointer, "typist": typist, "latency": latency, "style": motion.style,
             "plans": _plain(plans)}
+
+
+#: The two ends of the time the silent output took to open before F554 gave every opening a card's time: the same for every seed.
+STREAM_WAIT_OF_BEFORE = {"audio.start_delay_min_ms": 137, "audio.start_delay_max_ms": 552}
+
+
+def with_the_stream_wait_of_before(prefs):
+    """The prefs with `STREAM_WAIT_OF_BEFORE` put back. Each pref has to be there: a name that is not puts nothing back."""
+    prefs = dict(prefs)
+    for field_name, value in STREAM_WAIT_OF_BEFORE.items():
+        name = "zoom.stealth." + field_name
+        if name not in prefs:
+            raise KeyError(name)
+        prefs[name] = value
+    return prefs
 
 
 def _field(profile, f):
