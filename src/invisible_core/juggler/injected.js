@@ -7296,7 +7296,7 @@ var InjectedScript = class {
   selectText(element) {
     const { activeElement } = element.getRootNode();
     if (element.select ? activeElement !== element && !element.disabled
-        : element.isContentEditable && !(activeElement?.isContentEditable && activeElement.contains(element)))
+        : element.isContentEditable && !element.closest("[inert]") && !(activeElement?.isContentEditable && activeElement.contains(element)))
       return false;
     element.select ? element.select() : element.ownerDocument.defaultView.getSelection().selectAllChildren(element);
     return true;
