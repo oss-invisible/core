@@ -102,6 +102,12 @@ so all of them move and none becomes another machine: `audio.start_delay_min_ms`
 Linux`, and `profile` with a pin. `BEFORE_THE_STREAM_WAIT` holds the digests of before. In `HELD_WIDE` the two fields are
 written here, and `prefs` and `prefs on Linux` are taken from the wide judge of CI.
 
+Then the core declared one rollout of Firefox more, `judge.UPLOAD_STREAMING_PREF` (`dom.fetch.streaming_upload`): the
+engine no longer holds the first page for Nimbus, which is what set it, and the first page of a retail Firefox reads it
+true. One value for every seed, so `prefs` and `prefs on Linux` move for all of them and none becomes another machine.
+The tests that find the digests of before run without it (`judge.as_before_the_prefs_added_last`), and the wide judge of
+the old prefs takes it out too. In `HELD_WIDE` the two surfaces are taken from the wide judge of CI.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -123,7 +129,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "92813ad9919b7a83de0611fde0d119d9fec9de8c14a8d156007cf9d09c2f30a6",
+        "prefs": "48181214a90d906ebaa6ee1ab89fa27fe2a8e55cd882f2e8515496fb7ce69263",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -201,7 +207,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "82f38172c990752f612c6603ca315f0fc614b03204b9c3e9aefece95509ab86b",
+        "prefs on Linux": "6fbf6753dc2308c7f9c4fa88ef828c3961adbf50ee97526260f46a28fc6680ce",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "571a4bc356c3b466ffc512a4b91943f5850efab92eaa6639a1b116a6d93db8b3",
                  "win32": "5063391d938f3404aac672ac4e0d896651f8d9406a6a055df0669c3007bc174a"},
@@ -209,31 +215,31 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "9462299f89195c3f0c21f1ba1052952ac0cc426022efe4411f198ddfbcbc48b2",
+        "prefs": "4d85f934f217bbef55219dacf73429b8f52062b525b787bff50678ab6874efdc",
         "profile": "d9dd34c9ea7707319e0570c287bc449945b496311ff0a39451d04da0f8d28495",
     },
     "screen": {
-        "prefs": "1120a8d4d0ac69e21e93cd5cdc57752872b5a6ec703a7bc09a7bf6529e06e579",
+        "prefs": "8e72cbac0833e02d03138117dbff513929503c0c27933a1e5a16fd47e1f79ca7",
         "profile": "d0ba442be57d665d35b9a70b4962b29e2baab7f6b49b94e948c589e6ff6b33d7",
     },
     "gpu.device": {
-        "prefs": "ca0dbe564f293adbafd72bc6fb42e15abcea8763b0e5b7a9ebb1a7782e1821fa",
+        "prefs": "db102335efee47087bb5a296a363184c79590dad0378ee53e19e92196eb75d7f",
         "profile": "54ea674520a10e6eb38b34cffce620037c97dd054360f8f734d4626d8a19159a",
     },
     "screen.taskbar_px": {
-        "prefs": "64728bc1e8aa267d3717ef627f023326b8c69bd4c95df70ba79749ed5d8c91e3",
+        "prefs": "c32085af8ddc9aa4251694fa4505e83fc61d7ab3c49adf236660ed4e55134038",
         "profile": "69545fd11d91d32065a7e707189ed7e72e6e7d34ec103d705c80f2c6053c6be3",
     },
     "codec": {
-        "prefs": "ce444552f3481690cb62438bb5a74915abf79848161104ed68207efcd1811752",
+        "prefs": "a1646db1239a0b92579d3d3db2927f25ffa6b013517a98a0c43ce443cd8cd713",
         "profile": "1f3abad3714c7ee710a22d8b940671a0020c0f1c9e4b825909a6e5a518380652",
     },
     "hardware.concurrency": {
-        "prefs": "0f1563e6981671afecb2dc1ed1f1b46a807a208b48f3992c950c5f97465f4bbe",
+        "prefs": "17bf381f2758490e60881ee2b4797631aa40a6768905c678dbd91ba3dfe3cec9",
         "profile": "101f7e1f0d5934f3a88bb73de54371f17ba1534167f65ba222c7c19b05f8eb5d",
     },
     "font": {
-        "prefs": "c4b155edb9065dcb7de1c4058d193d34ffdea66f6186cadfc9f604b1dfdd51f4",
+        "prefs": "6f47999ef6358b39ff83947d7e05483457ff322af46ed43cf5ac06dd090e7889",
         "profile": "53c85d018cb3b8888c84fde410ab085200f62051e362537772f4362c3b00ab06",
     },
 }

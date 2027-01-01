@@ -207,9 +207,22 @@ def without_the_prefs_of_a_profile_in_use(prefs):
     return prefs
 
 
+#: The pref of the rollout of Firefox that streams a fetch upload, declared so that the first page reads what the retail reads:
+#: the same value for every seed.
+UPLOAD_STREAMING_PREF = "dom.fetch.streaming_upload"
+
+
+def without_the_upload_streaming_rollout(prefs):
+    """The prefs without `UPLOAD_STREAMING_PREF`, which has to be there. Every digest of before is taken without it."""
+    prefs = dict(prefs)
+    del prefs[UPLOAD_STREAMING_PREF]
+    return prefs
+
+
 def as_before_the_prefs_added_last(prefs):
-    """The prefs without the ones every digest of before was taken without: the report period and the profile in use."""
-    return without_the_report_period(without_the_prefs_of_a_profile_in_use(prefs))
+    """The prefs without the ones every digest of before was taken without: the report period, the profile in use and the
+    upload streaming rollout."""
+    return without_the_report_period(without_the_prefs_of_a_profile_in_use(without_the_upload_streaming_rollout(prefs)))
 
 
 def without_the_one_build_prefs(prefs):
