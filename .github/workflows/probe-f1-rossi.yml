@@ -3,7 +3,7 @@ name: probe-f1-rossi
 
 on:
   push:
-    branches: ["probe/f1-fuoco-rossi", "probe/f1-fuoco-rossi-base"]
+    branches: ["probe/f1-fuoco-rossi", "probe/f1-fuoco-rossi-base", "probe/f1-fuoco-rossi-2"]
 
 permissions:
   contents: read

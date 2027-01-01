@@ -1988,7 +1988,7 @@ function longestCommonSubstring(s1, s2) {
   }
   return s1.slice(endingIndex - maxLen, endingIndex);
 }
-var ansiRegex = new RegExp("([\\^[\\^[][[\\]()#?]*(?:(?:(?:[a-zA-Z\\d]*(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?\\^G)|(?:(?:\\d{0,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-ntqry=><~])))", "g");
+var ansiRegex = new RegExp("([\\u001B\\u009B][[\\]()#?]*(?:(?:(?:[a-zA-Z\\d]*(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?\\u0007)|(?:(?:\\d{0,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-ntqry=><~])))", "g");
 
 // packages/isomorphic/locatorGenerators.ts
 function asLocator(lang, selector, isFrameLocator = false) {
@@ -7282,12 +7282,12 @@ var InjectedScript = class {
     }
     // MODIFIED by invisible_playwright: a field the page took the focus from is not given it back. With nothing to type, no
     // key goes to the field that has the focus: an <input> or <textarea> is emptied as a form filler empties it, and an
-    // editable text that is not empty by its editor (`emptyEditable`, the engine's).
+    // editable text that is not empty by its editor (`emptyEditable`, the engine's); by its markup where the editor refuses.
     if (!this.selectText(element) && !value) {
       if (element.select)
         return { setUserInput: value };
       if (element.innerHTML && !emptyEditable(element))
-        throw this.createStacklessError("The element lost the focus and was not emptied");
+        element.innerHTML = "";
       return "done";
     }
     return "needsinput";
@@ -7296,7 +7296,7 @@ var InjectedScript = class {
   selectText(element) {
     const { activeElement } = element.getRootNode();
     if (element.select ? activeElement !== element && !element.disabled
-        : element.isContentEditable && !(activeElement?.isContentEditable && activeElement.contains(element)))
+        : element.isContentEditable && !element.closest("[inert]") && !(activeElement?.isContentEditable && activeElement.contains(element)))
       return false;
     element.select ? element.select() : element.ownerDocument.defaultView.getSelection().selectAllChildren(element);
     return true;
