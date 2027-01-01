@@ -15,7 +15,7 @@ and an exit whose record says such a zone takes the place its network picks (:mo
 A zone the CALLER gives (:func:`given_zone`) is declared only under a name windowsZones writes: that name, or another name of the database
 for the same zone. Any other zone is refused.
 
-The names of the database (which exist, the current name of a former one, the country of each, the name Windows shows for another one)
+The names of the database (which exist, the current name of a former one, the country of each) and those Windows shows
 come from the generated ``_zone_spellings.py``, written from the tz database pinned in ``scripts/tables/sources/``, and are not read
 from the database of the machine at a launch. What zone a name stands for is what ICU says there (``timezoneTypes.txt``), never a link of
 the database: the database has merged ``America/Coral_Harbour`` (Atikokan) into ``America/Panama``."""
@@ -29,7 +29,7 @@ from typing import Optional
 from zoneinfo import ZoneInfo, available_timezones
 
 from ._windows_zones import WINDOWS_ZONES
-from ._zone_spellings import COUNTRY, CURRENT_NAME, SHOWN_NAMES, SPELLINGS, ZONE_NAMES
+from ._zone_spellings import COUNTRY, CURRENT_NAME, SHOWN_NAMES, ZONE_NAMES
 
 
 def _canonical(name: str) -> str:
@@ -90,8 +90,9 @@ def given_zone(zone: str) -> str:
         return zone
     if zone in SHOWN_NAMES:
         return zone
-    if zone in SPELLINGS:
-        return SPELLINGS[zone]
+    for shown in sorted(SHOWN_NAMES):
+        if _canonical(shown) == _canonical(zone):
+            return shown
     instead = windows_zone_name(zone, None)
     raise ValueError("no Windows PC shows the timezone %r: %s"
                      % (zone, "use %r" % instead if instead in SHOWN_NAMES else "no Windows PC has a name for it, use another zone"))

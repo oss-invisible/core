@@ -183,6 +183,7 @@ def test_a_zone_the_caller_gives_that_no_windows_shows_is_refused_with_its_name(
 @pytest.mark.parametrize("given, declared", [
     ("America/New_York", "America/New_York"),
     ("Asia/Saigon", "Asia/Saigon"),
+    ("Asia/Calcutta", "Asia/Calcutta"),
     # another name of a zone Windows shows: declared as windowsZones writes it
     ("Asia/Ho_Chi_Minh", "Asia/Saigon"),
     ("Asia/Kolkata", "Asia/Calcutta"),
