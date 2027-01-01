@@ -7280,10 +7280,11 @@ var InjectedScript = class {
     } else if (!element.isContentEditable) {
       throw this.createStacklessError("Element is not an <input>, <textarea> or [contenteditable] element");
     }
-    // MODIFIED by invisible_playwright: with something to type, a field the page took the focus from is not given it back, so the
-    // keys go where the focus is. With nothing to type it is selected and focused as in stock, for the Delete that follows.
+    // MODIFIED by invisible_playwright: with something to type, a field that takes the focus and lost it to the page is not
+    // given it back, so the keys go where the focus is. Anything else is selected and focused as in stock.
     const { activeElement } = element.getRootNode();
-    if (!value || (element.select ? activeElement === element : activeElement?.isContentEditable && activeElement.contains(element)))
+    if (!value || !takesFocus(element)
+        || (element.select ? activeElement === element : activeElement?.isContentEditable && activeElement.contains(element)))
       this.selectText(element);
     return "needsinput";
   }
@@ -7319,25 +7320,29 @@ var InjectedScript = class {
     const isFocused = activeElement === node && !!node.ownerDocument && node.ownerDocument.hasFocus();
     return { activeElement, isFocused };
   }
-  // MODIFIED by invisible_playwright: one focus, as from Tab, and the caret before it (`placeCaret`, the engine's). An input that
-  // did not have the focus starts at 0, as in stock; a piece of an editable text gives it to its editable. What cannot take the
-  // focus is as in stock: the focus leaves whoever had it, so the keys go nowhere.
+  // MODIFIED by invisible_playwright: what takes the focus gets it once, as from Tab, and an input that did not have it has its
+  // caret at 0 before that (`placeCaret`, the engine's: no `select` for the page). What cannot take the focus is as in stock.
   focusNode(node) {
     if (!node.isConnected)
       return "error:notconnected";
     if (node.nodeType !== Node.ELEMENT_NODE)
       throw this.createStacklessError("Node is not an element");
-    const { activeElement, isFocused } = this._activelyFocused(node);
-    let field = node;
-    while (node.isContentEditable && !takesFocus(field) && field.parentElement?.isContentEditable)
-      field = field.parentElement;
-    if (node.isContentEditable && !takesFocus(field) && activeElement && activeElement.blur) {
+    const { activeElement, isFocused: wasFocused } = this._activelyFocused(node);
+    const takes = takesFocus(node);
+    if (node.isContentEditable && !wasFocused && !takes && activeElement && activeElement.blur) {
       activeElement.blur();
     }
-    if (takesFocus(field) && (field !== node ? !node.contains(node.ownerDocument.defaultView.getSelection().focusNode)
-        : !isFocused && node.nodeName.toLowerCase() === "input" && node.selectionEnd))
+    const fromStart = !wasFocused && node.nodeName.toLowerCase() === "input";
+    if (takes && fromStart && node.selectionEnd)
       placeCaret(node, false);
-    field.focus();
+    node.focus();
+    if (!takes && fromStart) {
+      try {
+        const input = node;
+        input.setSelectionRange(0, 0);
+      } catch (e) {
+      }
+    }
     return "done";
   }
   blurNode(node) {
