@@ -1917,7 +1917,8 @@ class Actions:
 
             def heed():
                 waiting.about_to_wait(False)        # said for every wait of the core; a reply that is in is not waited for
-                # The document asked has left and nothing was pressed: the loop starts over, as for a node that went.
+                # The page's document has left and nothing was pressed: the loop starts over, as for a node that went. A frame's
+                # document loads again under the finger and a person presses all the same: where that lands is said afterwards.
                 if start is not None and start.done():
                     try:
                         at = start.wait(0)[0]
@@ -1930,6 +1931,8 @@ class Actions:
                 try:
                     said = seen.result().get("value")
                 except ContextDestroyed as gone:
+                    if not main:
+                        return
                     raise EvaluationError("notconnected: the document asked has left (%s)" % gone) from gone
                 except ProtocolError as refused:
                     if NODE_UNKNOWN not in str(refused):

@@ -113,6 +113,13 @@ def test_a_document_that_left_is_not_pressed_on(monkeypatch, gone):
     assert "mousedown" not in page.log
 
 
+def test_the_document_of_a_frame_that_left_is_pressed_all_the_same(monkeypatch):
+    """A person does not see a frame load again under the finger: the press goes, and where it lands says."""
+    page = _Page([_reply(raises=ContextDestroyed("gone")), _reply(raises=ContextDestroyed("gone"))])
+    assert _click(_actions(page, monkeypatch), frame="child") == "ok"
+    assert page.log == ["look", "look", "mousedown", "mouseup"]
+
+
 def test_another_error_of_the_look_is_not_swallowed(monkeypatch):
     page = _Page([_reply(raises=ProtocolError("Runtime.callFunction: something else"))])
     with pytest.raises(ProtocolError, match="something else"):
