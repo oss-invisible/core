@@ -1,5 +1,5 @@
 """Generates `_windows_zones.py`, the zone names each Windows time zone has per territory, and `_zone_spellings.py`, the names of the
-tz database: the current name of a former one, the country of a current one, and the name Windows shows for another one.
+tz database: the current name of a former one and the country of a current one.
 
 The source is ICU's `intl/icu/source/data/misc/windowsZones.txt` of the engine's source tree (CLDR's windowsZones, kept here byte for byte
 in `scripts/tables/sources/`; its SHA-256 is pinned and a file that does not match is refused). It is what ICU on Windows reads to name the
@@ -7,6 +7,10 @@ zone of a Windows time zone and region (`common/wintz.cpp`): the first name of t
 
 The names of the database come from `tzdata.zi` and `zone.tab` of the `tzdata` package (release 2026.6, IANA 2026f), kept byte for byte
 and pinned the same way.
+
+Which zone a name is comes from ICU too, `timezoneTypes.txt` of the same folder, pinned the same way, and never from the links of
+the database: the database has merged some names into another country's zone (`America/Coral_Harbour` into `America/Panama`,
+`Iceland` into `Africa/Abidjan`), ICU has not.
 
     python scripts/gen_windows_zones.py            # regenerates
     python scripts/gen_windows_zones.py --check    # 1 if stale
@@ -27,6 +31,8 @@ OUT = ROOT / "src" / "invisible_core" / "_windows_zones.py"
 SPELLINGS_OUT = ROOT / "src" / "invisible_core" / "_zone_spellings.py"
 #: SHA-256 of windowsZones.txt as the engine's source has it (Firefox 159.0, file last changed by 9a2dc53c369c).
 PIN = "93137a1099f724733eb279c4806e43eebcdbbbae1c702c66067b6fd925ee89a2"
+#: SHA-256 of timezoneTypes.txt, the same folder of the same tree.
+ALIASES_PIN = "38b441f390473e353502a3fbd98f46a479fe3aef77d78fb4eef502623db46039"
 #: SHA-256 of the two files of the tz database.
 TZDATA_PIN = "76f36b09780cd03f8d0576d0208813395e01bbc9bd861e9bdeadb4db35721fda"
 ZONE_TAB_PIN = "e2e8e31c4e10f44576c79345e76060591dbb3eef6ce14e006afc8a373caa9593"
@@ -40,6 +46,21 @@ def every_name(body: str) -> "dict[str, dict[str, tuple]]":
         out[zone] = {t: tuple("".join(re.findall(r'"([^"]*)"', strings)).split())
                      for t, strings in re.findall(r'(\w+)\{((?:\s*"[^"]*")+)\s*\}', entries)}
     return out
+
+
+def icu_names(body: str) -> "dict[str, str]":
+    """``{name: the name of its zone today}`` for every name ICU knows (``ZoneMeta::getCanonicalCLDRID``, then ``ianaMap``): a
+    name of ``typeMap`` is CLDR's own, any other one is what ``typeAlias`` says; ``ianaMap`` renames what CLDR keeps old."""
+    head, own = body.split("typeMap{", 1)
+    head, alias = head.split("typeAlias{", 1)
+
+    def entries(text: str) -> "dict[str, str]":
+        # ICU writes a key with no ":" (no "/" of the name) without quotes
+        return {name.replace(":", "/"): value for name, value in re.findall(r'^ *"?([^\s"{}]+)"?\{"([^"]+)"\}', text, re.M)}
+
+    iana = entries(head.split("ianaMap{", 1)[1])
+    cldr = {**entries(alias), **{name: name for name in entries(own)}}
+    return {name: iana.get(other, other) for name, other in cldr.items()}
 
 
 def pinned(name: str, pin: str) -> bytes:
@@ -64,35 +85,25 @@ def render() -> str:
     return "\n".join(lines) + "\n"
 
 
-def canonical(name: str, links: "dict[str, str]", country: "dict[str, str]") -> str:
-    """``name``, or the name it is a former one of. A name of ``zone.tab`` is current even where the database links it."""
-    seen = set()
-    while name not in country and name in links and name not in seen:
-        seen.add(name)
-        name = links[name]
-    return name
-
-
 def render_spellings() -> str:
     database = pinned("tzdata.zi", TZDATA_PIN).decode("utf-8")
     version = re.match(r"# version (\S+)", database).group(1)
     rows = [line.split() for line in database.splitlines()]
-    links = {p[2]: p[1] for p in rows if len(p) == 3 and p[0] == "L"}
-    names = set(links) | {p[1] for p in rows if len(p) > 1 and p[0] == "Z"}
+    names = {p[2] for p in rows if len(p) == 3 and p[0] == "L"} | {p[1] for p in rows if len(p) > 1 and p[0] == "Z"}
+    icu = icu_names(pinned("timezoneTypes.txt", ALIASES_PIN).decode("utf-8-sig"))
     tab = pinned("zone.tab", ZONE_TAB_PIN).decode("utf-8")
     country = {row[2]: row[0] for row in (line.split("\t") for line in tab.splitlines() if line and not line.startswith("#"))}
 
     windows = every_name(pinned("windowsZones.txt", PIN).decode("utf-8-sig"))
     shown = {entry[0] for entries in windows.values() for entry in entries.values()}
-    of_zone = {canonical(name, links, country): name for name in sorted(shown)}
-    of_zone.update((name, name) for name in shown if name in of_zone)
-    # every name a table or a lookup can meet: those of the database and those windowsZones writes
+    # every name a table or a lookup can meet: those of the database and those windowsZones writes. One ICU does not know
+    # stops the script here
     written = {name for entries in windows.values() for entry in entries.values() for name in entry}
-    current = {name: canonical(name, links, country) for name in names | written}
-    others = {name: of_zone[current[name]] for name in names - shown if current[name] in of_zone}
+    current = {name: icu[name] for name in names | written}
 
     lines = [f'"""GENERATED by scripts/gen_windows_zones.py from tzdata {version}: tzdata.zi (sha256 {TZDATA_PIN[:16]}...), '
-             f'zone.tab', f'(sha256 {ZONE_TAB_PIN[:16]}...) and windowsZones.txt (sha256 {PIN[:16]}...). Do not edit."""']
+             f'zone.tab', f'(sha256 {ZONE_TAB_PIN[:16]}...), windowsZones.txt (sha256 {PIN[:16]}...) and',
+             f'timezoneTypes.txt (sha256 {ALIASES_PIN[:16]}...). Do not edit."""']
 
     def table(comment: str, head: str, entries: "list[str]", tail: str) -> None:
         lines.extend(["", comment, head, *(f"    {entry}," for entry in entries), tail])
@@ -103,10 +114,9 @@ def render_spellings() -> str:
     table("#: every name of the database", "ZONE_NAMES = frozenset({", [repr(n) for n in sorted(names)], "})")
     table("#: the names a Windows PC shows: the first of each entry of windowsZones", "SHOWN_NAMES = frozenset({",
           [repr(n) for n in sorted(shown)], "})")
-    table("#: {former name: the current one, at the end of its links}", "CURRENT_NAME = {",
+    table("#: {former name: the current one of its zone, as ICU says}", "CURRENT_NAME = {",
           pairs({n: c for n, c in current.items() if n != c}), "}")
     table("#: {current name: its country} (zone.tab)", "COUNTRY = {", pairs(country), "}")
-    table("#: {another name of the database: the name Windows shows for that zone}", "SPELLINGS = {", pairs(others), "}")
     return "\n".join(lines) + "\n"
 
 
