@@ -79,7 +79,7 @@ def test_a_raw_down_and_up_of_the_capital_letter_under_control_pair_up_even_if_c
     kb.up("Control")
     kb.up("A")
     assert _keys(c.events) == [("keydown", "Control"), ("keydown", "a"), ("keyup", "Control"), ("keyup", "a")]
-    assert kb.pressed == set() and not kb._lowered
+    assert kb.pressed == set()
 
 
 def test_control_shift_a_keeps_its_shift_and_its_capital():
@@ -156,7 +156,7 @@ def test_a_keyboard_without_the_lowercase_key_does_with_the_capital_what_it_does
         small, _ = _done(hebrew, how("a"))
         assert capital == small and capital[1] == "UnknownKey", (capital, small)
         assert not [e for e in capital[0] if e[1] in ("Shift", "A")], capital
-        assert not kb._lowered
+        assert not kb.pressed - {"ControlLeft"}, kb.pressed
     shifted, _ = _done(hebrew, lambda kb: kb.press("Control+Shift+A"))  # with Shift asked for, the capital is what it was
     assert shifted[1] == "sent" and ("Shift", "A") == tuple(e[1] for e in shifted[0] if e[0] == "keydown")[1:], shifted
 
@@ -166,15 +166,16 @@ def test_a_down_that_was_never_closed_does_not_change_the_key_of_a_bare_capital_
     kb.down("Control")
     kb.down("A")  # the shortcut key, never released
     kb.up("Control")
-    assert kb._lowered, "the lowered key is remembered for its up"
+    assert kb.pressed == {"KeyA"}, "the key of the shortcut is down until its up"
     c.events.clear()
     kb.press("A")  # a bare capital: Shift, the capital key, and its up is the capital too
     assert _keys(c.events) == [("keydown", "Shift"), ("keydown", "A"), ("keyup", "A"), ("keyup", "Shift")]
-    assert not kb._lowered
+    assert kb.pressed == set()
     # The entry is for the `down` that made it: a later `down` of the same key that is not a shortcut clears it at once.
     c, kb = _kb()
     kb.down("Control")
     kb.down("A")
     kb.up("Control")
     kb.down("A")
-    assert not kb._lowered, "the entry of a down that was never closed outlived the next down of the same key"
+    kb.up("A")
+    assert not kb.pressed and not kb.modifiers, "the Shift of the second down was left behind"

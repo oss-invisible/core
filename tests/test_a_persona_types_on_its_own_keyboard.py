@@ -22,7 +22,7 @@ from invisible_core.juggler._behaviour import PageActs
 from invisible_core.juggler.keyboard import (
     LAYOUT_CLOSURE, Keyboard, closure_for, layout_for,
 )
-from invisible_core.juggler.keylayouts_windows import LAYOUTS
+from invisible_core.juggler.keylayouts_windows import CODES, LAYOUTS
 
 pytestmark = pytest.mark.unit
 
@@ -159,22 +159,26 @@ def test_the_us_keyboard_is_the_default_and_the_module_closure():
     assert _downs(c.events) == [("Shift", "ShiftLeft", 16), ("@", "Digit2", 50)]
 
 
+#: Playwright's own record of the US keyboard (`USKeyboardLayout`), in the order of `CODES`: the key, the key with Shift, the `keyCode`.
+BUNDLE_US = ("`\t\\\t[\t]\t,\t0\t1\t2\t3\t4\t5\t6\t7\t8\t9\t=\ta\tb\tc\td\te\tf\tg\th\ti\tj\tk\tl\tm\tn\to\tp\tq\tr\ts\tt\tu\tv\tw\tx\ty\tz\t-\t.\t'\t;\t/\t ".split("\t"),
+             '~\t|\t{\t}\t<\t)\t!\t@\t#\t$\t%\t^\t&\t*\t(\t+\tA\tB\tC\tD\tE\tF\tG\tH\tI\tJ\tK\tL\tM\tN\tO\tP\tQ\tR\tS\tT\tU\tV\tW\tX\tY\tZ\t_\t>\t"\t:\t?\t'.split("\t"),
+             [int(n) for n in '192 220 219 221 188 48 49 50 51 52 53 54 55 56 57 187 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 189 190 222 186 191 32'.split()])
+
+
 def test_the_windows_us_table_agrees_with_the_bundle_on_every_character():
     """The generator reads the US layout file's bytes; the bundle's US table is
     the independent record of the same keyboard. They may
     differ only in `keyCode`, on the three keys where Firefox and Chromium do."""
-    from invisible_core.juggler.keylayout import LAYOUT
+    us, codes = LAYOUTS["00000409"], CODES.split()
     different_keycodes = set()
-    for code, w in LAYOUTS["00000409"]["keys"].items():
-        b = LAYOUT.get(code)
-        if b is None:
-            assert code in ("IntlBackslash", "IntlRo", "NumpadComma"), code
-            continue
-        assert w.get("key", "") == b.get("key", ""), code
+    for code, plain, shifted, w_plain, w_shifted, w_number in zip(
+            codes, *(us["rows"][bits].split("\t") for bits in (0, 1)), *BUNDLE_US):
+        assert plain == w_plain, code
         if code != "Space":
-            assert w.get("shiftKey") == b.get("shiftKey"), code
-        if w["keyCode"] != b["keyCode"]:
+            assert shifted == w_shifted, code
+        if closure_for("us")[code]["keyCode"] != w_number:
             different_keycodes.add(code)
+    assert len(BUNDLE_US[0]) == len(BUNDLE_US[2]) == 48 and set(codes[48:]) == {"IntlBackslash", "IntlRo", "IntlYen", "NumpadComma"}
     assert different_keycodes == {"Semicolon", "Equal", "Minus"}
 
 
@@ -183,4 +187,4 @@ def test_every_layout_keeps_the_keys_that_do_not_move():
         cl = closure_for(name)
         assert cl["Enter"]["code"] == "Enter" and cl["Shift"]["code"] == "ShiftLeft"
         assert cl["Space"]["keyCode"] == 32 and cl["Digit1"]["keyCode"] == 49
-        assert cl["AltGraph"]["code"] == ("AltRight" if LAYOUTS[name]["hasAltGr"] else "AltGraph")
+        assert cl["AltGraph"]["code"] == ("AltRight" if {6, 7} & set(LAYOUTS[name]["rows"]) else "AltGraph")

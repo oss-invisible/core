@@ -57,7 +57,7 @@ def test_no_language_no_country_is_the_us_keyboard():
 def test_every_firefox_build_resolves_to_a_layout_with_keys():
     for build in sorted(_locale._FIREFOX_BUILDS):
         klid = layout_for([build])
-        assert klid in LAYOUTS and LAYOUTS[klid]["keys"], build
+        assert klid in LAYOUTS and LAYOUTS[klid]["rows"][0], build
         assert closure_for(klid)["Enter"]["code"] == "Enter", build
 
 

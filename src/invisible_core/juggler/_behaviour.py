@@ -507,8 +507,9 @@ _RIGHT_CODES = frozenset(
     + ["Key" + c for c in "YUIOPHJKLNM"])
 
 
-def _hand(ch: str, layout: str = "us") -> str:
-    """"L", "R" or "?" for the hand that types `ch` on the persona's keyboard.
+def _hand(ch: str, layout: str = "us", closure: Optional[dict] = None, first: bool = False) -> str:
+    """"L", "R" or "?" for the hand that types `ch` on the persona's keyboard (`closure`, when it is already built): the one of its
+    key, or with `first` of the first key it takes, its dead key when it has one.
 
     ⛔ BY PHYSICAL KEY. The character tables above are the US keyboard's; on
     any other layout they named the wrong hand (an Italian `ò` was "?", a
@@ -521,8 +522,9 @@ def _hand(ch: str, layout: str = "us") -> str:
             return "R"
         return "?"
     from .keyboard import closure_for
-    d = closure_for(layout).get(ch)
-    code = d.get("code") if d and len(ch) == 1 else None
+    closure = closure or closure_for(layout)
+    d = closure.get(ch, {})
+    code = (closure[d["before"]] if first and "before" in d else d).get("code")
     if code in _LEFT_CODES:
         return "L"
     if code in _RIGHT_CODES:
@@ -776,6 +778,8 @@ def plan_typing(text: str, persona: TypingPersona,
     obeys. That is the same division the cursor already uses, and it is what
     keeps one session's rhythm from being a property of the machine.
     """
+    from .keyboard import closure_for
+    closure = closure_for(layout)
     r = _rng(persona.seed, act, nonce)
     out: List[Tuple[float, float]] = []
     for i, ch in enumerate(text):
@@ -788,7 +792,7 @@ def plan_typing(text: str, persona: TypingPersona,
         if ch == nxt:
             gap *= persona.same_key_factor
         else:
-            a, b = _hand(ch, layout), _hand(nxt, layout)
+            a, b = _hand(ch, layout, closure), _hand(nxt, layout, closure, first=True)
             if a != "?" and b != "?":
                 gap *= (persona.alternate_hand_factor if a != b
                         else persona.same_hand_factor)

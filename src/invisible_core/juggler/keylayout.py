@@ -1,20 +1,11 @@
-"""The keyboard's base table: every key by DOM `code`, frozen data.
+"""The keys that type no character, the numpad's included: DOM `code` -> its fields, the same on every keyboard.
 
-The NON-PRINTABLE keys (Enter, arrows, modifiers, F-keys, numpad...) are taken
-from here as they are, the same on every layout. The PRINTABLE keys of every
-layout, the US one included, come from `keylayouts_windows.py`, generated on
-Windows by `scripts/gen_windows_keylayouts.py`: their entries here are
-overridden (`keyboard._layout_table`). Do not hand-edit.
-
-Each entry is indexed by `code` (the PHYSICAL key) and
-carries `keyCode`, the unshifted `key` and, where it exists,
-`shiftKey`. That is what `Page.dispatchKeyEvent` expects:
-four fields together, and a wrong one does not fail the
-action - it just lies in `event.keyCode`.
+The keys that type a character are the Windows keyboard's own (`keylayouts_windows.py`). Each entry carries `keyCode`, `key` and, on the
+numpad, `shiftKey`, what it types with Shift; `code` only where the DOM's is not the name Playwright gives the key.
 """
 from __future__ import annotations
 
-#: 111 entries, indexed by `code`.
+#: 63 keys.
 LAYOUT = {
     "AltGraph": {
         "key": "AltGraph",
@@ -49,49 +40,27 @@ LAYOUT = {
         "keyCode": 38
     },
     "AudioVolumeDown": {
+        "code": "VolumeDown",
         "key": "AudioVolumeDown",
-        "keyCode": 174
+        "keyCode": 182
     },
     "AudioVolumeMute": {
+        "code": "VolumeMute",
         "key": "AudioVolumeMute",
-        "keyCode": 173
+        "keyCode": 181
     },
     "AudioVolumeUp": {
+        "code": "VolumeUp",
         "key": "AudioVolumeUp",
-        "keyCode": 175
-    },
-    "Backquote": {
-        "key": "`",
-        "keyCode": 192,
-        "shiftKey": "~"
-    },
-    "Backslash": {
-        "key": "\\",
-        "keyCode": 220,
-        "shiftKey": "|"
+        "keyCode": 183
     },
     "Backspace": {
         "key": "Backspace",
         "keyCode": 8
     },
-    "BracketLeft": {
-        "key": "[",
-        "keyCode": 219,
-        "shiftKey": "{"
-    },
-    "BracketRight": {
-        "key": "]",
-        "keyCode": 221,
-        "shiftKey": "}"
-    },
     "CapsLock": {
         "key": "CapsLock",
         "keyCode": 20
-    },
-    "Comma": {
-        "key": ",",
-        "keyCode": 188,
-        "shiftKey": "<"
     },
     "ContextMenu": {
         "key": "ContextMenu",
@@ -113,56 +82,6 @@ LAYOUT = {
         "key": "Delete",
         "keyCode": 46
     },
-    "Digit0": {
-        "key": "0",
-        "keyCode": 48,
-        "shiftKey": ")"
-    },
-    "Digit1": {
-        "key": "1",
-        "keyCode": 49,
-        "shiftKey": "!"
-    },
-    "Digit2": {
-        "key": "2",
-        "keyCode": 50,
-        "shiftKey": "@"
-    },
-    "Digit3": {
-        "key": "3",
-        "keyCode": 51,
-        "shiftKey": "#"
-    },
-    "Digit4": {
-        "key": "4",
-        "keyCode": 52,
-        "shiftKey": "$"
-    },
-    "Digit5": {
-        "key": "5",
-        "keyCode": 53,
-        "shiftKey": "%"
-    },
-    "Digit6": {
-        "key": "6",
-        "keyCode": 54,
-        "shiftKey": "^"
-    },
-    "Digit7": {
-        "key": "7",
-        "keyCode": 55,
-        "shiftKey": "&"
-    },
-    "Digit8": {
-        "key": "8",
-        "keyCode": 56,
-        "shiftKey": "*"
-    },
-    "Digit9": {
-        "key": "9",
-        "keyCode": 57,
-        "shiftKey": "("
-    },
     "End": {
         "key": "End",
         "keyCode": 35
@@ -171,11 +90,6 @@ LAYOUT = {
         "key": "Enter",
         "keyCode": 13,
         "text": "\r"
-    },
-    "Equal": {
-        "key": "=",
-        "keyCode": 187,
-        "shiftKey": "+"
     },
     "Escape": {
         "key": "Escape",
@@ -237,136 +151,6 @@ LAYOUT = {
         "key": "Insert",
         "keyCode": 45
     },
-    "KeyA": {
-        "key": "a",
-        "keyCode": 65,
-        "shiftKey": "A"
-    },
-    "KeyB": {
-        "key": "b",
-        "keyCode": 66,
-        "shiftKey": "B"
-    },
-    "KeyC": {
-        "key": "c",
-        "keyCode": 67,
-        "shiftKey": "C"
-    },
-    "KeyD": {
-        "key": "d",
-        "keyCode": 68,
-        "shiftKey": "D"
-    },
-    "KeyE": {
-        "key": "e",
-        "keyCode": 69,
-        "shiftKey": "E"
-    },
-    "KeyF": {
-        "key": "f",
-        "keyCode": 70,
-        "shiftKey": "F"
-    },
-    "KeyG": {
-        "key": "g",
-        "keyCode": 71,
-        "shiftKey": "G"
-    },
-    "KeyH": {
-        "key": "h",
-        "keyCode": 72,
-        "shiftKey": "H"
-    },
-    "KeyI": {
-        "key": "i",
-        "keyCode": 73,
-        "shiftKey": "I"
-    },
-    "KeyJ": {
-        "key": "j",
-        "keyCode": 74,
-        "shiftKey": "J"
-    },
-    "KeyK": {
-        "key": "k",
-        "keyCode": 75,
-        "shiftKey": "K"
-    },
-    "KeyL": {
-        "key": "l",
-        "keyCode": 76,
-        "shiftKey": "L"
-    },
-    "KeyM": {
-        "key": "m",
-        "keyCode": 77,
-        "shiftKey": "M"
-    },
-    "KeyN": {
-        "key": "n",
-        "keyCode": 78,
-        "shiftKey": "N"
-    },
-    "KeyO": {
-        "key": "o",
-        "keyCode": 79,
-        "shiftKey": "O"
-    },
-    "KeyP": {
-        "key": "p",
-        "keyCode": 80,
-        "shiftKey": "P"
-    },
-    "KeyQ": {
-        "key": "q",
-        "keyCode": 81,
-        "shiftKey": "Q"
-    },
-    "KeyR": {
-        "key": "r",
-        "keyCode": 82,
-        "shiftKey": "R"
-    },
-    "KeyS": {
-        "key": "s",
-        "keyCode": 83,
-        "shiftKey": "S"
-    },
-    "KeyT": {
-        "key": "t",
-        "keyCode": 84,
-        "shiftKey": "T"
-    },
-    "KeyU": {
-        "key": "u",
-        "keyCode": 85,
-        "shiftKey": "U"
-    },
-    "KeyV": {
-        "key": "v",
-        "keyCode": 86,
-        "shiftKey": "V"
-    },
-    "KeyW": {
-        "key": "w",
-        "keyCode": 87,
-        "shiftKey": "W"
-    },
-    "KeyX": {
-        "key": "x",
-        "keyCode": 88,
-        "shiftKey": "X"
-    },
-    "KeyY": {
-        "key": "y",
-        "keyCode": 89,
-        "shiftKey": "Y"
-    },
-    "KeyZ": {
-        "key": "z",
-        "keyCode": 90,
-        "shiftKey": "Z"
-    },
     "MediaPlayPause": {
         "key": "MediaPlayPause",
         "keyCode": 179
@@ -389,11 +173,6 @@ LAYOUT = {
         "keyCode": 92,
         "location": 2
     },
-    "Minus": {
-        "key": "-",
-        "keyCode": 189,
-        "shiftKey": "_"
-    },
     "NumLock": {
         "key": "NumLock",
         "keyCode": 144
@@ -402,71 +181,61 @@ LAYOUT = {
         "key": "Insert",
         "keyCode": 45,
         "location": 3,
-        "shiftKey": "0",
-        "shiftKeyCode": 96
+        "shiftKey": "0"
     },
     "Numpad1": {
         "key": "End",
         "keyCode": 35,
         "location": 3,
-        "shiftKey": "1",
-        "shiftKeyCode": 97
+        "shiftKey": "1"
     },
     "Numpad2": {
         "key": "ArrowDown",
         "keyCode": 40,
         "location": 3,
-        "shiftKey": "2",
-        "shiftKeyCode": 98
+        "shiftKey": "2"
     },
     "Numpad3": {
         "key": "PageDown",
         "keyCode": 34,
         "location": 3,
-        "shiftKey": "3",
-        "shiftKeyCode": 99
+        "shiftKey": "3"
     },
     "Numpad4": {
         "key": "ArrowLeft",
         "keyCode": 37,
         "location": 3,
-        "shiftKey": "4",
-        "shiftKeyCode": 100
+        "shiftKey": "4"
     },
     "Numpad5": {
         "key": "Clear",
         "keyCode": 12,
         "location": 3,
-        "shiftKey": "5",
-        "shiftKeyCode": 101
+        "shiftKey": "5"
     },
     "Numpad6": {
         "key": "ArrowRight",
         "keyCode": 39,
         "location": 3,
-        "shiftKey": "6",
-        "shiftKeyCode": 102
+        "shiftKey": "6"
     },
     "Numpad7": {
         "key": "Home",
         "keyCode": 36,
         "location": 3,
-        "shiftKey": "7",
-        "shiftKeyCode": 103
+        "shiftKey": "7"
     },
     "Numpad8": {
         "key": "ArrowUp",
         "keyCode": 38,
         "location": 3,
-        "shiftKey": "8",
-        "shiftKeyCode": 104
+        "shiftKey": "8"
     },
     "Numpad9": {
         "key": "PageUp",
         "keyCode": 33,
         "location": 3,
-        "shiftKey": "9",
-        "shiftKeyCode": 105
+        "shiftKey": "9"
     },
     "NumpadAdd": {
         "key": "+",
@@ -474,11 +243,10 @@ LAYOUT = {
         "location": 3
     },
     "NumpadDecimal": {
-        "key": chr(0),
+        "key": "Delete",
         "keyCode": 46,
         "location": 3,
-        "shiftKey": ".",
-        "shiftKeyCode": 110
+        "shiftKey": "."
     },
     "NumpadDivide": {
         "key": "/",
@@ -513,28 +281,13 @@ LAYOUT = {
         "key": "Pause",
         "keyCode": 19
     },
-    "Period": {
-        "key": ".",
-        "keyCode": 190,
-        "shiftKey": ">"
-    },
     "PrintScreen": {
         "key": "PrintScreen",
         "keyCode": 44
     },
-    "Quote": {
-        "key": "'",
-        "keyCode": 222,
-        "shiftKey": "\""
-    },
     "ScrollLock": {
         "key": "ScrollLock",
         "keyCode": 145
-    },
-    "Semicolon": {
-        "key": ";",
-        "keyCode": 186,
-        "shiftKey": ":"
     },
     "ShiftLeft": {
         "key": "Shift",
@@ -548,22 +301,8 @@ LAYOUT = {
         "keyCodeWithoutLocation": 16,
         "location": 2
     },
-    "Slash": {
-        "key": "/",
-        "keyCode": 191,
-        "shiftKey": "?"
-    },
-    "Space": {
-        "key": " ",
-        "keyCode": 32
-    },
     "Tab": {
         "key": "Tab",
         "keyCode": 9
     }
 }
-
-#: unshifted `key` -> `code`. Used for `press("a")` and for
-#: typing: a character is looked up here first, then among
-#: the shifted ones.
-BY_KEY = {v["key"]: k for k, v in LAYOUT.items() if "key" in v}

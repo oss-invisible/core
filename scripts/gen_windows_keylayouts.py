@@ -88,6 +88,12 @@ OEM_VKS = set(FALLBACK_KEYCODE) | {VK_ABNT_C2}
 VK_SPACE = 0x20
 WCH_NONE, WCH_DEAD, WCH_LGTR = 0xF000, 0xF001, 0xF002
 SHIFT, CTRL, ALT = 1, 2, 4
+CAPLOK, SGCAPS, CAPLOKALTGR = 1, 2, 4
+DKF_DEAD = 1
+#: The bit of a row typed with CapsLock on, beside the three of the modifier keys.
+CAPSLOCK = 8
+#: The order of the keys in a row: the keys of a US keyboard by name, then the four it does not have.
+CODES = sorted(PRINTABLE_SCANCODES.values(), key=lambda code: (code.startswith("Intl") or code == "NumpadComma", code))
 
 #: Languages whose default profile is an IME: the keyboard Latin text is typed on.
 IME_BASE = {"ja": "00000411", "ko": "00000412", "zh": "00000409", "vi": "00000409",
@@ -483,6 +489,7 @@ class _PE:
 
     def u8(self, o): return self.d[o]
     def u16(self, o): return struct.unpack_from("<H", self.d, o)[0]
+    def u32(self, o): return struct.unpack_from("<I", self.d, o)[0]
     def u64(self, o): return struct.unpack_from("<Q", self.d, o)[0]
 
     def export(self, name: str) -> int:
@@ -498,7 +505,8 @@ class _PE:
 
 
 def read_kbdtables(data: bytes) -> dict:
-    """KBDTABLES of one layout file: modifier columns, scan code -> VK, VK -> characters."""
+    """KBDTABLES of one layout file: modifier columns, scan code -> VK, VK -> its rows (attributes, characters, dead
+    characters), the ligatures and the dead-key combinations."""
     pe = _PE(data)
     f = pe.export("KbdLayerDescriptor")
     fo = pe.off(f)
@@ -511,17 +519,34 @@ def read_kbdtables(data: bytes) -> dict:
     mod_number = [pe.u8(m + 10 + i) for i in range(max_bits + 1)]
     vsc, max_vsc = pe.va(pe.u64(t + 0x30)), pe.u8(t + 0x38)
     sc_to_vk = {sc: pe.u16(vsc + 2 * sc) & 0xFF for sc in range(max_vsc)}
-    chars = {}
+    rows, above = {}, None
     o = pe.va(pe.u64(t + 8))
     while pe.u64(o):
         r, n, cb = pe.va(pe.u64(o)), pe.u8(o + 8), pe.u8(o + 9)
         while pe.u8(r):
-            vk = pe.u8(r)
-            if vk != 0xFF:  # 0xFF rows carry the dead characters of the row above
-                chars[vk] = [pe.u16(r + 2 + 2 * i) for i in range(n)]
+            vk, words = pe.u8(r), [pe.u16(r + 2 + 2 * i) for i in range(n)]
+            if vk == 0xFF:  # the dead characters of the row above
+                above[2] = words
+            else:  # a second row of the same key is what CapsLock types on it (SGCAPS)
+                above = [pe.u8(r + 1), words, []]
+                rows.setdefault(vk, []).append(above)
             r += cb
         o += 16
-    return {"mod_number": mod_number, "sc_to_vk": sc_to_vk, "chars": chars}
+    ligatures = {}
+    if pe.u64(t + 0x58):
+        r, size = pe.va(pe.u64(t + 0x58)), pe.u8(t + 0x55)
+        while pe.u8(r):
+            units = [pe.u16(r + 4 + 2 * i) for i in range((size - 4) // 2)]
+            ligatures[pe.u8(r), pe.u16(r + 2)] = "".join(chr(w) for w in units if w != WCH_NONE)
+            r += size
+    combinations = []
+    if pe.u64(t + 0x10):
+        r = pe.va(pe.u64(t + 0x10))
+        while pe.u32(r):
+            combinations.append((chr(pe.u16(r + 2)), chr(pe.u16(r)), chr(pe.u16(r + 4)), pe.u16(r + 6)))
+            r += 8
+    return {"mod_number": mod_number, "sc_to_vk": sc_to_vk, "rows": rows, "ligatures": ligatures,
+            "combinations": combinations}
 
 
 def _column(mod_number, bits: int) -> int:
@@ -550,38 +575,56 @@ def _keycode(vk: int, unshifted: str, shifted: str) -> int:
     return FALLBACK_KEYCODE.get(vk, 0)
 
 
+def _cell(kb: dict, vk: int, row: list, bits: int) -> str:
+    """What one row of the file types with these modifier keys down: "" for nothing or a control character, a NUL before the character of
+    a dead key."""
+    _attributes, words, dead_words = row
+    c = _column(kb["mod_number"], bits)
+    w = words[c] if c != 0x0F and c < len(words) else WCH_NONE
+    if w == WCH_DEAD:
+        return "\0" + chr(dead_words[c])
+    if w == WCH_LGTR:
+        return kb["ligatures"][vk, c]
+    return "" if w == WCH_NONE or w < 0x20 or w == 0x7F else chr(w)
+
+
+def _on_capslock(kb: dict, vk: int, rows: list, bits: int) -> str:
+    """The same with CapsLock on: Shift turned over on the keys that say so, the second row of an SGCAPS key. With no second row Windows
+    types the capital of the unshifted character, and on a dead key the character itself."""
+    if rows[0][0] & SGCAPS and not bits & ALT:
+        cell = _cell(kb, vk, rows[-1], bits)
+        if len(rows) == 1:
+            cell = cell[1:] if cell[:1] == "\0" else cell if bits else cell.upper()
+        return cell
+    return _cell(kb, vk, rows[0], bits ^ bool(rows[0][0] & (CAPLOKALTGR if bits & ALT else CAPLOK)))
+
+
 def layout_from_bytes(data: bytes) -> dict:
     kb = read_kbdtables(data)
-    mn = kb["mod_number"]
-    cols = {"key": _column(mn, 0), "shiftKey": _column(mn, SHIFT),
-            "altGrKey": _column(mn, CTRL | ALT), "shiftAltGrKey": _column(mn, SHIFT | CTRL | ALT)}
-    keys, has_altgr = {}, False
-    for sc, code in sorted(PRINTABLE_SCANCODES.items(), key=lambda kv: kv[1]):
-        vk = kb["sc_to_vk"].get(sc)
-        if not vk or vk not in kb["chars"]:
-            continue
-        row = kb["chars"][vk]
-        levels, dead = {}, False
-        for name, c in cols.items():
-            w = row[c] if c != 0x0F and c < len(row) else WCH_NONE
-            if w == WCH_DEAD:
-                dead, levels[name] = True, None
-            elif w in (WCH_NONE, WCH_LGTR) or w < 0x20 or w == 0x7F:
-                levels[name] = ""
-            else:
-                levels[name] = chr(w)
-        if not dead and not any(levels.values()):
-            continue
-        e = {"keyCode": _keycode(vk, levels["key"] or "", levels["shiftKey"] or "")}
-        for name, ch in levels.items():
-            if ch:
-                e[name] = ch
-        if "altGrKey" in e or "shiftAltGrKey" in e:
-            has_altgr = True
-        if dead:
-            e["dead"] = True
-        keys[code] = e
-    return {"hasAltGr": has_altgr, "keys": keys}
+    vk_of = {code: kb["sc_to_vk"].get(sc) for sc, code in PRINTABLE_SCANCODES.items()}
+
+    def row(bits, cell=_cell):
+        def of(vk):
+            typed = kb["rows"].get(vk)
+            return (cell(kb, vk, typed[0], bits) if cell is _cell else cell(kb, vk, typed, bits)) if typed else ""
+        return [of(vk_of[code]) for code in CODES]
+
+    rows = {bits: row(bits) for bits in (0, SHIFT, CTRL, SHIFT | CTRL, CTRL | ALT, SHIFT | CTRL | ALT)}
+    rows.update({CAPSLOCK | bits: row(bits, _on_capslock) for bits in (0, SHIFT, CTRL | ALT, SHIFT | CTRL | ALT)})
+    # Every key of the keyboard is there, also where its file types nothing; the three a US keyboard does not have, when they type.
+    here = [vk_of[code] and (code not in ("IntlRo", "IntlYen", "NumpadComma") or any(r[i] for r in rows.values()))
+            for i, code in enumerate(CODES)]
+    key_codes = [_keycode(vk_of[code], rows[0][i].lstrip("\0"), rows[SHIFT][i].lstrip("\0")) if here[i] else 0
+                 for i, code in enumerate(CODES)]
+    # A row that says nothing of its own is left out: with Control or AltGr what the key types without them, with CapsLock the row without it.
+    for bits in sorted(rows, reverse=True):
+        without = rows[bits & 7] if bits & CAPSLOCK else [cell.lstrip("\0") for cell in rows[bits & SHIFT]]
+        if bits > SHIFT and all(cell == other or not cell and not bits & CAPSLOCK for cell, other in zip(rows[bits], without)):
+            del rows[bits]
+    accents = {}
+    for dead, base, made, flags in kb["combinations"]:
+        accents[dead] = accents.get(dead, "") + base + "\0" * (flags & DKF_DEAD) + made
+    return {"keyCodes": " ".join(map(str, key_codes)), "rows": {bits: "\t".join(r) for bits, r in rows.items()}, "accents": accents}
 
 
 # ── which keyboard for which language and region ───────────────────────────
@@ -659,16 +702,18 @@ def render(b: dict) -> str:
         "`python scripts/gen_windows_keylayouts.py` from the bytes of the pinned\n"
         "layout files and locale.nls of Windows 11 26H2, build 26300.9711 (26100 base);\n"
         "do not hand-edit.\n\n"
-        "LAYOUTS: KLID -> {hasAltGr, keys: DOM code -> keyCode, key, shiftKey, altGrKey,\n"
-        "shiftAltGrKey, dead}. LOCALE_KEYBOARDS: locale name -> [[LANGID, KLID], ...], the\n"
-        "keyboards Windows installs with it, in its order. LOCALE_KLID: locale name -> the\n"
-        "first of them.\n"
+        "LAYOUTS: KLID -> keyCodes, the DOM keyCode of each key in the order of CODES (0: a key this keyboard does not have); rows, what\n"
+        "the keys type, TAB between them, for the modifiers held: 1 Shift, 2 Control, 6 AltGr, 8 CapsLock on, added up. An empty place types\n"
+        "nothing, a NUL comes before the character of a dead key, and a row that is not there says what the row without Control, AltGr or\n"
+        "CapsLock says; accents, for each dead character, the characters it is put on, each followed by what comes out. LOCALE_KEYBOARDS:\n"
+        "locale name -> [[LANGID, KLID], ...], the keyboards Windows installs with it, in its order. LOCALE_KLID: locale name -> the first\n"
+        "of them.\n"
         '"""\n'
         "from __future__ import annotations\n\n"
         "#: %d layouts.\nLAYOUT_NAMES = %s\n\nLOCALE_KLID = %s\n\nLOCALE_KEYBOARDS = %s\n\n"
-        "LAYOUTS = %s\n"
+        "CODES = %s\n\nLAYOUTS = %s\n"
         % (len(b["layouts"]), lit(b["names"]), lit(b["first"]), lit(b["profiles"]),
-           lit(b["layouts"])))
+           lit(" ".join(CODES)), lit(b["layouts"])))
 
 
 def main() -> int:
