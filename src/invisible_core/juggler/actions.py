@@ -45,8 +45,10 @@ from .keyboard import BUTTON_MASK, Keyboard
 #: them. `stable` is the most expensive (waits two frames) and comes first
 #: because it is also the one that most often isn't true yet.
 ACTION_STATES = ["visible", "stable", "enabled"]
-#: What `Page.scrollIntoViewIfNeeded` says of a node the page has taken away, and the reason the loop gives for it.
+#: What the engine says of a node the page has taken away (`Page.scrollIntoViewIfNeeded` of one out of its document, any call
+#: of one whose document was left), and the reason the loop gives for it.
 _NODE_GONE = ((NODE_DETACHED, "the node detached while I was using it"),
+              (NODE_UNKNOWN, "the node detached while I was using it"),
               ("Node does not have a layout object", "the element has no quad (it isn't visible)"))
 
 
@@ -646,13 +648,13 @@ class Actions:
                     raise
                 reason = "the page did not answer in time (%s)" % e
             except ProtocolError as e:
-                # ⛔ THE PAGE TOOK THE NODE AWAY BETWEEN ITS QUAD AND THE SCROLL, and the engine refuses the scroll with one of two
-                # sentences (`_NODE_GONE`). It is "notconnected" and "no quad" again, said by the engine: a page that draws its
-                # list again and again does it at any moment, and the scroll is asked on every turn. Playwright's server reads the
-                # same two sentences as `error:notconnected` and `error:notvisible`. Any other refusal is the caller's, and so are
-                # these two for a client that tries once: Selenium's stale element is the engine's sentence.
+                # ⛔ THE PAGE TOOK THE NODE AWAY IN THE MIDDLE OF THE TURN, and the engine refuses the next command on it with one of
+                # the sentences of `_NODE_GONE`. It is "notconnected" and "no quad" again, said by the engine: a page that draws
+                # its list, or loads its frame, again and again does it at any moment. Playwright's server starts over on the same.
+                # Any other refusal is the caller's, and so are these for a handle whose node is gone, which is not looked for
+                # again, and for a client that tries once: Selenium's stale element is the engine's sentence.
                 gone = next((said for text, said in _NODE_GONE if text in str(e)), None)
-                if acting or once or gone is None or (element_id is not None and NODE_DETACHED in str(e)):
+                if acting or once or gone is None or (element_id is not None and "detached" in gone):
                     raise
                 reason = gone
             except WrongHitTarget as e:

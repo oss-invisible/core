@@ -252,6 +252,17 @@ def test_a_handle_the_engine_will_not_scroll_because_it_is_detached_is_told_at_o
     assert page.state_turns == 1
 
 
+def test_a_handle_the_engine_no_longer_knows_is_told_at_the_first_turn():
+    """Its document has been left: a handle is not looked for again, and the caller gets the engine's sentence to translate."""
+    def refuse(rect):
+        raise ProtocolError("Protocol error (Page.scrollIntoViewIfNeeded): Cannot find object with id = id-7")
+
+    page = _Page(scroll=refuse)
+    with pytest.raises(ProtocolError, match="Cannot find object with id"):
+        _actions(page).press("#e", "a", element_id="old")
+    assert page.state_turns == 1
+
+
 def test_a_forced_handle_with_no_quad_asks_the_engine_and_is_told_it_is_detached():
     """`force` runs no check, so nothing else would say the node left."""
     asked = []

@@ -237,10 +237,12 @@ def _pointed(box, resolver):
     return Actions(box, S, _Lifecycle(), resolver, acts=PageActs(1))
 
 
-GONE = ("Node is detached from document", "Node does not have a layout object")
+#: What the engine says of a node the page has taken away: two refusals of the scroll, and the one of any call that asks for an
+#: object of a document that has been left.
+GONE = ("Node is detached from document", "Node does not have a layout object", "Cannot find object with id = id-7")
 
 
-@pytest.mark.parametrize("sentence", GONE, ids=("detached", "no-box"))
+@pytest.mark.parametrize("sentence", GONE, ids=("detached", "no-box", "unknown"))
 def test_the_action_loop_starts_over_when_the_page_takes_the_node_away_before_the_scroll(sentence):
     """A page that draws its list again puts a new node in the place of the one whose box was just read. The scroll is asked of the engine
     on every turn, so the refusal can come to any click."""
@@ -250,7 +252,7 @@ def test_the_action_loop_starts_over_when_the_page_takes_the_node_away_before_th
     assert acted == [(20.0, 5.0)]
 
 
-@pytest.mark.parametrize("sentence", GONE, ids=("detached", "no-box"))
+@pytest.mark.parametrize("sentence", GONE, ids=("detached", "no-box", "unknown"))
 def test_a_client_that_tries_once_gets_the_engines_sentence_for_a_node_that_is_gone(sentence):
     """Selenium turns that sentence into its stale element."""
     actions = _pointed(_Box(), _Scroller(sentence))
