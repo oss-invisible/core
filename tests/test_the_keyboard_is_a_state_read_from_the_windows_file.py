@@ -19,7 +19,7 @@ AR, IU, BG = "0401:00000401", "045d:0001045D;0409:00000409", "0402:00030402"
 
 class _Fake:
     def __init__(self, fails_on=None):
-        self.events, self.texts, self.at, self.fails_on = [], [], [], fails_on
+        self.events, self.texts, self.at, self.sent, self.fails_on = [], [], [], [], fails_on
 
     def send(self, method, params, **kw):
         if self.fails_on and params.get("key") == self.fails_on:
@@ -27,6 +27,8 @@ class _Fake:
             raise RuntimeError("the page did not answer")
         if params.get("type") == "keydown":
             self.texts.append((params["code"], params["text"]))
+        if "type" in params:
+            self.sent.append("-+"[params["type"] == "keydown"] + params["code"] + " again" * bool(params["repeat"]))
         self.at.append(params.get("at"))
         self.events.append(("insert", params["text"], "") if method == "Page.insertText"
                            else (params["type"], params["key"], params["code"]))
@@ -124,9 +126,24 @@ def test_the_text_asked_is_the_text_typed_with_capslock_on():
     assert _keys(events) == ["CapsLock", "Shift", "a"] and kb.caps and not kb.modifiers
 
 
-def test_a_character_that_wants_capslock_off_while_a_finger_holds_it_is_put_in_as_text():
-    events, kb = _run(BG, ("down", "CapsLock"), ("type", "ь"), ("up", "CapsLock"))
-    assert events == [("keydown", "CapsLock", "CapsLock"), ("insert", "ь", ""), ("keyup", "CapsLock", "CapsLock")], events
+def test_a_finger_on_capslock_lifts_and_presses_it_again_for_a_character_of_the_other_side():
+    events, kb = _run(BG, ("down", "CapsLock"), ("type", "ь"))
+    assert events[1:] == [("keyup", "CapsLock", "CapsLock"), ("keydown", "CapsLock", "CapsLock"), ("keydown", "ь", "KeyA"), ("keyup", "ь", "KeyA"),
+                          ("keyup", "CapsLock", "CapsLock"), ("keydown", "CapsLock", "CapsLock")], events
+    assert kb.caps and kb.pressed == {"CapsLock"}
+
+
+@pytest.mark.parametrize("verb", ["type", "press"])
+def test_a_text_asked_for_does_not_compose_with_an_accent_left_waiting(verb):
+    """A character is a text, a `code` is a key: the `e` asked for is an `e`, the key of `e` is `é`."""
+    for text in ("in@x",) if verb == "type" else "in@x":
+        c = _Fake()
+        kb = Keyboard(c, "S", None, acts=PageActs(1), layout=ES)
+        kb.press("Quote")
+        getattr(kb, verb)(text)
+        assert [text for _code, text in c.texts if text] == list(text), c.events
+    events, _ = _run(ES, ("press", "Quote"), ("press", "KeyE"))
+    assert _keys(events) == ["Dead", "é"]
 
 
 def test_capslock_turned_for_a_command_that_fails_is_turned_back():
@@ -151,15 +168,62 @@ def test_altgr_is_the_two_keys_windows_makes_of_it():
     assert c.texts == [("ControlLeft", ""), ("AltRight", ""), ("KeyQ", "@")]
 
 
-def test_the_control_of_altgr_does_not_count_and_a_control_held_by_the_caller_is_not_lifted():
+# The kernel of Windows (`xxxAltGr`, win32kbase.sys 10.0.26100.10248): down, the left Control unless a finger is on a Control; up, unless one is on
+# the left Control. It reads the fingers (`gafRawKeyState`), where its own Control is not.
+@pytest.mark.parametrize("acts, sent", [
+    ([("down", "AltGraph"), ("down", "AltGraph"), ("up", "AltGraph")],
+     ["+ControlLeft", "+AltRight", "+ControlLeft again", "+AltRight again", "-ControlLeft", "-AltRight"]),
+    ([("down", "Control"), ("press", "@"), ("up", "Control")], ["+ControlLeft", "+AltRight", "+KeyQ", "-KeyQ", "-AltRight", "-ControlLeft"]),
+    ([("down", "ControlRight"), ("press", "@"), ("up", "ControlRight")],
+     ["+ControlRight", "+AltRight", "+KeyQ", "-KeyQ", "-ControlLeft", "-AltRight", "-ControlRight"]),
+    ([("down", "AltGraph"), ("down", "Control"), ("up", "AltGraph"), ("press", "KeyA"), ("up", "Control")],
+     ["+ControlLeft", "+AltRight", "+ControlLeft again", "-AltRight", "+KeyA", "-KeyA", "-ControlLeft"]),
+])
+def test_the_control_of_altgr_is_an_event_of_altgr_and_no_finger_s(acts, sent):
+    c = _Fake()
+    kb = Keyboard(c, "S", None, acts=PageActs(1), layout=DE)
+    for verb, key in acts:
+        getattr(kb, verb)(key)
+    assert c.sent == sent and not kb.pressed
+
+
+@pytest.mark.parametrize("names, during", [([], []), (["Shift"], ["ShiftLeft"]), (["Control"], ["ControlLeft"])])
+def test_an_action_s_modifiers_touch_no_key_of_an_altgr_the_caller_holds(names, during):
     c = _Fake()
     kb = Keyboard(c, "S", None, acts=PageActs(1), layout=DE)
     kb.down("AltGraph")
-    assert kb.modifier_mask() == 0, "a click made meanwhile reads no ctrlKey"
-    kb.up("AltGraph")
-    events, kb = _run(DE, ("down", "Control"), ("press", "@"))
-    assert _keys(events) == ["Control", "AltGraph", "@"] and _keys(events, "keyup") == ["@", "AltGraph"]
-    assert kb.modifiers == {"Control"} and kb.modifier_mask() == 2
+    del c.sent[:]
+    with kb.modifiers_held(names):
+        assert kb.modifier_mask() == (4 if names == ["Shift"] else 0), "with AltGr down a click reads no ctrlKey and no altKey"
+    assert [key.split()[0] for key in c.sent] == ["+" + key for key in during] + ["-" + key for key in during]
+    assert kb.pressed == {"AltRight"}
+
+
+@pytest.mark.parametrize("held, text, page", [
+    ("Shift", "in@x", "IN@X"),     # as in Playwright a character of the plain level is its capital; the finger lifts for the @, which Shift would lose
+    ("AltGraph", "en@x", "en@x"),  # AltGr and the key of e are the euro: the finger lifts for what is not on AltGr
+])
+def test_a_text_comes_out_whatever_the_caller_s_fingers_are_on(held, text, page):
+    c = _Fake()
+    kb = Keyboard(c, "S", None, acts=PageActs(1), layout=DE)
+    kb.down(held)
+    kb.type(text)
+    assert "".join(text for _code, text in c.texts) == page and kb.modifiers == {held}
+
+
+def test_altgr_with_the_key_of_a_character_is_what_the_file_gives_the_two():
+    events, kb = _run(DE, ("press", "AltGraph+e"))
+    assert _keys(events) == ["Control", "AltGraph", "€"] and not kb.pressed
+
+
+def test_a_shortcut_leaves_the_control_the_caller_holds_and_a_bad_name_sends_nothing():
+    events, kb = _run("us", ("down", "Control"), ("press", "Control+c"))
+    assert events == [("keydown", "Control", "ControlLeft"), ("keydown", "c", "KeyC"), ("keyup", "c", "KeyC")] and kb.modifiers == {"Control"}
+    c = _Fake()
+    kb = Keyboard(c, "S", None, acts=PageActs(1))
+    with pytest.raises(UnknownKey):
+        kb.press("Control+NoSuchKey+a")
+    assert not c.events and not kb.pressed
 
 
 @pytest.mark.parametrize("key, text", [("Control+Alt+KeyQ", "@"), ("Control+Alt+KeyK", ""), ("Control+KeyQ", ""), ("Alt+KeyQ", "")])

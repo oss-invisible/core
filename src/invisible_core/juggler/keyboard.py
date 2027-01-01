@@ -239,7 +239,8 @@ def closure_for(layout: str, caps: bool = False) -> dict:
             for d in keys:
                 typed = _typed(d["types"], bits)
                 if len(typed.lstrip("\0")) == 1:
-                    out.setdefault(typed, dict(d, key=typed, bits=bits, needs_shift=bool(bits & 1)))
+                    row = bits & 7 if typed == _typed(d["types"], bits & 7) else bits  # CapsLock is in it only where it counts
+                    out.setdefault(typed, dict(d, key=typed, bits=row, needs_shift=bool(bits & 1)))
     def composed():
         levels = dict(out)
         for (dead, base), made in _accents(layout).items():
@@ -291,10 +292,12 @@ class Keyboard:
                  latency=None, layout="us"):
         self.c = connection
         self.session = session
-        self.modifiers: set = set()
-        #: The keys down: `code` -> (the name it was pressed by, the modifiers pressed for it with how long each stays after it, the key).
-        #: The release of a name is the release of its key, whatever is active or held by then (F629).
+        #: The keys a finger is on: `code` -> (the name it was pressed by, the modifiers pressed for it with how long each stays after it,
+        #: the key). The release of a name is the release of its key, whatever is active or held by then (F629).
+        #: ⛔ AND THE KEYS THE PAGE SEES DOWN ARE `_seen`. Windows keeps the two apart as well (`gafRawKeyState` and `gafAsyncKeyState`,
+        #: win32kbase): the left Control of AltGr is no finger's, it is an event of the AltGr key (`_send`).
         self._held: dict = {}
+        self._seen: set = set()
         self.pressed = self._held.keys()
         #: CapsLock, and whether it was turned over for a character: it goes back at the end of the command (`_stroking`).
         self.caps = self._turned = False
@@ -396,6 +399,17 @@ class Keyboard:
         return self._built[board, caps]
 
     @property
+    def _fingers(self) -> dict:
+        """`code` -> the key a finger is on, as the active keyboard has it: the right Alt is AltGr on a keyboard that has one. An AltGr stays
+        one, or its left Control would never come up."""
+        return {code: d if "with" in d else self._closure.get(code, d) for code, (_name, _holds, d) in self._held.items()}
+
+    @property
+    def modifiers(self) -> set:
+        """The modifiers a finger is on. One stays while any of its keys is down, as `GetKeyState` has one Shift for the two."""
+        return {d["key"] for d in self._fingers.values()} & set(MODIFIERS)
+
+    @property
     def _closure(self) -> dict:
         return self._board(self._active, self.caps)
 
@@ -427,18 +441,19 @@ class Keyboard:
         Windows switches once both are up, and the page sees both keys
         (widget/windows hands every key message it gets to the page)."""
         lead_ms, lag_ms = self._plan_shift(1)[0]
-        # A finger already on one of the two does not press it again, nor lift it: the caller's key comes up when the caller says.
-        own_first, own_shift = first not in self._held, "ShiftLeft" not in self._held
-        if own_first:
-            self.down(first)
-            self._hold(lead_ms)
-        if own_shift:
-            self.down("ShiftLeft")
-            self._hold(self._dwell_ms())
-            self.up("ShiftLeft")
-            self._hold(lag_ms)
-        if own_first:
-            self.up(first)
+        was = first in self._held, "ShiftLeft" in self._held
+        for code, down, ms in ((first, True, lead_ms), ("ShiftLeft", True, self._dwell_ms()), ("ShiftLeft", was[1], lag_ms), (first, was[0], None)):
+            self._put(code, down, ms)
+
+    def _put(self, code: str, down: bool, ms: Optional[float] = None) -> None:
+        """This key goes down, or comes up, and the next event is `ms` later; nothing when it is so already.
+
+        ⛔ WHAT THE HAND NEEDS OTHERWISE IT PUTS, AND THEN PUTS BACK AS THE CALLER HAD IT: Shift and AltGr for a character, CapsLock, the
+        keys of an action, the two that change keyboard. A key the caller's finger is on is pressed by nobody else."""
+        if (code in self._held) != down:
+            (self.down if down else self.up)(code)
+            if ms is not None:
+                self._hold(ms)
 
     def _steps(self, board: int, active: int, current: dict) -> tuple:
         """(Alt+Shift presses, Ctrl+Shift presses) from `active` to `board`, and
@@ -478,8 +493,7 @@ class Keyboard:
         ⛔ A LETTER UNDER CONTROL OR META IS ITS OWN KEY, CAPITAL OR NOT, AND NO SHIFT IS HELD FOR IT. `press("Control+A")` is Control+A,
         not Control+Shift+A: with the Shift of B270 `Control+A` did not select all and `Control+C` did not copy, on every field of every
         page. `Control+Shift+A` is still what it says. Only A-Z, whatever keyboard is active (F618); a symbol keeps its Shift.
-        ⛔ A CHARACTER THAT TAKES A DEAD KEY IS TYPED WITH FREE HANDS: under a modifier the dead key would be another one.
-        ⛔ A CHARACTER THAT WANTS CAPSLOCK THE OTHER WAY WHILE THE CALLER'S FINGER IS ON IT HAS NO KEY: nobody else can press it."""
+        ⛔ A CHARACTER THAT TAKES A DEAD KEY IS TYPED WITH FREE HANDS: under a modifier the dead key would be another one."""
         caps = self.caps if caps is None else caps
         held = _counting(held)
         letter = len(name) == 1 and name.isascii() and name.isalpha() and "Shift" not in held and held & {"Control", "Meta"}
@@ -488,18 +502,12 @@ class Keyboard:
         d = self._board(board, caps)[name] if board is not None else None
         if d is None or "before" in d and held:
             return None, None
-        d = self._board(board, caps)[d["code"]] if letter else d
-        if "CapsLock" in self._held and self._caps_after(board, d, caps)[0]:
-            return None, None
-        return board, d
+        return board, self._board(board, caps)[d["code"]] if letter else d
 
-    def _caps_after(self, board: int, d: dict, caps: bool) -> tuple:
-        """(whether CapsLock is turned at all, how it stands) once `d` of keyboard `board` is typed with it as `caps`: its dead key
-        first, then the key."""
-        dead = "before" in d and _turns(self._board(board, caps)[d["before"]], caps)
-        caps ^= dead
-        key = _turns(d, caps)
-        return dead or key, caps ^ key
+    def _caps_after(self, board: int, d: dict, caps: bool) -> bool:
+        """How CapsLock stands once `d` of keyboard `board` is typed with it as `caps`: its dead key first, then the key."""
+        caps ^= "before" in d and _turns(self._board(board, caps)[d["before"]], caps)
+        return caps ^ _turns(d, caps)
 
     def _key(self, name: str, held) -> dict:
         """The key a hand presses for `name`, with its keyboard made the active one."""
@@ -525,6 +533,7 @@ class Keyboard:
         held, types = _counting(self.modifiers), d["types"]
         side = ("Shift" in held) + 8 * self.caps
         altgr = "AltGraph" in held or {"Alt", "Control"} <= held
+        shortcut = "Meta" in held or "Control" in held and not altgr
         cell = _typed(types, side + (6 if altgr else 2 * ("Control" in held)))
         typed = cell or _typed(types, side).lstrip("\0")
         writes = "Meta" not in held and (not held & {"Alt", "Control"} or altgr and bool(cell))
@@ -537,8 +546,9 @@ class Keyboard:
         if accent and (typed or control):
             # A key with a character keeps it under Control or Meta, and the accent is spent: a shortcut is matched by that character, and
             # the engine has no other to match (F627).
-            if control or not held & {"Control", "Meta"}:
-                both = accent + typed.lstrip("\0")
+            typed = typed.lstrip("\0")
+            if control or not shortcut:
+                both = accent + typed
                 typed = _accents(self.layout).get(both[:2], both[:2]) + both[2:]
             if down:
                 self._accent = ("", "")
@@ -579,45 +589,31 @@ class Keyboard:
             if key not in ACTION_MODIFIERS:
                 raise ValueError("Unknown modifier %s" % name)
             wanted.add(key)
-        before = self._modifier_codes()
-        target = {key: before.get(key) or [key] for key in ACTION_MODIFIERS if key in wanted}
-        lead_ms, lag_ms = self._plan_shift(1)[0] if target != before else (0.0, 0.0)
+        fingers = lambda: {code: d["key"] for code, d in self._fingers.items() if d["key"] in ACTION_MODIFIERS}  # noqa: E731
+        before = fingers()
+        target = {code for code, key in before.items() if key in wanted} | {key + "Left" for key in wanted - set(before.values())}
+        lead_ms, lag_ms = self._plan_shift(1)[0] if target != before.keys() else (0.0, 0.0)
         try:
-            self._turn_modifiers(target, after_ms=lead_ms)
+            self._turn_modifiers(target ^ before.keys(), after_ms=lead_ms)
             yield
         except BaseException:
             # What failed is the error the caller gets; a page that is gone has no key left to release.
             with contextlib.suppress(Exception):
-                self._turn_modifiers(before, before_ms=lag_ms)
+                self._turn_modifiers(fingers().keys() ^ before.keys(), before_ms=lag_ms)
             raise
-        self._turn_modifiers(before, before_ms=lag_ms)
+        self._turn_modifiers(fingers().keys() ^ before.keys(), before_ms=lag_ms)
 
-    def _modifier_codes(self) -> dict:
-        """The keys of the four modifiers that are down, `{"Control": ["ControlRight"]}`."""
-        held: dict = {}
-        for code in sorted(self.pressed):
-            key = self._held[code][2]["key"]
-            if key in ACTION_MODIFIERS:
-                held.setdefault(key, []).append(code)
-        return held
-
-    def _turn_modifiers(self, target: dict, *, before_ms: float = 0.0, after_ms: float = 0.0) -> None:
-        """Release and press until the keys of the four modifiers down are those of `target`, in one stroke, in Playwright's order:
-        `before_ms` pass before the first event and `after_ms` after the last."""
-        held = self._modifier_codes()
-        turns = []
-        for key in ACTION_MODIFIERS:
-            down, wanted = held.get(key, []), target.get(key, [])
-            turns += [(self.up, code) for code in down if code not in wanted]
-            turns += [(self.down, code) for code in wanted if code not in down]
-        if not turns:
+    def _turn_modifiers(self, codes: set, *, before_ms: float = 0.0, after_ms: float = 0.0) -> None:
+        """Each of these keys goes the other way, in one stroke, in Playwright's order, which is the one of the names: `before_ms` pass
+        before the first event and `after_ms` after the last."""
+        if not codes:
             return
         with self._stroking() as stroke:
             if before_ms:
                 stroke.hold_until(before_ms)
                 self._due(before_ms)
-            for turn, code in turns:
-                turn(code)
+            for code in sorted(codes):
+                self._put(code, code not in self._held)
             if after_ms:
                 stroke.hold_until(self._at + after_ms)
 
@@ -632,20 +628,15 @@ class Keyboard:
         with Stroke.within(self, self.c, self.session, now=_now, wait=_wait) as stroke:
             try:
                 yield stroke
-            except BaseException:
-                # What failed is the error the caller gets; CapsLock goes back all the same.
-                if whole and self._turned:
-                    with contextlib.suppress(Exception):
-                        self._turn_caps()
-                raise
-            if whole and self._turned:
-                self._turn_caps()
+            finally:
+                if whole and self._turned:  # what failed is still the error the caller gets: the stroke keeps what these two answer
+                    self._turn_caps()
 
     def _turn_caps(self) -> None:
-        """Press CapsLock for a character, or back."""
+        """Press CapsLock for a character, or back. A finger the caller has on it lifts and presses it again."""
         self._turned = not self._turned
-        self.down("CapsLock")
-        self.up("CapsLock")
+        for _ in range(2):
+            self._put("CapsLock", "CapsLock" not in self._held)
 
     def _emit(self, method: str, params: dict) -> None:
         """Send one key event, or one inserted text, at its instant of the stroke.
@@ -678,38 +669,42 @@ class Keyboard:
     def _down(self, name: str, *, timed: bool = False) -> None:
         """The key of `name` goes down, after what the character needs: its dead key, CapsLock on its side, AltGr and Shift.
 
+        ⛔ A CHARACTER IS A TEXT ASKED FOR, A `code` IS A KEY. The text that comes out is the one asked, so an accent the caller left
+        waiting is dropped, with no event, and only a key asked for by its `code` composes with it.
         ⛔ A CHARACTER THAT ONLY EXISTS WITH SHIFT IS NEVER SENT WITHOUT IT (B270), by any way in: no keyboard makes `@` with `shiftKey:
-        false`. What is pressed for the key is released with it (`_up`). `timed`: with the times of this hand's Shift (`press`); without,
-        with those `_emit` gives.
-
-        ⛔ ALTGR IS TWO KEYS: on a keyboard that has it, the left Control goes down with the right Alt, at the same instant, and comes
-        up just before it, as Windows makes them of the one key. A left Control the caller holds is neither pressed nor released."""
+        false`. What is pressed for the key is released with it (`_up`). `timed`: a press of this hand, with the times of its Shift
+        (`_tap`); without, the caller's `down`, with those `_emit` gives."""
         d = self._key(name, self.modifiers)
-        code, bits, repeat = d["code"], d.get("bits", 8 * self.caps), d["code"] in self._held
-        if "before" in d and not repeat:
-            dwell_ms, gap_ms = self._plan([d["before"], name], "typing-chord")[0]
-            self._due(self._tap(d["before"], dwell_ms) + gap_ms)
-        if not repeat and _turns(d, self.caps):
-            self._turn_caps()
-        holds = [m for m, bit in (("AltGraph", 6), ("Shift", 1)) if bits & bit and m not in self.modifiers]
+        if len(name) == 1:
+            self._accent = ("", "")
+        code, bits, before = d["code"], d.get("bits", 8 * self.caps), self._held.get(d["code"])
+        if timed or not before or before[0] != name:  # else the caller's `down` again: the key repeats by itself
+            if "before" in d:
+                dwell_ms, gap_ms = self._plan([d["before"], name], "typing-chord")[0]
+                self._due(self._tap(d["before"], dwell_ms) + gap_ms)
+            if _turns(d, self.caps):
+                self._turn_caps()
+        # A finger the caller has on Shift or AltGr stays for a `code` and for a shortcut. For a character whose row is without it, it lifts
+        # for the time the key goes down; but Shift and a character of the plain level are its capital, as in Playwright (`1` is `!`).
+        fingers, held, holds, lifts = self._fingers, self.modifiers, [], []
+        free = "bits" in d and not held & {"Control", "Alt", "Meta"}
+        for m, bit, own in (("AltGraph", 6, "AltRight"), ("Shift", 1, "ShiftLeft")):
+            if bits & bit and m not in held:
+                holds.append(own)
+            elif free and not bits & bit and (m == "AltGraph" or bits or not d["types"].get(1)):
+                lifts += [finger for finger, key in fingers.items() if key["key"] == m]
         timings = self._plan_shift(len(holds)) if timed else [(None, None)] * len(holds)
-        for m, (lead_ms, _) in zip(holds, timings):
-            self.down(m)
-            if timed:
-                self._hold(lead_ms)
+        for other in lifts:
+            self._put(other, False)
+        for other, (lead_ms, _) in zip(holds, timings):
+            self._put(other, True, lead_ms)
         d = self._closure[code]
-        extra = [(m, lag_ms) for m, (_, lag_ms) in zip(holds, timings)]
-        pair, before = d.get("with"), self._held[code][1] if repeat else []
-        if pair and pair not in self._held:
-            self.down(pair)
-            self._hold(0)
-            extra.append((pair, None))
-        self._held[code] = (name, before + extra, d)
-        if d["key"] in MODIFIERS:
-            self.modifiers.add(d["key"])
-        if code == "CapsLock" and not repeat:
+        self._held[code] = (name, (before[1] if before else []) + [(other, lag_ms) for other, (_, lag_ms) in zip(holds, timings)], d)
+        if code == "CapsLock" and not before:
             self.caps = not self.caps
-        self._send("keydown", d, repeat)
+        self._send("keydown", d)
+        for other in lifts:
+            self._put(other, True)
 
     def up(self, key: str) -> None:
         with self._stroking():
@@ -720,21 +715,14 @@ class Keyboard:
         code = next((code for code, held in self._held.items() if held[0] == name), None)
         if code is None:
             code = self._key(name, self.modifiers)["code"]
-        _name, holds, d = self._held.pop(code, (name, [], self._closure[code]))
-        pair = d.get("with")
-        if (pair, None) in holds:
-            holds = [held for held in holds if held != (pair, None)]
-            if pair in self._held:
-                self.up(pair)
-                self._hold(0)
-        if d["key"] in MODIFIERS and all(other[2]["key"] != d["key"] for other in self._held.values()):
-            self.modifiers.discard(d["key"])
-        self._send("keyup", d if d["key"] in MODIFIERS else self._closure.get(code, d), False)
+        d = self._fingers.get(code) or self._closure[code]
+        _name, holds, _d = self._held.pop(code, (name, [], d))
+        self._send("keyup", d)
         released = self._at
-        for m, lag_ms in reversed(holds):
+        for other, lag_ms in reversed(holds):
             if lag_ms is not None:
                 self._hold(lag_ms)
-            self.up(m)
+            self._put(other, False)
         return released
 
     def _tap(self, name: str, dwell_ms: float) -> float:
@@ -743,15 +731,22 @@ class Keyboard:
         self._hold(dwell_ms)
         return self._up(name)
 
-    def _send(self, kind: str, d: dict, repeat: bool) -> None:
+    def _send(self, kind: str, d: dict) -> None:
         # ⛔ `text` IS WHAT THE KEY WRITES, OR NOTHING (`_says`): any other text goes in as a composition. Nothing for Enter (Gecko makes
         # the character: sent, it went in twice), and none at all on a `keyup`, where Juggler raises `keyup does not support text option`
         # and typing dies halfway through.
+        # ⛔ ALTGR IS ONE KEY THAT SENDS TWO EVENTS, as the kernel of Windows makes them (`xxxAltGr`, win32kbase.sys 10.0.26100.10248): the left
+        # Control's before its own, at the same instant; going down unless a finger is on a Control, coming up unless one is on the left.
+        pair = d.get("with")
+        if pair and pair not in self._held and (kind == "keyup" or "Control" not in self.modifiers):
+            self._send(kind, self._closure[pair])
+            self._hold(0)
         key, text = self._says(d, kind == "keydown")
         params = self._born({"type": kind, "key": key, "code": d["code"], "keyCode": d["keyCodeWithoutLocation"],
-                             "location": d["location"], "repeat": repeat})
+                             "location": d["location"], "repeat": kind == "keydown" and d["code"] in self._seen})
         if kind == "keydown":
             params["text"] = text
+        (self._seen.add if kind == "keydown" else self._seen.discard)(d["code"])
         self._emit("Page.dispatchKeyEvent", params)
 
     def _born(self, params: dict) -> dict:
@@ -819,8 +814,13 @@ class Keyboard:
         # session's hand rather than a pipe round trip.
         if dwell_ms is None:
             dwell_ms = self._dwell_ms()
-        # The keyboard is switched before the modifiers go down, and a name no keyboard has is refused before anything is sent.
-        self._key(final, self.modifiers | {self._closure.get(m, {}).get("key") for m in held})
+        # The keyboard is switched before the modifiers go down, and a name no keyboard has is refused before anything is sent. A finger the
+        # caller has on one of them neither presses it again nor lifts it.
+        keys = [(m, self._key(m, ())) for m in held]
+        d = self._key(final, self.modifiers | {m["key"] for _name, m in keys})
+        if "AltGraph" in [m["key"] for _name, m in keys] and not d.get("bits", 0) & 6:
+            final = d["code"]  # AltGr with the key of `q` is what the file gives the two, `@` on a German keyboard
+        held = [m for m, d in keys if d["code"] not in self._held]
         for m in held:
             self.down(m)
         try:
@@ -875,7 +875,7 @@ class Keyboard:
             boards.append(board)
             keys.append(d or {})
             if d:
-                caps = self._caps_after(board, d, caps)[1]
+                caps = self._caps_after(board, d, caps)
             if board is not None and board != active:
                 _a, _c, active, current = self._steps(board, active, current)
         # ⛔ A RUN OF CHARACTERS THAT ONLY EXIST WITH SHIFT IS TYPED UNDER ONE

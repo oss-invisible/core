@@ -722,7 +722,7 @@ class _KeyConn:
 def test_a_keyboard_changed_while_the_session_runs_types_on_the_new_layout_and_keeps_its_held_keys():
     keyboard = Keyboard(_KeyConn(), "s", None, acts=None, layout="0410:00000410")
     assert keyboard.layouts == ["00000410"]
-    keyboard.modifiers.add("Shift")
+    keyboard.down("Shift")
     keyboard.set_layout("0419:00000419;0409:00000409")
     assert keyboard.layouts == ["00000419", "00000409"] and keyboard.layout == "00000419"
     assert keyboard.modifiers == {"Shift"}
