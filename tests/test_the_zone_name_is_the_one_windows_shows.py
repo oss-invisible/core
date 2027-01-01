@@ -2,16 +2,19 @@
 ``windowsZones`` for the Windows zone and the region (``common/wintz.cpp``), never a name no Windows PC shows."""
 from __future__ import annotations
 
+import datetime
 import importlib.resources
 import importlib.util
+import types
 import zoneinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from invisible_core import _geo, _windows_zones
-from invisible_core._zone_name import windows_zone_name
+from invisible_core import _geo, _windows_zones, _zone_name
+from invisible_core._locale import _zone_country
+from invisible_core._zone_name import exit_zone_name, windows_zone_name
 from invisible_core.juggler.instance import Browser
 from invisible_core.prefs.session import asked
 
@@ -37,6 +40,11 @@ ROOT = Path(__file__).resolve().parents[1]
     ("Antarctica/Troll", "AQ", "Antarctica/Troll"),
     # a record with no country: the country of the zone itself
     ("Europe/Rome", None, "Europe/Rome"),
+    # windowsZones writes a former name that ICU and the database link to different zones: ICU's is the one
+    ("America/Atikokan", "CA", "America/Coral_Harbour"),
+    ("Africa/Asmara", "ER", "Africa/Asmera"),
+    ("Pacific/Chuuk", "FM", "Pacific/Truk"),
+    ("Pacific/Pohnpei", "FM", "Pacific/Ponape"),
 ])
 def test_the_name_of_a_zone_for_a_country_is_the_one_of_windows(zone, country, name):
     """Known-bad: the name of the GeoIP record declared as it is, which gives a PC of Michigan ``America/Detroit``."""
@@ -57,6 +65,29 @@ def test_every_zone_of_the_database_gets_a_name_that_is_its_own_windows_name():
     assert len(pairs) > 400 and not wrong, wrong
 
 
+@pytest.mark.parametrize("name, country", [
+    ("America/Coral_Harbour", "CA"), ("Africa/Asmera", "ER"), ("Pacific/Truk", "FM"), ("Pacific/Ponape", "FM")])
+def test_a_name_windows_writes_has_the_country_of_the_zone_icu_says_it_is(name, country):
+    """Known-bad: the country of the zone the database has merged the name into, which gives a PC of Atikokan Panama's."""
+    assert _zone_country(name) == country
+
+
+def test_the_name_of_a_zone_is_the_same_in_every_year(monkeypatch):
+    """Known-bad: two zones told apart only by the offsets of the current year: from 2027 Manitoba keeps -5 all year as Atikokan
+    does, and an exit of Atikokan declares Etc/UTC."""
+    text = (importlib.resources.files("tzdata") / "zoneinfo" / "zone.tab").read_text(encoding="utf-8")
+    pairs = [(row[2], row[0]) for row in (line.split("\t") for line in text.splitlines() if not line.startswith("#"))]
+    names = {pair: set() for pair in pairs}
+    for year in range(2024, 2038):
+        today = types.SimpleNamespace(today=lambda year=year: datetime.date(year, 1, 2))
+        monkeypatch.setattr(_zone_name, "datetime",
+                            types.SimpleNamespace(date=today, datetime=datetime.datetime, timedelta=datetime.timedelta))
+        for zone, country in pairs:
+            names[zone, country].add(exit_zone_name(zone, country))
+    assert len(pairs) > 400
+    assert not {pair: seen for pair, seen in names.items() if len(seen) > 1}
+
+
 def test_the_tables_are_what_their_script_writes():
     """Known-bad: a name changed by hand in a generated table, or other source files than the pinned ones."""
     from invisible_core import _zone_spellings
@@ -72,7 +103,7 @@ def test_a_zone_of_a_newer_database_than_the_tables_is_refused_and_an_exit_in_it
     """Known-bad: the generated names as the only ones there are, so that a zone the machine's database has and the table does
     not comes back from the caller as it was written."""
     from invisible_core import _zone_spellings
-    from invisible_core._zone_name import exit_zone_name, given_zone
+    from invisible_core._zone_name import given_zone
 
     new = "Mars/Olympus"
     (tmp_path / "Mars").mkdir()
@@ -120,6 +151,7 @@ def test_a_zone_the_caller_gives_that_no_windows_shows_is_refused_with_its_name(
     ("Europe/Kyiv", "Europe/Kiev"),
     ("US/Eastern", "America/New_York"),
     ("UTC", "Etc/UTC"),
+    ("America/Atikokan", "America/Coral_Harbour"),
 ])
 def test_a_zone_the_caller_gives_is_declared_as_windows_writes_it(given, declared):
     """Known-bad: the caller's spelling declared, a name no Windows PC gives; or an alias of a Windows name refused."""

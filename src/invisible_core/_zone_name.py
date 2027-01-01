@@ -17,7 +17,8 @@ for the same zone. Any other zone is refused.
 
 The names of the database (which exist, the current name of a former one, the country of each, the name Windows shows for another one)
 come from the generated ``_zone_spellings.py``, written from the tz database pinned in ``scripts/tables/sources/``, and are not read
-from the database of the machine at a launch."""
+from the database of the machine at a launch. Which zone a name windowsZones writes is today is ICU's ``ianaMap`` there, not the
+database's link: the database has merged ``America/Coral_Harbour`` (Atikokan) into ``America/Panama``."""
 
 from __future__ import annotations
 
