@@ -17,13 +17,14 @@ for the same zone. Any other zone is refused.
 
 The names of the database (which exist, the current name of a former one, the country of each, the name Windows shows for another one)
 come from the generated ``_zone_spellings.py``, written from the tz database pinned in ``scripts/tables/sources/``, and are not read
-from the database of the machine at a launch. Which zone a name windowsZones writes is today is ICU's ``ianaMap`` there, not the
-database's link: the database has merged ``America/Coral_Harbour`` (Atikokan) into ``America/Panama``."""
+from the database of the machine at a launch. What zone a name stands for is what ICU says there (``timezoneTypes.txt``), the database's link
+only where ICU says nothing: the database has merged ``America/Coral_Harbour`` (Atikokan) into ``America/Panama``."""
 
 from __future__ import annotations
 
 import datetime
 import functools
+import importlib.resources
 from typing import Optional
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -37,7 +38,13 @@ def _canonical(name: str) -> str:
 
 
 def _offsets(name: str, year: int) -> tuple:
-    zone = ZoneInfo(name)
+    """The offsets of ``name`` through ``year`` as the ``tzdata`` package has them, never the system's zoneinfo: they choose a
+    declared name. None for a zone the package does not have (newer than it is)."""
+    data = importlib.resources.files("tzdata") / "zoneinfo" / name
+    if not data.is_file():
+        return ()
+    with data.open("rb") as stream:
+        zone = ZoneInfo.from_file(stream)
     days = (datetime.datetime(year, 1, 1, 12, tzinfo=zone) + datetime.timedelta(d) for d in range(365))
     return tuple(day.utcoffset() for day in days)
 

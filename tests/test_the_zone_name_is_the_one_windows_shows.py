@@ -88,6 +88,22 @@ def test_the_name_of_a_zone_is_the_same_in_every_year(monkeypatch):
     assert not {pair: seen for pair, seen in names.items() if len(seen) > 1}
 
 
+def test_the_offsets_that_choose_a_name_are_those_of_the_tzdata_package(tmp_path):
+    """Known-bad: the offsets read from the machine's database, so that a host with other data declares another name: a PC of
+    France with a record of Monaco, whose clock the machine here says is UTC."""
+    (tmp_path / "Europe").mkdir()
+    (tmp_path / "Europe" / "Monaco").write_bytes(
+        (importlib.resources.files("tzdata") / "zoneinfo" / "Etc" / "UTC").read_bytes())
+    before = zoneinfo.TZPATH
+    zoneinfo.reset_tzpath(to=[str(tmp_path)])
+    ZoneInfo.clear_cache()
+    try:
+        assert windows_zone_name("Europe/Monaco", "FR") == "Europe/Paris"
+    finally:
+        zoneinfo.reset_tzpath(to=before)
+        ZoneInfo.clear_cache()
+
+
 def test_the_tables_are_what_their_script_writes():
     """Known-bad: a name changed by hand in a generated table, or other source files than the pinned ones."""
     from invisible_core import _zone_spellings
@@ -116,6 +132,7 @@ def test_a_zone_of_a_newer_database_than_the_tables_is_refused_and_an_exit_in_it
         with pytest.raises(ValueError, match="no Windows PC has a name for it, use another zone"):
             given_zone(new)
         assert exit_zone_name(new, None) == "Etc/UTC"
+        assert exit_zone_name(new, "IT") == "Etc/UTC"  # the tzdata package has no such zone to tell the time of
     finally:
         zoneinfo.reset_tzpath(to=before)
         ZoneInfo.clear_cache(only_keys=[new])
@@ -152,6 +169,12 @@ def test_a_zone_the_caller_gives_that_no_windows_shows_is_refused_with_its_name(
     ("US/Eastern", "America/New_York"),
     ("UTC", "Etc/UTC"),
     ("America/Atikokan", "America/Coral_Harbour"),
+    # a name only the caller gives: ICU's alias says its zone, where the database has merged it into another country's
+    ("Africa/Timbuktu", "Africa/Bamako"),
+    ("America/Virgin", "America/St_Thomas"),
+    ("Antarctica/South_Pole", "Antarctica/McMurdo"),
+    ("Atlantic/Jan_Mayen", "Arctic/Longyearbyen"),
+    ("Pacific/Yap", "Pacific/Truk"),
 ])
 def test_a_zone_the_caller_gives_is_declared_as_windows_writes_it(given, declared):
     """Known-bad: the caller's spelling declared, a name no Windows PC gives; or an alias of a Windows name refused."""

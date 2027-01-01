@@ -8,9 +8,9 @@ zone of a Windows time zone and region (`common/wintz.cpp`): the first name of t
 The names of the database come from `tzdata.zi` and `zone.tab` of the `tzdata` package (release 2026.6, IANA 2026f), kept byte for byte
 and pinned the same way.
 
-Which zone a name windowsZones writes is today comes from ICU too, the `ianaMap` of `timezoneTypes.txt` in the same folder, pinned the
-same way: the database has merged some of those names into another country's zone (`America/Coral_Harbour` into `America/Panama`), ICU
-has not (`America/Atikokan`).
+Which zone a name is comes from ICU too, the `typeAlias` and `ianaMap` of `timezoneTypes.txt` in the same folder, pinned the same
+way; the database's links only where ICU says nothing. The database has merged some names into another country's zone
+(`America/Coral_Harbour` into `America/Panama`), ICU has not (`America/Atikokan`).
 
     python scripts/gen_windows_zones.py            # regenerates
     python scripts/gen_windows_zones.py --check    # 1 if stale
@@ -48,10 +48,14 @@ def every_name(body: str) -> "dict[str, dict[str, tuple]]":
     return out
 
 
-def todays_names(body: str) -> "dict[str, str]":
-    """ICU's ``ianaMap``: ``{name CLDR writes: the name of that zone today}``."""
-    block = body.split("ianaMap{", 1)[1].split("typeAlias{", 1)[0]
-    return {name.replace(":", "/"): today for name, today in re.findall(r'"([^"]+)"\{"([^"]+)"\}', block)}
+def icu_names(body: str) -> "dict[str, str]":
+    """ICU's ``typeAlias`` (an alias: the name CLDR writes) and ``ianaMap`` (a name CLDR writes: the name of that zone
+    today), as ``{name: what ICU says it is}``."""
+    def block(start: str, end: str) -> "dict[str, str]":
+        text = body.split(start + "{", 1)[1].split(end + "{", 1)[0]
+        return {name.replace(":", "/"): other for name, other in re.findall(r'"([^"]+)"\{"([^"]+)"\}', text)}
+
+    return {**block("typeAlias", "typeMap"), **block("ianaMap", "typeAlias")}
 
 
 def pinned(name: str, pin: str) -> bytes:
@@ -91,7 +95,7 @@ def render_spellings() -> str:
     rows = [line.split() for line in database.splitlines()]
     links = {p[2]: p[1] for p in rows if len(p) == 3 and p[0] == "L"}
     names = set(links) | {p[1] for p in rows if len(p) > 1 and p[0] == "Z"}
-    links.update(todays_names(pinned("timezoneTypes.txt", ALIASES_PIN).decode("utf-8-sig")))
+    links.update(icu_names(pinned("timezoneTypes.txt", ALIASES_PIN).decode("utf-8-sig")))
     tab = pinned("zone.tab", ZONE_TAB_PIN).decode("utf-8")
     country = {row[2]: row[0] for row in (line.split("\t") for line in tab.splitlines() if line and not line.startswith("#"))}
 
