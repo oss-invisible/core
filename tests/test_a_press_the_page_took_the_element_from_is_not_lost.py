@@ -263,3 +263,56 @@ def test_an_action_with_no_time_for_that_wait_does_not_press_again(monkeypatch):
     with pytest.raises(ElementNotActionable, match="no click was born"):
         driver.click("#b", timeout=DOUBLE_CLICK_TIME_MS / 1000.0)
     assert driver.c.downs() == 1
+
+
+#: What the engine says of an event the element's document did not hear.
+def _elsewhere(kind):
+    return {"type": kind, "landed": False, "on": "the event reached another document"}
+
+
+class _Reloaded(_Engine):
+    """The document of the element resolved before the press is gone, so a question about it fails; one about an element
+    resolved after the press is answered."""
+
+    def send(self, method, params=None, session=None, timeout=None):
+        answer = super().send(method, params, session=session, timeout=timeout)
+        if method == "Page.clickLandedOn" and params["objectId"] == "element-1":
+            raise ContextDestroyed("gone")
+        return answer
+
+
+def _after_a_reload(engine, reached):
+    driver = _driver([(_elsewhere("mousedown"), _elsewhere("mouseup")), _A_CLICK], reached=reached)
+    driver.c = engine(driver.c.presses_script, reached=reached)
+    return driver
+
+
+def test_a_click_the_next_document_gave_the_element_is_the_click():
+    driver = _after_a_reload(_Reloaded, reached=True)
+    driver.click("#b")
+    assert driver.c.downs() == 1
+    assert [(p["objectId"], p["since"]) for p in driver.c.commands("Page.clickLandedOn")] == [
+        ("element-1", 0), ("element-2", 0)]
+
+
+def test_a_click_the_next_document_gave_another_element_is_a_miss():
+    driver = _after_a_reload(_Reloaded, reached=False)
+    with pytest.raises(ActionMissed, match="another document"):
+        driver.click("#b")
+    assert driver.c.downs() == 1
+
+
+def test_while_the_element_s_document_is_there_what_took_the_press_is_something_else():
+    # the click the document may have had is an earlier one: nothing of this press
+    driver = _after_a_reload(_Engine, reached=True)
+    with pytest.raises(ActionMissed, match="another document"):
+        driver.click("#b")
+    assert driver.c.downs() == 1
+    assert [p["objectId"] for p in driver.c.commands("Page.clickLandedOn")] == ["element-1"]
+
+
+def test_a_handle_names_nothing_in_the_next_document():
+    driver = _after_a_reload(_Reloaded, reached=True)
+    with pytest.raises(ActionMissed, match="another document"):
+        driver.click("#b", element_id="held")
+    assert driver.c.commands("Page.clickLandedOn") == []
