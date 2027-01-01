@@ -32,6 +32,7 @@ and rewritten.
 from __future__ import annotations
 
 import contextlib
+import threading
 import time
 from typing import Optional
 
@@ -39,6 +40,7 @@ from .. import _floats
 from . import waiting
 from ._graphemes import graphemes
 from ._stroke import Stroke
+from .deadline import Deadline
 from .keylayout import LAYOUT
 from .keylayouts_windows import LOCALE_KEYBOARDS, LOCALE_KLID
 from .keylayouts_windows import LAYOUTS as WINDOWS_LAYOUTS
@@ -315,18 +317,29 @@ def _parse_profiles(layout) -> list:
     return out
 
 
-class Keyboard:
-    """The state of modifiers and pressed keys, plus the four verbs.
+#: What `Hand.take` says when it brought the page to the front.
+CAME = "the page was behind, and has come to the front"
+#: And when another command of the context had the hand: while it was waited for, or still when the time of this one ran out.
+BUSY = "another command of the context had the hand"
+#: How long the hand stays with a command after the last thing it did, in seconds, when another page asks for it. A limit, not a step: a
+#: command gives the hand back itself, as its page answers; this is for a page that does not.
+SILENT_S = 5.0
+#: The same, after the last event of a command: nothing of it follows, and the engine has sent that event at its instant.
+LAST_S = 0.25
 
-    STATE is the reason this is a class and not three functions:
-    `press("Shift+a")` must send `A` and not `a`, and to know that it must
-    remember that Shift is down between Shift's keydown and `a`'s.
-    """
 
-    def __init__(self, connection, session: str, persona=None, *, acts,
-                 latency=None, layout="us"):
-        self.c = connection
-        self.session = session
+class Hand:
+    """One person's hand and keyboard, for the pages of one context: which command has it, which page it brought to the front last, and
+    what the keyboard holds.
+
+    ⛔ THE PAGES OF A CONTEXT WORK ONE AT A TIME, AS A PERSON USES THEM. Each page had a hand of its own, and two of them at work took the
+    front from each other at every event (F612): a `blur` and a `focus` for each point of a path. Contexts are other people: each has its
+    own hand and waits for nobody.
+
+    A command takes the hand as it begins to act (`take`), never while it waits for its element, and keeps it to its end (`kept`): the
+    walk, the pause and the press are one turn, and so are the focus, the pause and the text. Turns are given in the order asked."""
+
+    def __init__(self, layout="us"):
         self.modifiers: set = set()
         self.pressed: set = set()
         #: The codes `down` pressed Shift for on its own (see `down`), so `up`
@@ -336,6 +349,111 @@ class Keyboard:
         #: The codes `down` sent as the lowercase key of a shortcut (see `_shortcut_letter`), so `up` of the same
         #: name releases that key even if Control was let go first.
         self._lowered: set = set()
+        self.set_layout(layout)
+        #: The session of the page that is in front, as far as this hand knows: the last page it went to, or the last one born.
+        self.front = None
+        self._turn = threading.Condition()       # re-entrant: `take` lets go of the one whose time is over
+        self._line: list = []           # the threads that want the hand, in order: the first has it
+        self.keeping: dict = {}         # the threads inside `kept`, each with the time of its command (`Actions._retry`)
+        self._free_at = 0.0             # when the one who has it is taken to have left
+
+    def set_layout(self, layout) -> None:
+        """The input profiles of the persona and everything derived from them, for every page of the
+        context: a keyboard changed while the session runs (the persona file) is the keyboard a new
+        one would be built as; what is held stays held. Nothing is assigned until every part is built, so a layout that cannot be built leaves the
+        keyboard as it was."""
+        profiles = _parse_profiles(layout)
+        layouts = [klid for _lang, klid in profiles]
+        closures = [closure_for(l) for l in layouts]
+        languages = list(dict.fromkeys(lang for lang, _klid in profiles))
+        #: The active keyboard of each language, as Windows remembers it.
+        current = {lang: next(i for i, (l, _k) in enumerate(profiles) if l == lang) for lang in languages}
+        #: ⛔ AN OPEN CASE, DECLARED: a right-to-left system. msctf gives the
+        #: switch between keyboards of one language no shortcut when
+        #: SM_MIDEASTENABLED is set, and what sets it is not yet known (the
+        #: bit of gpsi->dwSRVIFlags; win32k's RTL test reads the UI language).
+        #: Until it is, a persona whose language is written right to left
+        #: never switches keyboard inside a language: a character only another
+        #: keyboard of the same language has is inserted as text.
+        first = int(profiles[0][0], 16)
+        self.profiles = profiles
+        self.layouts = layouts
+        self._closures = closures
+        self._languages = languages
+        self._current = current
+        self._active = 0
+        self._intra_switch = not ((first & 0x3FF) in _RTL_PRIMARY or first in _RTL_LANGIDS)
+    @contextlib.contextmanager
+    def kept(self):
+        """The hand taken inside this block stays with this thread until its end; a block inside a block is the outer one."""
+        me = threading.get_ident()
+        if me in self.keeping:
+            yield
+            return
+        self.keeping[me] = None
+        try:
+            yield
+        finally:
+            self.keeping.pop(me, None)
+            self.let_go()
+
+    def take(self, page=None, deadline=None) -> str:
+        """The hand comes to this thread, and with it to the front comes `page` (what has its `session` and its connection; None: a page
+        about to be born, or a release, which goes to what is in front). Empty when that changed nothing; else why what was read of the
+        page before may not hold any more. TimeoutError when it did not come before `deadline`, or before the time of the command."""
+        me, how = threading.get_ident(), ""
+        deadline = deadline or self.keeping.get(me) or Deadline(None)
+        with self._turn:
+            fresh = me not in self._line
+            if fresh:
+                self._line.append(me)
+            sleeps = waiting.Sleeps(self._turn)
+            while self._line[0] != me:
+                if time.monotonic() >= self._free_at:
+                    self.let_go(self._line[0])
+                elif deadline.passed():
+                    self._line.remove(me)
+                    raise TimeoutError(BUSY)
+                else:
+                    how = BUSY
+                    sleeps.sleep(deadline.until(self._free_at))
+            self._free_at = time.monotonic() + SILENT_S
+        if page is not None and (fresh or self.front == ""):     # a popup born in the middle of a command stays in front
+            if self.front not in (None, page.session):
+                page.c.send("Page.bringToFront", {}, session=page.session, timeout=deadline.left())
+                how = CAME
+            self.front = page.session
+        return how
+
+    def let_go(self, thread=None) -> None:
+        """This thread, or `thread`, has the hand no more: it goes to the one that asked for it first. Nothing when it had none."""
+        thread = thread or threading.get_ident()
+        with self._turn:
+            if thread in self._line:
+                self._line.remove(thread)
+                self._free_at = time.monotonic() + SILENT_S
+                self._turn.notify_all()
+
+    def ends_at(self, instant: float) -> None:
+        """Every event of the running command is written and the last is due at `instant` (`time.monotonic`)."""
+        with self._turn:
+            if self._line[:1] == [threading.get_ident()]:
+                self._free_at = instant + (SILENT_S if self.modifiers else LAST_S)
+                self._turn.notify_all()
+
+
+class Keyboard:
+    """The state of modifiers and pressed keys, plus the four verbs.
+
+    STATE is the reason this is a class and not three functions:
+    `press("Shift+a")` must send `A` and not `a`, and to know that it must
+    remember that Shift is down between Shift's keydown and `a`'s.
+    """
+
+    def __init__(self, connection, session: str, persona=None, *, acts,
+                 latency=None, layout="us", hand=None):
+        self.c = connection
+        self.session = session
         #: The input profiles this persona has (`profiles_for`), the first one
         #: active: which key a character is, and with which modifiers. Windows'
         #: own form (LANGID:KLID joined by semicolons), or KLIDs joined by
@@ -347,7 +465,7 @@ class Keyboard:
         #: keyboard of the same language (msctf's defaults with no Toggle
         #: values). Windows keeps one active keyboard per language, and so does
         #: this class. Only a character no keyboard has is inserted as text.
-        self._set_profiles(layout)
+        self.hand = hand or Hand(layout)
         #: ⛔ THE RHYTHM HAS AN OWNER NOW, and this is it.
         #:
         #: A keypress used to be two protocol messages back to back, so a page
@@ -387,38 +505,11 @@ class Keyboard:
         self._mark = None
         self._last = None
 
-    def _set_profiles(self, layout) -> None:
-        """The input profiles of the persona and everything derived from them, in one place: the constructor and
-        :meth:`set_layout` both come through here, so a keyboard changed while the session runs is the keyboard a new
-        one would be built as. Nothing is assigned until every part is built, so a layout that cannot be built leaves the
-        keyboard as it was."""
-        profiles = _parse_profiles(layout)
-        layouts = [klid for _lang, klid in profiles]
-        closures = [closure_for(l) for l in layouts]
-        languages = list(dict.fromkeys(lang for lang, _klid in profiles))
-        #: The active keyboard of each language, as Windows remembers it.
-        current = {lang: next(i for i, (l, _k) in enumerate(profiles) if l == lang) for lang in languages}
-        #: ⛔ AN OPEN CASE, DECLARED: a right-to-left system. msctf gives the
-        #: switch between keyboards of one language no shortcut when
-        #: SM_MIDEASTENABLED is set, and what sets it is not yet known (the
-        #: bit of gpsi->dwSRVIFlags; win32k's RTL test reads the UI language).
-        #: Until it is, a persona whose language is written right to left
-        #: never switches keyboard inside a language: a character only another
-        #: keyboard of the same language has is inserted as text.
-        first = int(profiles[0][0], 16)
-        self.profiles = profiles
-        self.layouts = layouts
-        self._closures = closures
-        self._languages = languages
-        self._current = current
-        self._active = 0
-        self._intra_switch = not ((first & 0x3FF) in _RTL_PRIMARY or first in _RTL_LANGIDS)
-
     def set_layout(self, layout) -> None:
         """The persona's keyboards, changed while the session runs (the persona file, `persona_file`): the next key is typed on
         the new first keyboard, as when a user changes the input language of their Windows. The keys held and the modifiers
         stay as they are: a key down when the layout changes is released as it was pressed."""
-        self._set_profiles(layout)
+        self.hand.set_layout(layout)
 
     # ── the resolution ──────────────────────────────────────────────────────
     @property
@@ -644,12 +735,22 @@ class Keyboard:
 
     # ── the verbs ────────────────────────────────────────────────────────────
     @contextlib.contextmanager
-    def _stroking(self):
+    def _stroking(self, release: bool = False):
         """The stroke this event goes out in: the one running (a `type`, a `press`), or its own, ended with the event."""
-        if self._stroke is None:
-            self._at, self._mark, self._last = 0.0, None, None
-        with Stroke.within(self, self.c, self.session, now=_now, wait=_wait) as stroke:
-            yield stroke
+        with self.hand.kept():
+            came, whole = self.hand.take(None if release else self) == CAME, self._stroke is None
+            if whole:
+                self._at, self._mark, self._last = 0.0, None, None
+            with Stroke.within(self, self.c, self.session, now=_now, wait=_wait) as stroke:
+                if whole and came and self.persona is not None:
+                    # A person who comes back to a page puts the hands on the keyboard before the first key (F606).
+                    from ._behaviour import plan_hesitation
+                    ms = plan_hesitation(self.persona, "front", self.acts.next("front"))
+                    stroke.hold_until(ms)
+                    self._due(ms)
+                yield stroke
+                if whole:
+                    self.hand.ends_at(stroke.t0 + self._at / 1000.0)
 
     def _emit(self, method: str, params: dict) -> None:
         """Send one key event, or one inserted text, at its instant of the stroke.
@@ -719,7 +820,7 @@ class Keyboard:
         self._emit("Page.dispatchKeyEvent", params)
 
     def up(self, key: str) -> None:
-        with self._stroking():
+        with self._stroking(release=True):
             self._up(key)
 
     def _up(self, key: str) -> None:
@@ -992,3 +1093,14 @@ class Keyboard:
         # created with the keys of the plan and not at their delivery, and the engine holds it in the page's one order of input.
         with self._stroking():
             self._emit("Page.insertText", self._born({"text": text}))
+
+
+def _of_the_hand(name: str) -> property:
+    return property(lambda self: getattr(self.hand, name), lambda self, value: setattr(self.hand, name, value))
+
+
+#: ⛔ ONE KEYBOARD FOR THE PAGES OF A CONTEXT (F651): what it holds and how it is set are the hand's. A page's `Keyboard` is that keyboard
+#: typing in its page, and has nothing of its own but the page and the stroke it is writing.
+for _name in ("modifiers", "pressed", "_implicit_shift", "_implicit_altgr", "_lowered", "profiles", "layouts", "_closures", "_languages",
+              "_current", "_active", "_intra_switch"):
+    setattr(Keyboard, _name, _of_the_hand(_name))
