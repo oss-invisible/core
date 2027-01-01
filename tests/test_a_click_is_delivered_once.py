@@ -30,12 +30,15 @@ import pytest
 from invisible_core.juggler._behaviour import PageActs
 from invisible_core.juggler.actions import (ActionMissed, Actions,
                                                    ElementNotActionable)
+from invisible_core.juggler.keyboard import Hand
 
 MAIN = "frame-main"
 POINT = (40.0, 60.0)
 
 
 class _Keyboard:
+    modifiers = frozenset()
+
     def modifier_mask(self):
         return 0
 
@@ -172,6 +175,7 @@ def _actions(page: _Page) -> Actions:
     actions.inj = _Injected(page)
     actions.c = _Connection(page)
     actions.session = "s"
+    actions.hand = Hand()
     actions.keyboard = _Keyboard()
     actions.position = (0.0, 0.0)
     # No persona: the rhythm of a press is not what this file is about, and a

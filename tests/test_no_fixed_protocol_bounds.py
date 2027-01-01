@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from invisible_core.juggler.actions import Actions
+from invisible_core.juggler.keyboard import Hand
 from invisible_core.juggler.deadline import Deadline
 
 pytestmark = pytest.mark.unit
@@ -61,6 +62,7 @@ def _actions():
     actions = Actions.__new__(Actions)
     actions.c = _Connection()
     actions.session = "s"
+    actions.hand = Hand()
     return actions
 
 

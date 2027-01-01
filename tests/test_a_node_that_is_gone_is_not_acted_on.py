@@ -19,6 +19,7 @@ import pytest
 from invisible_core.juggler import actions as actions_module
 from invisible_core.juggler import deadline as deadline_module
 from invisible_core.juggler.actions import Actions, ElementNotActionable
+from invisible_core.juggler.keyboard import Hand
 from invisible_core.juggler.connection import ProtocolError
 from invisible_core.juggler.injected import ContextDestroyed, EvaluationError
 
@@ -59,6 +60,7 @@ class _Page:
     `selectText` and `selectOptions` act on it unless the same call asks."""
 
     main_frame = "main"
+    modifiers = frozenset()
 
     def __init__(self, *, gone=("old",), states=None, scroll=None, quads=None,
                  field=None):
@@ -150,6 +152,7 @@ def _actions(page):
     actions.inj = page
     actions.c = page
     actions.keyboard = page
+    actions.hand = Hand()
     actions.session = "s"
     actions.position = (0.0, 0.0)
     return actions

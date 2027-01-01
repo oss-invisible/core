@@ -37,6 +37,7 @@ from __future__ import annotations
 import pytest
 
 from invisible_core.juggler.actions import Actions, WrongHitTarget
+from invisible_core.juggler.keyboard import Hand
 
 MAIN = "frame-main"
 CHILD = "frame-child"
@@ -87,6 +88,8 @@ class _Conn:
 
 
 class _Keyboard:
+    modifiers = frozenset()
+
     def modifier_mask(self) -> int:
         return 0
 
@@ -97,6 +100,7 @@ def _actions(verdicts=("done",), origins=None, log=None) -> Actions:
     actions.inj = _Injected(verdicts, origins, log)
     actions.c = _Conn()
     actions.keyboard = _Keyboard()
+    actions.hand = Hand()
     actions.session = "s"
     return actions
 

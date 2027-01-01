@@ -52,6 +52,7 @@ from invisible_core.juggler import connection, waiting
 from invisible_core import write_user_js
 from invisible_core.juggler import PageActs, SessionFiles, read_version
 from invisible_core.juggler.actions import Actions
+from invisible_core.juggler.keyboard import Hand
 from invisible_core.juggler.deadline import Deadline
 from invisible_core.juggler.injected import InjectedScript, init_script_list
 from invisible_core.juggler.lifecycle import Lifecycle
@@ -846,6 +847,8 @@ class Context:
         #: cookies and storage are the profile's.
         self.context_id = context_id
         self.pages: List["Page"] = []
+        #: The one hand of this context, which each of its pages works with.
+        self.hand = Hand()
         #: The session's values this context follows (`persona_file.follows`), set by the browser when it makes the context.
         self.follows: frozenset = frozenset()
         #: The caller's context-level init scripts, in order. The engine's
@@ -864,8 +867,9 @@ class Context:
                               timeout=timeout)
 
     def new_page(self) -> "Page":
-        result = self.send("Browser.newPage", {})
-        return self.adopt(result["targetId"])
+        with self.hand.kept():
+            self.hand.take()        # a page is born in front: not in the middle of what the hand does in another
+            return self.adopt(self.send("Browser.newPage", {})["targetId"])
 
     def adopt(self, target_id: str) -> "Page":
         """The `Page` for a target of this context, built once.
@@ -974,7 +978,7 @@ class Page:
                                acts=PageActs(next(browser._page_numbers)),
                                session_seed=browser.session_seed,
                                motion_budget_s=browser.motion_budget_s,
-                               engine_approach=True, layout=browser.layout)
+                               engine_approach=True, layout=browser.layout, hand=context.hand)
         self._listeners: List[Callable] = []
         self._detached = False
         self.replayed_events = browser.replay(session, conn.dispatch_event)

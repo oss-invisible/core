@@ -26,6 +26,7 @@ import invisible_core.juggler as juggler
 from invisible_core.juggler import keyboard as keyboard_module
 from invisible_core.juggler._behaviour import PageActs
 from invisible_core.juggler.actions import Actions, ElementNotActionable
+from invisible_core.juggler.keyboard import Hand
 from invisible_core.juggler.keyboard import Keyboard
 
 pytestmark = pytest.mark.unit
@@ -257,7 +258,8 @@ def _recording_actions(**answers):
     a.inj = rec
     a.c = rec
     a.session = "s"
-    a.keyboard = None
+    a.keyboard = types.SimpleNamespace(modifiers=set())
+    a.hand = Hand()
     a.position = (0.0, 0.0)  # where `__init__` puts the pointer
     return a, rec
 
@@ -420,7 +422,7 @@ def test_a_call_that_moves_the_focus_asks_for_a_task_of_its_own(act, expected):
     next, which no gesture of a user does. These calls ask the engine for a task
     of their own, and no other call of the action does."""
     a, rec = _recording_actions(fill={"setUserInput": "2026-01-15"})
-    a.keyboard = types.SimpleNamespace(press=lambda key, dwell_ms=None: None)
+    a.keyboard = types.SimpleNamespace(press=lambda key, dwell_ms=None: None, modifiers=set())
     act(a)
     assert rec.own_task == expected
 
@@ -601,7 +603,7 @@ def test_the_delay_of_two_clicks_is_waited_between_them_too(act, extra):
 @pytest.mark.parametrize("act", ["click", "dblclick"])
 def test_the_steps_of_a_click_are_a_straight_line_to_the_point(act):
     a, rec = _recording_actions()
-    a.keyboard = SimpleNamespace(modifier_mask=lambda: 0)  # no modifier held: a click asks its keyboard
+    a.keyboard = SimpleNamespace(modifier_mask=lambda: 0, modifiers=set())  # no modifier held: a click asks its keyboard
     a.pointer_persona = None  # humanising off: no rest before the press
     getattr(a, act)("#x", steps=4)
     moves = [(x, y) for kind, x, y, _mask in _mouse(rec) if kind == "mousemove"]
