@@ -75,9 +75,11 @@ def test_an_italian_persona_has_a_key_for_o_grave():
 def test_an_italian_persona_reaches_at_with_altgr():
     c, kb = _kb("it")
     kb.press("@")
-    assert c.events == [("keydown", "AltGraph", "AltRight", 18),
+    assert c.events == [("keydown", "Control", "ControlLeft", 17),      # AltGr is two keys on Windows
+                        ("keydown", "AltGraph", "AltRight", 18),
                         ("keydown", "@", "Semicolon", 192),
                         ("keyup", "@", "Semicolon", 192),
+                        ("keyup", "Control", "ControlLeft", 17),
                         ("keyup", "AltGraph", "AltRight", 18)], (
         "known-bad: Shift+Digit2, the US way: %r" % c.events)
     assert kb.modifiers == set()
@@ -87,9 +89,9 @@ def test_altgr_and_shift_together_for_a_brace():
     c, kb = _kb("it")
     kb.press("{")  # AltGr+Shift+è on an Italian keyboard
     downs = _downs(c.events)
-    assert [k for k, _, _ in downs] == ["AltGraph", "Shift", "{"]
+    assert [k for k, _, _ in downs] == ["Control", "AltGraph", "Shift", "{"]
     assert downs[-1][1] == "BracketLeft"
-    assert [e[1] for e in c.events if e[0] == "keyup"] == ["{", "Shift", "AltGraph"]
+    assert [e[1] for e in c.events if e[0] == "keyup"] == ["{", "Shift", "Control", "AltGraph"]
 
 
 def test_typed_text_mixes_plain_shift_and_altgr_keys():
@@ -97,7 +99,7 @@ def test_typed_text_mixes_plain_shift_and_altgr_keys():
     kb.type("a@é")  # é is Shift+è on an Italian keyboard
     downs = _downs(c.events)
     assert downs == [("a", "KeyA", 65),
-                     ("AltGraph", "AltRight", 18), ("@", "Semicolon", 192),
+                     ("Control", "ControlLeft", 17), ("AltGraph", "AltRight", 18), ("@", "Semicolon", 192),
                      ("Shift", "ShiftLeft", 16), ("é", "BracketLeft", 59)]
     assert kb.modifiers == set() and kb.pressed == set()
 
@@ -187,4 +189,5 @@ def test_every_layout_keeps_the_keys_that_do_not_move():
         cl = closure_for(name)
         assert cl["Enter"]["code"] == "Enter" and cl["Shift"]["code"] == "ShiftLeft"
         assert cl["Space"]["keyCode"] == 32 and cl["Digit1"]["keyCode"] == 49
-        assert cl["AltGraph"]["code"] == ("AltRight" if {6, 7} & set(LAYOUTS[name]["rows"]) else "AltGraph")
+        # The right Alt is the one key there is for the name: AltGr where its file says so, Alt elsewhere.
+        assert (cl["AltGraph"]["code"], cl["AltGraph"]["key"]) == ("AltRight", "AltGraph" if LAYOUTS[name]["altGr"] else "Alt")

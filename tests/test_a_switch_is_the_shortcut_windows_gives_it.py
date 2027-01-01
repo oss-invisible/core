@@ -80,8 +80,11 @@ def test_a_language_comes_back_on_the_keyboard_it_was_left_on():
                        & {n for n in closure_for("0003042B") if len(n) == 1})
                       - {n for n in closure_for("00000419") if len(n) == 1})[0]
     kb.press(armenian)                                      # on both Armenian keyboards
-    events = _events(c.sent)
-    assert events[:4] == ALT and ("keydown", "ControlLeft") not in events
+    # `#` is AltGr+Shift+3 on that keyboard: AltGr is ControlLeft and AltRight (retail, 53063210978), not the
+    # Ctrl+Shift switch, so the whole sequence is pinned.
+    assert _events(c.sent) == ALT + [("keydown", "ControlLeft"), ("keydown", "AltRight"), ("keydown", "ShiftLeft"),
+                                     ("keydown", "Digit3"), ("keyup", "Digit3"), ("keyup", "ShiftLeft"),
+                                     ("keyup", "ControlLeft"), ("keyup", "AltRight")]
     assert kb.layout == "0003042B"                          # where Armenian was left
 
 

@@ -5,12 +5,8 @@ numpad, `shiftKey`, what it types with Shift; `code` only where the DOM's is not
 """
 from __future__ import annotations
 
-#: 63 keys.
+#: 62 keys.
 LAYOUT = {
-    "AltGraph": {
-        "key": "AltGraph",
-        "keyCode": 225
-    },
     "AltLeft": {
         "key": "Alt",
         "keyCode": 164,

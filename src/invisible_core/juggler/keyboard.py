@@ -187,20 +187,34 @@ def _typed(types: dict, bits: int) -> str:
     return types.get(bits, types.get(bits & 7, ""))
 
 
+def _turns(d: dict, caps: bool) -> bool:
+    """Whether CapsLock, now `caps`, has to be turned over for this way of typing: its row is on the other side of the lock and the key
+    says something else there. A key asked for by its `code` has no row of its own and never turns it."""
+    bits = d.get("bits", 8 * caps)
+    return _typed(d["types"], bits) != _typed(d["types"], bits & 7 | 8 * caps)
+
+
+def _counting(held) -> set:
+    """The modifiers that count: with AltGraph down, Control and Alt do not (`ModifierKeyState::Update`, KeyboardLayout.cpp), and the
+    Control that goes down with AltGr is one of them."""
+    return set(held) - {"Control", "Alt"} if "AltGraph" in held else set(held)
+
+
 def _accents(layout: str) -> dict:
     """A dead character and the one after it -> what they make, a NUL first when that is dead too."""
     return {dead + pair[0]: pair[1:] for dead, pairs in WINDOWS_LAYOUTS[LAYOUT_ALIASES.get(layout, layout)]["accents"].items()
             for pair in re.findall(".\0?.", pairs, re.S)}
 
 
-def closure_for(layout: str) -> dict:
-    """name -> the key a hand presses for it, on a layout (KLID or alias). Built on EVERY call: nothing is kept, so what a keyboard
-    costs is seen where it is built. (The one built at import is :data:`LAYOUT_CLOSURE`, a constant.)
+def closure_for(layout: str, caps: bool = False) -> dict:
+    """name -> the key a hand presses for it, on a layout (KLID or alias), with CapsLock on or off. Built on EVERY call: nothing is
+    kept, so what a keyboard costs is seen where it is built. (The one built at import is :data:`LAYOUT_CLOSURE`, a constant.)
 
     A key is named by its `code` (`KeyA`), by its aliases (`Shift`) and by every character it takes to type. ⛔ A CHARACTER SAYS HOW IT
     IS TYPED: with Shift (`needs_shift`: `A`, `@`, B270), with AltGr (`@` on an Italian keyboard), after a dead key
     (`before`: `ê` on a French one); `bits` is the row it is on, CapsLock included. A dead key is named by its character with a NUL before it.
-    Of several ways the first is the one with the fewest keys: a level, then a dead key, then CapsLock.
+    Of several ways the first is the one with the fewest keys as CapsLock stands: a level, then a dead key, then CapsLock turned over.
+    On a keyboard with AltGr (`altGr`, its file's KLLF_ALTGR) the right Alt is AltGraph, and Windows puts the left Control `with` it.
     ⛔ A key of the numpad is NOT named by what it types: `press("Enter")` must not end up on `NumpadEnter`."""
     win = WINDOWS_LAYOUTS[LAYOUT_ALIASES.get(layout, layout)]
     rows = {bits: row.split("\t") for bits, row in win["rows"].items()}
@@ -214,8 +228,9 @@ def closure_for(layout: str) -> dict:
         d = {"code": name, "keyCodeWithoutLocation": d["keyCode"], "location": 0, **d}
         d["types"] = {0: d["key"], 1: d["key"]} if len(d["key"]) == 1 else {1: d.get("shiftKey", "")}
         out[name] = out[d["code"]] = d
-    if 6 in rows or 7 in rows:  # Firefox on Windows reports AltRight as AltGraph on a keyboard that has AltGr
-        out["AltGraph"] = out["AltRight"] = dict(out["AltRight"], key="AltGraph")
+    if win["altGr"]:
+        out["AltRight"] = dict(out["AltRight"], key="AltGraph", **{"with": "ControlLeft"})
+    out["AltGraph"] = out["AltRight"]
     for code, names in ALIASES.items():
         out.update(dict.fromkeys(names, out[code]))
 
@@ -225,12 +240,17 @@ def closure_for(layout: str) -> dict:
                 typed = _typed(d["types"], bits)
                 if len(typed.lstrip("\0")) == 1:
                     out.setdefault(typed, dict(d, key=typed, bits=bits, needs_shift=bool(bits & 1)))
-    characters(0, 1, 6, 7)
-    levels = dict(out)
-    for (dead, base), made in _accents(layout).items():
-        if "\0" + dead in levels and base in levels and made[0] != "\0":
-            out.setdefault(made, dict(levels[base], key=made, before="\0" + dead))
-    characters(8, 9, 14, 15)
+    def composed():
+        levels = dict(out)
+        for (dead, base), made in _accents(layout).items():
+            if "\0" + dead in levels and base in levels and made[0] != "\0":
+                out.setdefault(made, dict(levels[base], key=made, before="\0" + dead))
+
+    sides = [bits ^ 8 * caps for bits in (0, 1, 6, 7)]
+    characters(*sides)
+    composed()
+    characters(*(bits ^ 8 for bits in sides))
+    composed()  # what takes a dead key or a base from the other side of the lock: CapsLock is turned for it
     return out
 
 
@@ -336,7 +356,7 @@ class Keyboard:
         keyboard as it was."""
         profiles = _parse_profiles(layout)
         layouts = [klid for _lang, klid in profiles]
-        closures = [closure_for(l) for l in layouts]
+        built = {(board, False): closure_for(l) for board, l in enumerate(layouts)}
         languages = list(dict.fromkeys(lang for lang, _klid in profiles))
         #: The active keyboard of each language, as Windows remembers it.
         current = {lang: next(i for i, (l, _k) in enumerate(profiles) if l == lang) for lang in languages}
@@ -350,7 +370,7 @@ class Keyboard:
         first = int(profiles[0][0], 16)
         self.profiles = profiles
         self.layouts = layouts
-        self._closures = closures
+        self._built = built
         self._languages = languages
         self._current = current
         self._active = 0
@@ -369,9 +389,15 @@ class Keyboard:
         """The active keyboard."""
         return self.layouts[self._active]
 
+    def _board(self, board: int, caps: bool) -> dict:
+        """The keys of keyboard `board` with CapsLock as `caps`, built the first time they are asked for."""
+        if (board, caps) not in self._built:
+            self._built[board, caps] = closure_for(self.layouts[board], caps)
+        return self._built[board, caps]
+
     @property
     def _closure(self) -> dict:
-        return self._closures[self._active]
+        return self._board(self._active, self.caps)
 
     def _reachable(self, board: int, current: dict) -> bool:
         """Whether a user can make `board` active: always, unless switching
@@ -379,18 +405,18 @@ class Keyboard:
         only each language's active keyboard is reachable."""
         return self._intra_switch or current[self.profiles[board][0]] == board
 
-    def _keyboard_of(self, name: str, active: int, current: Optional[dict] = None) -> Optional[int]:
+    def _keyboard_of(self, name: str, active: int, current: Optional[dict], caps: bool) -> Optional[int]:
         """Which keyboard `name` is typed on with `active` the active one: the
         active one if it has it, else the reachable one that does in the fewest
         presses, as a user goes (back to Armenian, a letter both Armenian
         keyboards have is typed on the one Armenian was left on), Windows' order
         breaking a tie; None when none has it."""
         current = self._current if current is None else current
-        if name in self._closures[active]:
+        if name in self._board(active, caps):
             return active
         best = None
-        for i, closure in enumerate(self._closures):
-            if name in closure and self._reachable(i, current):
+        for i in range(len(self.layouts)):
+            if name in self._board(i, caps) and self._reachable(i, current):
                 alt, ctrl, _a, _c = self._steps(i, active, current)
                 if best is None or alt + ctrl < best[0]:
                     best = (alt + ctrl, i)
@@ -445,21 +471,35 @@ class Keyboard:
         for _ in range(ctrl):
             self._chord("ControlLeft")
 
-    def _find(self, name: str, held, active: Optional[int] = None, current: Optional[dict] = None) -> tuple:
-        """The keyboard `name` is typed on with the modifiers `held` down, and the key a hand presses there; (None, None) when there
-        is none.
+    def _find(self, name: str, held, active: Optional[int] = None, current: Optional[dict] = None, caps: Optional[bool] = None) -> tuple:
+        """The keyboard `name` is typed on with the modifiers `held` down and CapsLock as `caps` (as it is now), and the key a hand
+        presses there; (None, None) when there is none.
 
         ⛔ A LETTER UNDER CONTROL OR META IS ITS OWN KEY, CAPITAL OR NOT, AND NO SHIFT IS HELD FOR IT. `press("Control+A")` is Control+A,
         not Control+Shift+A: with the Shift of B270 `Control+A` did not select all and `Control+C` did not copy, on every field of every
         page. `Control+Shift+A` is still what it says. Only A-Z, whatever keyboard is active (F618); a symbol keeps its Shift.
-        ⛔ A CHARACTER THAT TAKES A DEAD KEY IS TYPED WITH FREE HANDS: under a modifier the dead key would be another one."""
+        ⛔ A CHARACTER THAT TAKES A DEAD KEY IS TYPED WITH FREE HANDS: under a modifier the dead key would be another one.
+        ⛔ A CHARACTER THAT WANTS CAPSLOCK THE OTHER WAY WHILE THE CALLER'S FINGER IS ON IT HAS NO KEY: nobody else can press it."""
+        caps = self.caps if caps is None else caps
+        held = _counting(held)
         letter = len(name) == 1 and name.isascii() and name.isalpha() and "Shift" not in held and held & {"Control", "Meta"}
         name = name.lower() if letter else name
-        board = self._keyboard_of(name, self._active if active is None else active, current)
-        d = self._closures[board][name] if board is not None else None
+        board = self._keyboard_of(name, self._active if active is None else active, current, caps)
+        d = self._board(board, caps)[name] if board is not None else None
         if d is None or "before" in d and held:
             return None, None
-        return board, self._closures[board][d["code"]] if letter else d
+        d = self._board(board, caps)[d["code"]] if letter else d
+        if "CapsLock" in self._held and self._caps_after(board, d, caps)[0]:
+            return None, None
+        return board, d
+
+    def _caps_after(self, board: int, d: dict, caps: bool) -> tuple:
+        """(whether CapsLock is turned at all, how it stands) once `d` of keyboard `board` is typed with it as `caps`: its dead key
+        first, then the key."""
+        dead = "before" in d and _turns(self._board(board, caps)[d["before"]], caps)
+        caps ^= dead
+        key = _turns(d, caps)
+        return dead or key, caps ^ key
 
     def _key(self, name: str, held) -> dict:
         """The key a hand presses for `name`, with its keyboard made the active one."""
@@ -473,18 +513,21 @@ class Keyboard:
         return d
 
     def _says(self, d: dict, down: bool) -> tuple:
-        """`key` of this key as it goes down or comes up now, and the text it types: what Windows reads in the keyboard's file for the
-        state, as Firefox reports it (`KeyboardLayout::InitNativeKey`).
+        """`key` of this key as it goes down or comes up now, and the text it writes: what Windows reads in the keyboard's file for the
+        state, as Firefox reports it (`KeyboardLayout::InitNativeKey`). Under Meta it writes nothing, and under Control or Alt only
+        what the file gives AltGr, or Control+Alt, on that key.
 
         With Control or AltGr, a key its file gives nothing says what it does without them, and a dead key there is a character
         (`VirtualKey::GetUniChars`). With an accent waiting, the next key that types says what the two make, or both, and nothing
         waits any more; so do the four that type a control character, which then are the accent and not themselves (Windows sends the
         accent's character with theirs, and Firefox takes the printable one). A key that types nothing (an arrow, a modifier, Control+Tab)
         leaves it waiting. Coming up, only the key of the accent still waiting is `Dead`, and no accent is spent."""
-        held, types = self.modifiers, d["types"]
+        held, types = _counting(self.modifiers), d["types"]
         side = ("Shift" in held) + 8 * self.caps
         altgr = "AltGraph" in held or {"Alt", "Control"} <= held
-        typed = _typed(types, side + (6 if altgr else 2 * ("Control" in held))) or _typed(types, side).lstrip("\0")
+        cell = _typed(types, side + (6 if altgr else 2 * ("Control" in held)))
+        typed = cell or _typed(types, side).lstrip("\0")
+        writes = "Meta" not in held and (not held & {"Alt", "Control"} or altgr and bool(cell))
         accent, code = self._accent
         if not down and code == d["code"]:
             return "Dead", ""
@@ -503,11 +546,11 @@ class Keyboard:
             self._accent = (typed[1:], d["code"])
             return "Dead", ""
         typed = typed.lstrip("\0")
-        return typed or d["key"], typed
+        return typed or d["key"], typed if writes else ""
 
     def modifier_mask(self) -> int:
         m = 0
-        for name in self.modifiers:
+        for name in _counting(self.modifiers):
             m |= MODIFIER_MASK.get(name, 0)
         return m
 
@@ -587,15 +630,19 @@ class Keyboard:
         if whole:
             self._at, self._mark, self._last = 0.0, None, None
         with Stroke.within(self, self.c, self.session, now=_now, wait=_wait) as stroke:
-            yield stroke
+            try:
+                yield stroke
+            except BaseException:
+                # What failed is the error the caller gets; CapsLock goes back all the same.
+                if whole and self._turned:
+                    with contextlib.suppress(Exception):
+                        self._turn_caps()
+                raise
             if whole and self._turned:
                 self._turn_caps()
 
     def _turn_caps(self) -> None:
-        """Press CapsLock for a character, or back. ⛔ WITH THE CALLER'S FINGER ON IT NOBODY ELSE PRESSES IT: the lock is then the
-        caller's, as a Shift held is, and a word typed meanwhile is what that keyboard types."""
-        if "CapsLock" in self._held:
-            return
+        """Press CapsLock for a character, or back."""
         self._turned = not self._turned
         self.down("CapsLock")
         self.up("CapsLock")
@@ -633,13 +680,16 @@ class Keyboard:
 
         ⛔ A CHARACTER THAT ONLY EXISTS WITH SHIFT IS NEVER SENT WITHOUT IT (B270), by any way in: no keyboard makes `@` with `shiftKey:
         false`. What is pressed for the key is released with it (`_up`). `timed`: with the times of this hand's Shift (`press`); without,
-        with those `_emit` gives."""
+        with those `_emit` gives.
+
+        ⛔ ALTGR IS TWO KEYS: on a keyboard that has it, the left Control goes down with the right Alt, at the same instant, and comes
+        up just before it, as Windows makes them of the one key. A left Control the caller holds is neither pressed nor released."""
         d = self._key(name, self.modifiers)
         code, bits, repeat = d["code"], d.get("bits", 8 * self.caps), d["code"] in self._held
         if "before" in d and not repeat:
             dwell_ms, gap_ms = self._plan([d["before"], name], "typing-chord")[0]
             self._due(self._tap(d["before"], dwell_ms) + gap_ms)
-        if _typed(d["types"], bits) != _typed(d["types"], bits & 7 | 8 * self.caps) and not repeat:
+        if not repeat and _turns(d, self.caps):
             self._turn_caps()
         holds = [m for m, bit in (("AltGraph", 6), ("Shift", 1)) if bits & bit and m not in self.modifiers]
         timings = self._plan_shift(len(holds)) if timed else [(None, None)] * len(holds)
@@ -648,7 +698,13 @@ class Keyboard:
             if timed:
                 self._hold(lead_ms)
         d = self._closure[code]
-        self._held[code] = (name, (self._held[code][1] if repeat else []) + [(m, lag_ms) for m, (_, lag_ms) in zip(holds, timings)], d)
+        extra = [(m, lag_ms) for m, (_, lag_ms) in zip(holds, timings)]
+        pair, before = d.get("with"), self._held[code][1] if repeat else []
+        if pair and pair not in self._held:
+            self.down(pair)
+            self._hold(0)
+            extra.append((pair, None))
+        self._held[code] = (name, before + extra, d)
         if d["key"] in MODIFIERS:
             self.modifiers.add(d["key"])
         if code == "CapsLock" and not repeat:
@@ -665,7 +721,13 @@ class Keyboard:
         if code is None:
             code = self._key(name, self.modifiers)["code"]
         _name, holds, d = self._held.pop(code, (name, [], self._closure[code]))
-        if d["key"] in MODIFIERS:
+        pair = d.get("with")
+        if (pair, None) in holds:
+            holds = [held for held in holds if held != (pair, None)]
+            if pair in self._held:
+                self.up(pair)
+                self._hold(0)
+        if d["key"] in MODIFIERS and all(other[2]["key"] != d["key"] for other in self._held.values()):
             self.modifiers.discard(d["key"])
         self._send("keyup", d if d["key"] in MODIFIERS else self._closure.get(code, d), False)
         released = self._at
@@ -682,14 +744,14 @@ class Keyboard:
         return self._up(name)
 
     def _send(self, kind: str, d: dict, repeat: bool) -> None:
-        # ⛔ `text` IS WHAT THE KEY SAYS, OR NOTHING: any other text goes in as a composition. Nothing under a modifier other than Shift and
-        # AltGr (`Control+a` writes no "a"), nothing for Enter (Gecko makes the character: sent, it went in twice), and none at all on a
-        # `keyup`, where Juggler raises `keyup does not support text option` and typing dies halfway through.
+        # ⛔ `text` IS WHAT THE KEY WRITES, OR NOTHING (`_says`): any other text goes in as a composition. Nothing for Enter (Gecko makes
+        # the character: sent, it went in twice), and none at all on a `keyup`, where Juggler raises `keyup does not support text option`
+        # and typing dies halfway through.
         key, text = self._says(d, kind == "keydown")
         params = self._born({"type": kind, "key": key, "code": d["code"], "keyCode": d["keyCodeWithoutLocation"],
                              "location": d["location"], "repeat": repeat})
         if kind == "keydown":
-            params["text"] = "" if self.modifiers & {"Alt", "Control", "Meta"} else text
+            params["text"] = text
         self._emit("Page.dispatchKeyEvent", params)
 
     def _born(self, params: dict) -> dict:
@@ -807,11 +869,13 @@ class Keyboard:
         plan = self._plan("".join(u[0] for u in units))
         # The key of each character and its keyboard, decided before the first
         # key: the Shift runs below depend on them.
-        boards, keys, active, current = [], [], self._active, dict(self._current)
+        boards, keys, active, current, caps = [], [], self._active, dict(self._current), self.caps
         for ch in units:
-            board, d = self._find(ch, self.modifiers, active, current) if len(ch) == 1 else (None, None)
+            board, d = self._find(ch, self.modifiers, active, current, caps) if len(ch) == 1 else (None, None)
             boards.append(board)
             keys.append(d or {})
+            if d:
+                caps = self._caps_after(board, d, caps)[1]
             if board is not None and board != active:
                 _a, _c, active, current = self._steps(board, active, current)
         # ⛔ A RUN OF CHARACTERS THAT ONLY EXIST WITH SHIFT IS TYPED UNDER ONE

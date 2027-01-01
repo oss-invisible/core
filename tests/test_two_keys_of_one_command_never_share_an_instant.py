@@ -69,10 +69,16 @@ def _events(engine):
     return [(p["stroke"], p.get("type", "insert"), p.get("key", p.get("text")), p["at"]) for p in engine.params()]
 
 
+def _one_key(a, b):
+    """The Control that Windows makes of AltGr, and the AltGr: one key of the hand, and retail gives the page both with one time stamp,
+    down and up, 20 of 20, where two keys 40 ms apart read 31-47 ms (GitHub run 53073882039, probe/n12-accent, Firefox 162.0.2)."""
+    return a[1] == b[1] and (a[2], b[2]) == ("Control", "AltGraph") and a[3] == b[3]
+
+
 def _ties(engine):
     """The pairs of consecutive events of one stroke that are not `APART_MS` apart, a pair out of order among them."""
     events = _events(engine)
-    return [(a, b) for a, b in zip(events, events[1:]) if a[0] == b[0] and not b[3] - a[3] > APART_MS]
+    return [(a, b) for a, b in zip(events, events[1:]) if a[0] == b[0] and not b[3] - a[3] > APART_MS and not _one_key(a, b)]
 
 
 # ── the cases of the table ───────────────────────────────────────────────────

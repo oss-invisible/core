@@ -90,6 +90,7 @@ WCH_NONE, WCH_DEAD, WCH_LGTR = 0xF000, 0xF001, 0xF002
 SHIFT, CTRL, ALT = 1, 2, 4
 CAPLOK, SGCAPS, CAPLOKALTGR = 1, 2, 4
 DKF_DEAD = 1
+KLLF_ALTGR = 1
 #: The bit of a row typed with CapsLock on, beside the three of the modifier keys.
 CAPSLOCK = 8
 #: The order of the keys in a row: the keys of a US keyboard by name, then the four it does not have.
@@ -506,7 +507,7 @@ class _PE:
 
 def read_kbdtables(data: bytes) -> dict:
     """KBDTABLES of one layout file: modifier columns, scan code -> VK, VK -> its rows (attributes, characters, dead
-    characters), the ligatures and the dead-key combinations."""
+    characters), the ligatures, the dead-key combinations and whether its right Alt is AltGr."""
     pe = _PE(data)
     f = pe.export("KbdLayerDescriptor")
     fo = pe.off(f)
@@ -546,7 +547,7 @@ def read_kbdtables(data: bytes) -> dict:
             combinations.append((chr(pe.u16(r + 2)), chr(pe.u16(r)), chr(pe.u16(r + 4)), pe.u16(r + 6)))
             r += 8
     return {"mod_number": mod_number, "sc_to_vk": sc_to_vk, "rows": rows, "ligatures": ligatures,
-            "combinations": combinations}
+            "combinations": combinations, "altGr": bool(pe.u32(t + 0x50) & KLLF_ALTGR)}
 
 
 def _column(mod_number, bits: int) -> int:
@@ -624,7 +625,8 @@ def layout_from_bytes(data: bytes) -> dict:
     accents = {}
     for dead, base, made, flags in kb["combinations"]:
         accents[dead] = accents.get(dead, "") + base + "\0" * (flags & DKF_DEAD) + made
-    return {"keyCodes": " ".join(map(str, key_codes)), "rows": {bits: "\t".join(r) for bits, r in rows.items()}, "accents": accents}
+    return {"keyCodes": " ".join(map(str, key_codes)), "rows": {bits: "\t".join(r) for bits, r in rows.items()}, "accents": accents,
+            "altGr": kb["altGr"]}
 
 
 # ── which keyboard for which language and region ───────────────────────────
@@ -705,7 +707,8 @@ def render(b: dict) -> str:
         "LAYOUTS: KLID -> keyCodes, the DOM keyCode of each key in the order of CODES (0: a key this keyboard does not have); rows, what\n"
         "the keys type, TAB between them, for the modifiers held: 1 Shift, 2 Control, 6 AltGr, 8 CapsLock on, added up. An empty place types\n"
         "nothing, a NUL comes before the character of a dead key, and a row that is not there says what the row without Control, AltGr or\n"
-        "CapsLock says; accents, for each dead character, the characters it is put on, each followed by what comes out. LOCALE_KEYBOARDS:\n"
+        "CapsLock says; accents, for each dead character, the characters it is put on, each followed by what comes out; altGr, whether\n"
+        "the right Alt is AltGr (KLLF_ALTGR). LOCALE_KEYBOARDS:\n"
         "locale name -> [[LANGID, KLID], ...], the keyboards Windows installs with it, in its order. LOCALE_KLID: locale name -> the first\n"
         "of them.\n"
         '"""\n'
