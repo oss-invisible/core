@@ -207,9 +207,28 @@ def without_the_prefs_of_a_profile_in_use(prefs):
     return prefs
 
 
+#: The shader precisions the core declared while the engine read them: one text for every Windows persona of the pool.
+SHADER_PRECISIONS_OF_BEFORE = ",".join(
+    "%d*%d|%s" % (shader, kind, "127:127:23" if kind <= 36338 else "31:30:0")
+    for shader in (35633, 35632) for kind in range(36336, 36342))
+
+
+def with_the_gl_of_before(prefs):
+    """The prefs as they were while the GL of Linux was a desktop one: the shader language and the shader precisions
+    declared, Mozilla's switch to OpenGL ES (only on Linux) not there."""
+    prefs = dict(prefs)
+    prefs.pop("gfx.egl.prefer-gles.enabled", None)
+    assert "zoom.stealth.webgl.shader_output_language" not in prefs
+    assert "zoom.stealth.webgl.shader_precisions" not in prefs
+    prefs["zoom.stealth.webgl.shader_output_language"] = "essl"
+    prefs["zoom.stealth.webgl.shader_precisions"] = SHADER_PRECISIONS_OF_BEFORE
+    return prefs
+
+
 def as_before_the_prefs_added_last(prefs):
-    """The prefs without the ones every digest of before was taken without: the report period and the profile in use."""
-    return without_the_report_period(without_the_prefs_of_a_profile_in_use(prefs))
+    """The prefs without the ones every digest of before was taken without (the report period and the profile in use),
+    and with the GL of Linux as it was for every one of them, a desktop one (`with_the_gl_of_before`)."""
+    return without_the_report_period(without_the_prefs_of_a_profile_in_use(with_the_gl_of_before(prefs)))
 
 
 def without_the_one_build_prefs(prefs):

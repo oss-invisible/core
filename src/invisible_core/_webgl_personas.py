@@ -1,7 +1,7 @@
 """The GPU personas a Windows Firefox presents, and the real devices behind them.
 
-A persona is the renderer and vendor pair a page reads, with what comes with it: the getParameter values and the
-shader precisions of `data/machine/webgl_gpu_pool.json`, and the extension lists of `data/retail/webgl_extensions.json`.
+A persona is the renderer and vendor pair a page reads, with what comes with it: the getParameter values
+of `data/machine/webgl_gpu_pool.json`, and the extension lists of `data/retail/webgl_extensions.json`.
 Which persona and which device a seed has is drawn with the rest of the profile (`_fpforge/profile.py`); this module
 reads them back for the prefs. A renderer ends ", D3D11)", the full ANGLE
 wire format, or Firefox's SanitizeRenderer answers "Generic Renderer".

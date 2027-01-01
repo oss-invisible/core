@@ -603,11 +603,11 @@
       "repos": [
         "core"
       ],
-      "what": "WebGL numeric answers per GPU model: 41 int params, 3 int2 params, 1 float param, 12 shader-precision triples (3 distinct sets over 14 Windows personas)",
+      "what": "WebGL numeric answers per GPU model: 41 int params, 3 int2 params, 1 float param (3 distinct sets over 14 Windows personas)",
       "targets": [
         {
           "file": "src/invisible_core/data/machine/webgl_gpu_pool.json",
-          "symbol": "win[*].prefs int_params / int2_params / float_params / shader_precisions"
+          "symbol": "win[*].prefs int_params / int2_params / float_params"
         }
       ],
       "status": "by-hand",
@@ -617,8 +617,8 @@
           "surface.webgl1",
           "surface.webgl2"
         ],
-        "covers": "the 57 numbers of one Intel integrated GPU on retail 159, and MAX_VIEWS_OVR 4 (the extension parameter of OVR_multiview2)",
-        "differs": "the pool holds 3 sets and the capture, one GPU, decides one of them. Set of the 6 Intel HD personas (slots 1, 3, 4, 5, 6, 8): identical to the capture, every one of the 57 numbers. Set of the 7 GeForce GTX 980 personas (slots 0, 7, 9, 10, 11, 12, 13): 3 numbers differ from the capture, as expected of another GPU: MAX_VERTEX_UNIFORM_VECTORS 4095 (capture 4096), MAX_VERTEX_UNIFORM_COMPONENTS 16380 (16384), MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS 212988 (212992). Set of the Intel HD Graphics 400 persona (slot 2): MAX_SAMPLES 16 (capture 8). The table is not changed"
+        "covers": "the int, int2 and float numbers of one Intel integrated GPU on retail 159, and MAX_VIEWS_OVR 4 (the extension parameter of OVR_multiview2)",
+        "differs": "the pool holds 3 sets and the capture, one GPU, decides one of them. Set of the 6 Intel HD personas (slots 1, 3, 4, 5, 6, 8): identical to the capture, every one of these numbers. Set of the 7 GeForce GTX 980 personas (slots 0, 7, 9, 10, 11, 12, 13): 3 numbers differ from the capture, as expected of another GPU: MAX_VERTEX_UNIFORM_VECTORS 4095 (capture 4096), MAX_VERTEX_UNIFORM_COMPONENTS 16380 (16384), MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS 212988 (212992). Set of the Intel HD Graphics 400 persona (slot 2): MAX_SAMPLES 16 (capture 8). The table is not changed"
       },
       "host_needed": "Windows 11 desktop, one capture per GPU model of the pool (a GitHub runner has no GPU)",
       "note": "an offline extract of third-party telemetry of older Firefox, a population per GPU model: a page capture of one machine cannot generate it; no extractor in the repository"

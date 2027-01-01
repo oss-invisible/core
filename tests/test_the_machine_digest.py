@@ -38,7 +38,13 @@ pytestmark = pytest.mark.unit
 #: each language), where it declared the list of an en-US Windows with Italian added for Italian and the English one for
 #: every other language: the prefs of de-DE, ja-JP and it-IT moved, en-US and the profile did not. With the lists of before
 #: put back (`before_the_voices_of_windows`) the digest before them is found.
-HELD = "016ff23ea4fe1b679fee5afb6fe8574b8a2f2a8f27b3950fc8ab244b3750dafa"
+#: Then the GL of Linux was born OpenGL ES (`gfx.egl.prefer-gles.enabled`, Mozilla's own switch, Linux only), where the core
+#: declared the shader language and the shader precisions that a desktop GL does not give: the prefs of every seed moved by
+#: those three names, no profile did, and no seed became another machine. With the two put back and the switch taken out
+#: (`before_the_gl_of_linux`) the digest before it is found, so no other value moved.
+HELD = "0e052c3ffca6515ae3d1bdc3251d7f17b6bfae3a19512d2056a6f441e48e8fd1"
+#: The digest of before the GL of Linux was born OpenGL ES, found with that put back in every prefs (`judge.with_the_gl_of_before`).
+BEFORE_THE_GL_OF_LINUX = "016ff23ea4fe1b679fee5afb6fe8574b8a2f2a8f27b3950fc8ab244b3750dafa"
 #: The digest of before F557, found with the lists of voices of before put back in every session.
 BEFORE_THE_VOICES = "23e8b3805fbf1f5e5560da75120403b1e7d5fdc6f929af10dcafa16ffb3bdc67"
 #: The digest of before F554, found with the two ends of before put back in every profile.
@@ -49,6 +55,21 @@ BEFORE_THE_PREFS_ADDED_LAST = "094ab6a46e8ab6e72d6a74a85f9128d7f811282d7b9bb70c5
 #: The digest of before the build: found again with that one preference written as the first language of the session,
 #: and without the prefs added after it. Taken on the tree of before in the same way.
 BEFORE_THE_BUILD = "a5a185d99520115081d11a67d23c1a78fb65115eb15ca91f1053cd003e06cc30"
+
+
+@pytest.fixture
+def before_the_gl_of_linux(monkeypatch):
+    """The prefs of while the GL of Linux was a desktop one, put back in both places the digest reads prefs from. Not with
+    `before_the_prefs_added_last`, which has them in it."""
+    judge = machine_digest.judge
+    prefs_of, compose = judge._prefs, machine_digest.compose_session_prefs
+
+    def composed(*args, **kwargs):
+        made = compose(*args, **kwargs)
+        return made._replace(prefs=judge.with_the_gl_of_before(made.prefs))
+
+    monkeypatch.setattr(judge, "_prefs", lambda profile, system: judge.with_the_gl_of_before(prefs_of(profile, system)))
+    monkeypatch.setattr(machine_digest, "compose_session_prefs", composed)
 
 
 @pytest.fixture
@@ -95,13 +116,19 @@ def test_the_digest_is_the_one_held_here():
     assert machine_digest._sha(sections) == HELD, "the digest moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("before_the_voices_of_windows")
+@pytest.mark.usefixtures("before_the_gl_of_linux")
+def test_the_digest_of_before_is_found_with_the_gl_of_before():
+    sections = machine_digest.digests(machine_digest.entries(seeds=200))
+    assert machine_digest._sha(sections) == BEFORE_THE_GL_OF_LINUX, "something else moved; the sections are %r" % sections
+
+
+@pytest.mark.usefixtures("before_the_gl_of_linux", "before_the_voices_of_windows")
 def test_the_digest_of_before_is_found_with_the_voices_of_before():
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_VOICES, "something else moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("before_the_voices_of_windows", "before_the_stream_wait")
+@pytest.mark.usefixtures("before_the_gl_of_linux", "before_the_voices_of_windows", "before_the_stream_wait")
 def test_the_digest_of_before_is_found_with_the_stream_wait_of_before():
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_STREAM_WAIT, "something else moved; the sections are %r" % sections

@@ -27,7 +27,7 @@ def _persona_record(renderer: str, vendor: str) -> str:
 
 
 def _persona_prefs(renderer: str, vendor: str) -> Dict[str, Any]:
-    """Every other WebGL value of the persona: the extension lists, the getParameter values and the shader precisions,
+    """Every other WebGL value of the persona: the extension lists and the getParameter values,
     so that the name a page reads (`_persona_record`) and the numbers beside it are one GPU, on every host. The engine
     takes the declared values and never asks the host."""
     out: Dict[str, Any] = {}
@@ -89,6 +89,8 @@ def _feature_status(renderer: str, label: str) -> str:
     return _declare_software_compositing(device["feature_status"])
 
 
+_GLES = "ANGLE's context on Windows is OpenGL ES, and ours on Linux is born the same (page-08)"
+
 NODES = (
     pref(WEBGL_PERSONA_PREF, ("gpu.renderer", "gpu.vendor"), _persona_record, live="gpu"),
     pref_block(("gpu.renderer", "gpu.vendor"), _persona_prefs, names=("webgl.", "zoom.stealth.webgl")),
@@ -99,6 +101,8 @@ NODES = (
           source="owner's decision 2026-11-15: software compositing on every machine"),
     fixed("gfx.webrender.software.d3d11", False, on="win32",  # STEALTH-HOOK declared software compositing: owner's decision 2026-11-15, no D3D11 compositor, same on every machine
           source="owner's decision 2026-11-15: no D3D11 compositor"),
+    # Linux only: on x86_64 Mozilla opens a desktop GL context there by default, where ANGLE's is OpenGL ES.
+    fixed("gfx.egl.prefer-gles.enabled", True, on="linux", source=_GLES),
     # MSAA: Firefox's default for ANGLE, the same on both builds, so gl.SAMPLES and the parameters hash it enters are
     # one for every session. The profile's `webgl.msaa_samples` is this constant too, and is not a pin.
     fixed("webgl.msaa-samples", MSAA_SAMPLES, source="constants.MSAA_SAMPLES"),
@@ -107,13 +111,10 @@ NODES = (
     pref("zoom.stealth.fpp.hw_seed", ("webgl.render_noise_seed",), live="canvas_noise_seed"),
 )
 
-_SHADER = "ANGLE on Windows emits ESSL, on every host (page-08)"
 _CANVAS = "official Firefox 159 for Windows, measured 2026-11-01; the noise is on WebGL only (core-16)"
 _WEBGPU = "a Windows Firefox exposes navigator.gpu; Firefox leaves it off on Linux (core-15)"
 
 BASELINE = (
-    # A host whose GL context is not GLES would emit desktop GLSL from the same translator, which ANGLE never does.
-    fixed("zoom.stealth.webgl.shader_output_language", "essl", source=_SHADER),
     # Canvas 2D on the CPU: accelerated, the bytes follow the host's GPU.
     fixed("gfx.canvas.accelerated", False, source=_CANVAS),
     fixed("dom.webgpu.enabled", True, source=_WEBGPU),
