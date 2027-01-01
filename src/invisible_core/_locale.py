@@ -348,16 +348,10 @@ _COUNTRY_FIREFOX_BUILDS = {
 }
 
 
-# The zone names of the tz database that are an offset and a rule, not a place: it links some of them to a city
-# (CET to Europe/Brussels, EST to America/Panama), which says nothing about where their user is.
-_OFFSET_ZONE = re.compile(r"(?:[CEMW]ET|[EMH]ST|[CEMP]ST[0-9][CEMP]DT)")
-
-
 def _zone_countries() -> Dict[str, str]:
     """Zone name to country: ``zone.tab``'s country of the zone the name stands for today, both from the generated tables
     (``_zone_spellings.py``), so that a name has one meaning here and where the zone is named."""
-    return {name: COUNTRY[CURRENT_NAME.get(name, name)] for name in ZONE_NAMES
-            if CURRENT_NAME.get(name, name) in COUNTRY and not _OFFSET_ZONE.fullmatch(name)}
+    return {name: COUNTRY[CURRENT_NAME.get(name, name)] for name in ZONE_NAMES if CURRENT_NAME.get(name, name) in COUNTRY}
 
 
 def _zone_country(zone: Optional[str]) -> Optional[str]:

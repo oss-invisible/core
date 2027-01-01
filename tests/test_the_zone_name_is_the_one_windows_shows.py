@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import importlib.resources
 import importlib.util
+import re
 import types
 import zoneinfo
 from pathlib import Path
@@ -21,6 +23,9 @@ from invisible_core.prefs.session import asked
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
+#: SHA-256 of js/src/tests/non262/Intl/DateTimeFormat/timeZone_links.js, the table SpiderMonkey's own test asserts ``Intl``
+#: against (Firefox 162.0.2, tz database 2026f). The generator of the tables never reads it.
+LINKS_PIN = "a6ea7798a8a8d01e01bfb8cb975383560d47a6c72627105f21d6743e1df22475"
 
 
 @pytest.mark.parametrize("zone, country, name", [
@@ -70,6 +75,23 @@ def test_every_zone_of_the_database_gets_a_name_that_is_its_own_windows_name():
 def test_a_name_windows_writes_has_the_country_of_the_zone_icu_says_it_is(name, country):
     """Known-bad: the country of the zone the database has merged the name into, which gives a PC of Atikokan Panama's."""
     assert _zone_country(name) == country
+
+
+def test_every_name_of_the_database_is_of_the_zone_firefox_says():
+    """Known-bad: what zone a name is taken from the links of the database: ``Iceland`` is Reykjavik's and not Abidjan's,
+    ``EST5EDT`` is New York's."""
+    from invisible_core._zone_spellings import CURRENT_NAME, ZONE_NAMES
+
+    table = (ROOT / "tests" / "data" / "timeZone_links.js").read_bytes()
+    assert hashlib.sha256(table).hexdigest() == LINKS_PIN
+    links = dict(re.findall(r'^    "([^"]+)": "([^"]+)",', table.decode(), re.M))
+    assert len(links) == 152
+    # the table writes "UTC" for the names of the two clocks the tz database keeps apart under Etc; "Factory" is no zone
+    # (ICU says Etc/Unknown, and make_intl_data.py leaves it out of Firefox)
+    said = {"Etc/GMT": "UTC", "Etc/UTC": "UTC"}
+    ours = {name: CURRENT_NAME.get(name, name) for name in ZONE_NAMES - {"Factory"}}
+    wrong = {name: (zone, links.get(name, name)) for name, zone in ours.items() if said.get(zone, zone) != links.get(name, name)}
+    assert len(ours) > 590 and not wrong, wrong
 
 
 def test_the_name_of_a_zone_is_the_same_in_every_year(monkeypatch):
@@ -142,7 +164,6 @@ def test_a_zone_of_a_newer_database_than_the_tables_is_refused_and_an_exit_in_it
     ("America/Detroit", "America/New_York"),
     ("America/Indiana/Knox", "America/Chicago"),
     ("America/Argentina/Cordoba", "America/Buenos_Aires"),
-    ("EST5EDT", "America/New_York|no Windows PC"),
     ("Antarctica/Troll", "no Windows PC"),
 ])
 def test_a_zone_the_caller_gives_that_no_windows_shows_is_refused_with_its_name(given, said, monkeypatch):
@@ -175,6 +196,12 @@ def test_a_zone_the_caller_gives_that_no_windows_shows_is_refused_with_its_name(
     ("Antarctica/South_Pole", "Antarctica/McMurdo"),
     ("Atlantic/Jan_Mayen", "Arctic/Longyearbyen"),
     ("Pacific/Yap", "Pacific/Truk"),
+    # names of the database that ICU's alias gives a city (timezoneTypes.txt, intl/components/gtest/TestLegacyPOSIXTimeZone.cpp)
+    ("Iceland", "Atlantic/Reykjavik"),
+    ("EST5EDT", "America/New_York"),
+    ("CST6CDT", "America/Chicago"),
+    ("MST7MDT", "America/Denver"),
+    ("PST8PDT", "America/Los_Angeles"),
 ])
 def test_a_zone_the_caller_gives_is_declared_as_windows_writes_it(given, declared):
     """Known-bad: the caller's spelling declared, a name no Windows PC gives; or an alias of a Windows name refused."""
