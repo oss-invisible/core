@@ -7321,16 +7321,19 @@ var InjectedScript = class {
   }
   // MODIFIED by invisible_playwright: one focus, as from Tab, and the caret before it (`placeCaret`, the engine's). An input that
   // did not have the focus starts at 0, as in stock; a piece of an editable text gives it to its editable. What cannot take the
-  // focus (not drawn, disabled) is left as it is.
+  // focus is as in stock: the focus leaves whoever had it, so the keys go nowhere.
   focusNode(node) {
     if (!node.isConnected)
       return "error:notconnected";
     if (node.nodeType !== Node.ELEMENT_NODE)
       throw this.createStacklessError("Node is not an element");
-    const { isFocused } = this._activelyFocused(node);
+    const { activeElement, isFocused } = this._activelyFocused(node);
     let field = node;
     while (node.isContentEditable && !takesFocus(field) && field.parentElement?.isContentEditable)
       field = field.parentElement;
+    if (node.isContentEditable && !takesFocus(field) && activeElement && activeElement.blur) {
+      activeElement.blur();
+    }
     if (takesFocus(field) && (field !== node ? !node.contains(node.ownerDocument.defaultView.getSelection().focusNode)
         : !isFocused && node.nodeName.toLowerCase() === "input" && node.selectionEnd))
       placeCaret(node, false);
