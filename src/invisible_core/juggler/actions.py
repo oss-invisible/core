@@ -1908,7 +1908,7 @@ class Actions:
         main = f == self.lifecycle.main_frame
         here = None if main else self.inj.frame_origin(f)
         x, y = point if main else self._hit_point(f, point, here)
-        context, script = self.inj._script(f, timeout=30.0)      # the bound of `check_hit_target`, whose look this is
+        context, script = self.inj._script(f, timeout=None)      # the element is in hand, so its world is there already
         args = [{"objectId": script}, {"objectId": element}, {"value": float(x)}, {"value": float(y)}]
 
         def ask():
