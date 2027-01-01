@@ -2145,8 +2145,13 @@ class Actions:
             landing = self._landing_target is not None
 
             def kept(answer, event_type=event_type, landing=landing):
-                if landing:
-                    self._landings[event_type] = _verdict(answer or {})
+                if not landing:
+                    return
+                verdict = _verdict(answer or {})
+                # The rest of a gesture, the second press of a double click: what another document says of it (the first
+                # click left this one) takes back nothing of what the element's own heard.
+                if "kept" in (verdict or {}) or event_type not in self._landings:
+                    self._landings[event_type] = verdict
             self._stroke.send("Page.dispatchMouseEvent", p,
                               self._stroke.elapsed_ms() if at_ms is None else at_ms,
                               paced=paced, on_result=kept)

@@ -316,3 +316,21 @@ def test_a_handle_names_nothing_in_the_next_document():
     with pytest.raises(ActionMissed, match="another document"):
         driver.click("#b", element_id="held")
     assert driver.c.commands("Page.clickLandedOn") == []
+
+
+def _elsewhere(kind):
+    """What the engine says of an event another document took: no `kept`, the element's own heard nothing of it."""
+    return {"type": kind, "landed": False, "on": "the event reached another document"}
+
+
+def test_the_second_press_of_a_double_click_in_the_next_document_takes_nothing_back():
+    """A double click on a link: the first click leaves the document, the second press is the next one's."""
+    driver = _driver([_A_CLICK, (_elsewhere("mousedown"), _elsewhere("mouseup"))])
+    driver.dblclick("#b")
+    assert driver.c.downs() == 2
+
+
+def test_a_double_click_whose_first_press_missed_is_still_a_miss():
+    driver = _driver([(_down(landed=False), _up()), (_elsewhere("mousedown"), _elsewhere("mouseup"))])
+    with pytest.raises(ActionMissed, match="mousedown landed on body"):
+        driver.dblclick("#b")
