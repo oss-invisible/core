@@ -65,7 +65,14 @@ class Page:
     def query_selector(self, frame, selector, strict=False):
         return "element"
 
-    def element_states(self, frame, element, states, unless_hidden=False):
+    def _script(self, frame, timeout=None):
+        return "context", "script"
+
+    def call_raw_async(self, context, declaration, args, **kw):
+        """The look of a hand's pause, answered at once."""
+        return SimpleNamespace(done=lambda: True, result=lambda: {"value": "done"})
+
+    def element_states(self, frame, element, states, unless_hidden=False, lands_on=None):
         return {"ok": True}
 
     def element_state(self, frame, element, state):

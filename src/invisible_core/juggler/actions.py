@@ -35,7 +35,8 @@ from .. import _floats
 from . import _pacing, _reach_by_wheel, waiting
 from .connection import ProtocolError, ReplyTimeout
 from .deadline import Deadline
-from .injected import NODE_DETACHED, ContextDestroyed, EvaluationError, WorldNotBorn
+from .injected import (CHECK_HIT_TARGET_JS, NODE_DETACHED, NODE_UNKNOWN, ContextDestroyed, EvaluationError,
+                       WorldNotBorn)
 from ._motion import REPORT_PERIOD_MS
 from ._stroke import Stroke
 from .keyboard import BUTTON_MASK, Keyboard
@@ -87,6 +88,13 @@ class _PressAgain(ActionMissed):
 #: The element's scroll is `scrollIntoView`, so the page gets no wheel events from it, as from the engine's scroll of the point. A
 #: change that makes scrolling go through the wheel has to take this path through the wheel too.
 _RETRY_ALIGNMENTS = (None, "end", "center", "start")
+
+
+def _verdict(answer: dict) -> Optional[dict]:
+    """What the engine said of where an event landed. None when a dialog the event opened ended its wait."""
+    if answer.get("refused"):
+        return {"refused": True, "landed": False, "on": "a document that takes no input of a user yet"}
+    return answer.get("landing")
 
 
 class WrongHitTarget(RuntimeError):
@@ -185,6 +193,8 @@ class Actions:
     #: LANDED, and the answers are kept in `_landings` by event type. None
     #: outside a commit. See `_act_on_target`.
     _landing_target = None
+    #: The look at the press for the pause of the hand (`_pause_question`), while the pointer goes to its target.
+    _question = None
 
     #: ⛔ THE STROKE THE POINTER'S EVENTS GO OUT IN (`_stroke.Stroke`), None outside one: a path, a click, a wheel notch. Each event
     #: is written at once, or at most `_stroke.EARLY_MS` before its planned instant, carrying that instant (`at`): the engine holds it
@@ -358,12 +368,14 @@ class Actions:
                        point[1] - min(p["y"] for p in corners))
 
     # ── the loop ────────────────────────────────────────────────────────────
-    def _states(self, frame_id: str, element: str, states: list) -> dict:
-        """`element_states`, with a covered page brought to the front first (see `_retry`)."""
-        result = self.inj.element_states(frame_id, element, states, unless_hidden=True)
+    def _states(self, frame_id: str, element: str, states: list, lands_on: Optional[str] = None) -> dict:
+        """`element_states`, with a covered page brought to the front first (see `_retry`). `lands_on` names the element the
+        engine judges the pointer's events against (`_act_on_target`): it holds it from this question on."""
+        arm = {} if lands_on is None else {"lands_on": lands_on}
+        result = self.inj.element_states(frame_id, element, states, unless_hidden=True, **arm)
         if result.get("hidden"):
             self.c.post("Page.bringToFront", {}, session=self.session)
-            result = self.inj.element_states(frame_id, element, states)
+            result = self.inj.element_states(frame_id, element, states, **arm)
         return result
 
     def _retry(self, selector: str, run, *, states=None,
@@ -371,7 +383,7 @@ class Actions:
                position=None, element_id: Optional[str] = None,
                trial: bool = False, strict: bool = False,
                force: bool = False, needs_point: bool = True,
-               once: bool = False, gesture: bool = False):
+               once: bool = False, gesture: bool = False, arm: bool = False):
         """Resolve, check, act, and if something doesn't match, START OVER.
 
         ⛔ `once` IS FOR A CLIENT WHOSE ORIGINAL DOES NOT START OVER. Selenium
@@ -490,7 +502,7 @@ class Actions:
                     # engine only brought the tab forward with the first input event, after this wait. So the tab is chosen first, as a
                     # user chooses it before moving the mouse, and only when the page says it is hidden: a page in front gets no command,
                     # and another page driven at the same time keeps its focus. A page that stays hidden waits as before.
-                    result = self._states(f, element, now)
+                    result = self._states(f, element, now, element if arm and not trial else None)
                     if element_id is not None:
                         _heard("elementStates", result.get("missing"))
                     if not result.get("ok"):
@@ -669,7 +681,7 @@ class Actions:
                 # ⛔ THE ONE START OVER AFTER A PRESS. The engine says the element left its document while the button was
                 # down and that the page had no click of any element since: nothing was clicked, and a person presses
                 # again. Anything else that went out stays `ActionMissed`.
-                reason = "no click was born, the page took the element away (%s)" % e
+                reason = "no click was born, nothing was clicked (%s)" % e
                 self._pause_before_pressing_again(deadline)
             finally:
                 # Only what this loop resolved. Disposing the caller's handle
@@ -702,7 +714,7 @@ class Actions:
         """
         return self.inj.check_hit_target(f, element, self._hit_point(f, point))
 
-    def _hit_point(self, f, point):
+    def _hit_point(self, f, point, here: Optional[dict] = None):
         """The caller's point, expressed in `f`'s own coordinate space.
 
         ⛔ A POINT IS ALWAYS IN THE MAIN FRAME'S SPACE when it gets here:
@@ -719,7 +731,7 @@ class Actions:
         """
         if f == self.lifecycle.main_frame:
             return point
-        here = self.inj.frame_origin(f)
+        here = here or self.inj.frame_origin(f)
         dx, dy = point[0] - here["x"], point[1] - here["y"]
         # ⛔ A SHIFT IS ENOUGH ONLY WHILE NOTHING TRANSFORMS THE FRAME. Under a CSS
         # scale or skew on the `<iframe>` (or on something above it) the main
@@ -829,11 +841,17 @@ class Actions:
         `clickBase`, `covered`). `selector` is what names the element, None for
         a caller's handle; `again` says the caller can press once more.
         """
+        # A hand that presses asks during its pause; without a hand, and before a hover, the question is waited for.
+        during = not force and tuple(lands) == ("mousedown", "mouseup") and self.pointer_persona is not None
         if modifiers is not None and not force:
             self._require_hit_target(f, element, point)
         with self._holding_keys(modifiers):
-            approach()
-            if not force:
+            self._question = self._pause_question(f, element, point) if during else None
+            try:
+                approach()
+            finally:
+                self._question = None
+            if not force and not during:
                 self._require_hit_target(f, element, point)
             if force or not lands:
                 return commit()
@@ -850,6 +868,12 @@ class Actions:
             finally:
                 self._landing_target = None
         landings = self._landings
+        down = landings.get("mousedown")
+        # The engine let no press reach a document that takes no input of a user yet: nothing was clicked. Asked before
+        # the dialog's branch below, which would call done a click that never had its press.
+        if lands == ("mousedown", "mouseup") and down and down.get("refused"):
+            raise (_PressAgain if again else ActionMissed)(
+                "the action went out but did not reach the element: mousedown landed on %s" % down["on"])
         # ⛔ A DIALOG THE ACTION OPENED ENDS THE ENGINE'S WAIT with no verdict:
         # the page's process is inside the dialog, and the dialog is the proof
         # that the action landed.
@@ -861,10 +885,15 @@ class Actions:
                   if kind not in landings or not landings[kind]["landed"]]
         if missed:
             message = "the action went out but did not reach the element: " + "; ".join(missed)
-            down = landings.get("mousedown")
-            if lands != ("mousedown", "mouseup") or not down or "kept" not in down:
+            if lands != ("mousedown", "mouseup") or not down:
                 raise ActionMissed(message)
-            self._after_a_press_without_a_click(f, down, landings.get("mouseup") or {}, message,
+            up = landings.get("mouseup") or {}
+            # Pressed in another document than the element's: a click the next one had may be this press's.
+            if "kept" not in down:
+                if "kept" not in up and self._clicked_in_the_next_document(f, element, selector, strict):
+                    return result
+                raise ActionMissed(message)
+            self._after_a_press_without_a_click(f, down, up, message,
                                                 selector=selector, strict=strict, again=again)
         return result
 
@@ -883,11 +912,12 @@ class Actions:
         """A press went out and its release was not heard by the element. Returns when the action is done all the same.
 
         Done: the press landed and had its effect, taking the element from its document or putting something over it,
-        as it does for a person. Done: the page had a click and it reached the element the selector names now (a page
+        as it does for a person. Done: the press landed and the element's document heard no release (it left, as when a
+        `mousedown` navigates), which stock Playwright reports as done too. Done: the page had a click and it reached the element the selector names now (a page
         that draws its button again gives the click to the new one). Otherwise a page that had a click is not clicked a
         second time: `ActionMissed`. With no click and the element gone, `_PressAgain` where the caller can.
         """
-        if down["landed"] and (not down["kept"] or up.get("covered")):
+        if down["landed"] and (not down["kept"] or up.get("covered") or "kept" not in up):
             return
         if up.get("clicked"):
             if selector is not None and self._click_reached(f, selector, strict, up.get("clickBase", 0)):
@@ -895,6 +925,20 @@ class Actions:
         elif again and not up.get("kept", True):
             raise _PressAgain(message)
         raise ActionMissed(message)
+
+    def _clicked_in_the_next_document(self, f, element, selector: Optional[str], strict: bool) -> bool:
+        """Is the document of `element` gone, and did the element `selector` names now have the click? Asking about
+        `element` fails once its document is gone; while it answers, the clicks a document had may be earlier ones and
+        what took the press is something else. A caller's handle names nothing in the next document."""
+        if selector is None:
+            return False
+        try:
+            self.c.send("Page.clickLandedOn", {"frameId": f, "objectId": element, "since": 0}, session=self.session)
+        except ReplyTimeout:
+            return False
+        except (EvaluationError, ContextDestroyed, ProtocolError):
+            return self._click_reached(f, selector, strict, 0)
+        return False
 
     def _click_reached(self, f, selector: str, strict: bool, since: int) -> bool:
         """Did a click the page had after the `since`th reach the element `selector` names now? Whatever goes wrong on
@@ -1040,7 +1084,7 @@ class Actions:
                 # the commit would ask about a press that never went out.
                 lands=("mousemove",))
         result = self._retry(selector, run, timeout=timeout, element_id=element_id,
-                             frame_id=frame_id, position=position, gesture=True, **opts)
+                             frame_id=frame_id, position=position, gesture=True, arm=True, **opts)
         if opts.get("trial"):
             # Playwright presses them for a trial too (dom.ts): only the action of the mouse is left out.
             with self._holding_keys(modifiers):
@@ -1074,7 +1118,7 @@ class Actions:
                 selector=selector if named else None, strict=bool(opts.get("strict")),
                 again=named and not opts.get("once"), modifiers=modifiers)
         result = self._retry(selector, run, timeout=timeout, frame_id=frame_id,
-                             position=position, element_id=element_id, gesture=True, **opts)
+                             position=position, element_id=element_id, gesture=True, arm=True, **opts)
         if opts.get("trial"):
             with self._holding_keys(modifiers):  # pressed for a trial too, as in `hover`
                 pass
@@ -1146,7 +1190,7 @@ class Actions:
                     % ("unchecked" if wanted else "checked"))
             return state
         return self._retry(selector, run, timeout=timeout, element_id=element_id,
-                           frame_id=frame_id, position=position, gesture=True, **opts)
+                           frame_id=frame_id, position=position, gesture=True, arm=True, **opts)
 
     def focus(self, selector: str, *, timeout: Optional[float] = 30.0,
               frame_id: Optional[str] = None,
@@ -1851,8 +1895,64 @@ class Actions:
         from ._behaviour import plan_press_settle
         pause_ms = plan_press_settle(self.pointer_persona,
                                      nonce=self.acts.next("press-settle"))
+        if self._question is not None:
+            self._ask_during_the_pause(self._question, pause_ms)
+            return
         waiting.about_to_wait(False)
         time.sleep(pause_ms / 1000.0)
+
+    def _pause_question(self, f: str, element: str, point):
+        """The look at the press, made before the walk so that nothing is waited for once the pointer arrives: a function that
+        writes one look and returns what reads it, once its reply is in. For an element of a frame the point is converted here,
+        and each look asks again where the frame starts: a frame the page moved meanwhile is a no."""
+        main = f == self.lifecycle.main_frame
+        here = None if main else self.inj.frame_origin(f)
+        x, y = point if main else self._hit_point(f, point, here)
+        context, script = self.inj._script(f, timeout=30.0)      # the bound of `check_hit_target`, whose look this is
+        args = [{"objectId": script}, {"objectId": element}, {"value": float(x)}, {"value": float(y)}]
+
+        def ask():
+            seen = self.inj.call_raw_async(context, CHECK_HIT_TARGET_JS, args, by_value=True)
+            start = None if main else self.c.send_async("Page.getFrameOrigin", {"frameId": f}, session=self.session)
+
+            def heed():
+                waiting.about_to_wait(False)        # said for every wait of the core; a reply that is in is not waited for
+                # The document asked has left and nothing was pressed: the loop starts over, as for a node that went.
+                if start is not None and start.done():
+                    try:
+                        at = start.wait(0)[0]
+                    except ProtocolError as gone:
+                        raise EvaluationError("notconnected: the frame has left (%s)" % gone) from gone
+                    if at != here:
+                        raise WrongHitTarget("the frame moved under the pointer")
+                if not seen.done():
+                    return
+                try:
+                    said = seen.result().get("value")
+                except ContextDestroyed as gone:
+                    raise EvaluationError("notconnected: the document asked has left (%s)" % gone) from gone
+                except ProtocolError as refused:
+                    if NODE_UNKNOWN not in str(refused):
+                        raise
+                    raise EvaluationError("notconnected: the element has left (%s)" % refused) from refused
+                if said != "done":
+                    raise WrongHitTarget(said)
+            return heed
+        return ask
+
+    def _ask_during_the_pause(self, ask, pause_ms: float) -> None:
+        """⛔ NEITHER LOOK IS WAITED FOR: a hand presses at its instant, and a page late to answer says afterwards where the press
+        landed (`ActionMissed`). One goes as the pause starts and one 10 ms before it ends; a "no" that is in by then stops the
+        finger, and the turn starts over."""
+        with self._stroking() as pause:
+            start = pause.elapsed_ms()
+            first = ask()
+            pause.hold_until(start + pause_ms - 10.0)
+            first()
+            second = ask()
+            pause.hold_until(start + pause_ms)
+            first()
+            second()
 
     def _click_plan(self, clicks: int, delay_ms: Optional[float] = None,
                     held_ms: Optional[float] = None):
@@ -2046,7 +2146,7 @@ class Actions:
 
             def kept(answer, event_type=event_type, landing=landing):
                 if landing:
-                    self._landings[event_type] = (answer or {}).get("landing")
+                    self._landings[event_type] = _verdict(answer or {})
             self._stroke.send("Page.dispatchMouseEvent", p,
                               self._stroke.elapsed_ms() if at_ms is None else at_ms,
                               paced=paced, on_result=kept)
@@ -2058,7 +2158,7 @@ class Actions:
                              session=self.session, timeout=None) or {}
         if self._landing_target is not None:
             # None when a dialog the event opened ended the engine's wait.
-            self._landings[event_type] = answer.get("landing")
+            self._landings[event_type] = _verdict(answer)
         self.position = (point[0], point[1])
 
     def _type(self, text: str, delay_ms: Optional[float] = None):
