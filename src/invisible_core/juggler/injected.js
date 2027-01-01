@@ -7280,10 +7280,14 @@ var InjectedScript = class {
     } else if (!element.isContentEditable) {
       throw this.createStacklessError("Element is not an <input>, <textarea> or [contenteditable] element");
     }
-    // MODIFIED by invisible_playwright: a field the page took the focus from is not given it back. With nothing to type, no
-    // key goes to the field that has the focus: an <input> or <textarea> is emptied as a form filler empties it, and an
-    // editable text that is not empty by its editor (`emptyEditable`, the engine's); by its markup where the editor refuses.
-    if (!this.selectText(element) && !value) {
+    // MODIFIED by invisible_playwright: a field the page took the focus from is not given it back. The one that still has it is
+    // selected. With nothing to type, no key goes to the field that has the focus: an <input> or <textarea> is emptied as a form
+    // filler empties it, an editable text that is not empty by its editor (`emptyEditable`, the engine's), or by its markup.
+    const { activeElement } = element.getRootNode();
+    if (element.select ? activeElement === element || element.disabled
+        : activeElement?.isContentEditable && activeElement.contains(element))
+      element.select ? element.select() : element.ownerDocument.defaultView.getSelection().selectAllChildren(element);
+    else if (!value) {
       if (element.select)
         return { setUserInput: value };
       if (element.innerHTML && !emptyEditable(element))
@@ -7292,14 +7296,32 @@ var InjectedScript = class {
     }
     return "needsinput";
   }
-  // MODIFIED by invisible_playwright: gives no focus. Selects all of a field that still has it, or the text of what is no field.
-  selectText(element) {
-    const { activeElement } = element.getRootNode();
-    if (element.select ? activeElement !== element && !element.disabled
-        : element.isContentEditable && !(activeElement?.isContentEditable && activeElement.contains(element)))
-      return false;
-    element.select ? element.select() : element.ownerDocument.defaultView.getSelection().selectAllChildren(element);
-    return true;
+  selectText(node) {
+    const element = this.retarget(node, "follow-label");
+    if (!element)
+      return "error:notconnected";
+    if (element.nodeName.toLowerCase() === "input") {
+      const input = element;
+      input.select();
+      input.focus();
+      return "done";
+    }
+    if (element.nodeName.toLowerCase() === "textarea") {
+      const textarea = element;
+      textarea.selectionStart = 0;
+      textarea.selectionEnd = textarea.value.length;
+      textarea.focus();
+      return "done";
+    }
+    element.focus();
+    const range = element.ownerDocument.createRange();
+    range.selectNodeContents(element);
+    const selection = element.ownerDocument.defaultView.getSelection();
+    if (selection) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    return "done";
   }
   _activelyFocused(node) {
     const activeElement = node.getRootNode().activeElement;
