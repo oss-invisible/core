@@ -1477,19 +1477,19 @@ class InjectedScript:
             timeout=timeout))
 
     def call_raw(self, context_id: str, declaration: str, args: list, *,
-                 by_value: bool = False, timeout: Optional[float] = 30.0) -> dict:
+                 by_value: bool = False, timeout: Optional[float] = 30.0, own_task: bool = False) -> dict:
         """`Runtime.callFunction` in a given context, returning the raw
         RemoteObject (`value`, or `objectId` plus `type`/`subtype`).
 
         ⛔ A returned promise is AWAITED by the engine (`_awaitPromise` in
         Juggler's Runtime.js), which is what W3C `execute_script` specifies.
         """
-        return self._result(self._send_in(
-            "Runtime.callFunction",
-            {"executionContextId": context_id,
-             "functionDeclaration": declaration, "args": args,
-             "returnByValue": by_value},
-            timeout=timeout))
+        params = {"executionContextId": context_id,
+                  "functionDeclaration": declaration, "args": args,
+                  "returnByValue": by_value}
+        if own_task and "inATaskOfItsOwn" in _CALL_FIELDS:
+            params["inATaskOfItsOwn"] = True
+        return self._result(self._send_in("Runtime.callFunction", params, timeout=timeout))
 
     def evaluate_raw_async(self, context_id: str, expression: str, *,
                            by_value: bool = False, on_done=None,

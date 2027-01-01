@@ -1988,7 +1988,7 @@ function longestCommonSubstring(s1, s2) {
   }
   return s1.slice(endingIndex - maxLen, endingIndex);
 }
-var ansiRegex = new RegExp("([\\u001B\\u009B][[\\]()#?]*(?:(?:(?:[a-zA-Z\\d]*(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?\\u0007)|(?:(?:\\d{0,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-ntqry=><~])))", "g");
+var ansiRegex = new RegExp("([\\^[\\^[][[\\]()#?]*(?:(?:(?:[a-zA-Z\\d]*(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?\\^G)|(?:(?:\\d{0,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-ntqry=><~])))", "g");
 
 // packages/isomorphic/locatorGenerators.ts
 function asLocator(lang, selector, isFrameLocator = false) {
@@ -7253,10 +7253,8 @@ var InjectedScript = class {
     return { indices: selectedOptions.map((option) => options.indexOf(option)),
              values: selectedOptions.map((option) => option.value) };
   }
-  fill(node, value) {
-    const element = this.retarget(node, "follow-label");
-    if (!element)
-      return "error:notconnected";
+  // MODIFIED by invisible_playwright: `element` is the field itself, found once by the action, that has already given it the focus.
+  fill(element, value) {
     if (element.nodeName.toLowerCase() === "input") {
       const input = element;
       const type = input.type.toLowerCase();
@@ -7273,7 +7271,6 @@ var InjectedScript = class {
         value = value.toLowerCase();
       if (kInputTypesToSetValue.has(type)) {
         value = value.trim();
-        input.focus();
         // MODIFIED by invisible_playwright: does not set the value. The engine
         // commits it through Firefox's user path (Page.setUserInput), which
         // refuses a malformed value before the page sees anything.
@@ -7283,59 +7280,48 @@ var InjectedScript = class {
     } else if (!element.isContentEditable) {
       throw this.createStacklessError("Element is not an <input>, <textarea> or [contenteditable] element");
     }
-    this.selectText(element);
+    // MODIFIED by invisible_playwright: a field the page took the focus from is not given it back. With nothing to type, no
+    // key goes to the field that has the focus: an <input> or <textarea> is emptied as a form filler empties it, and an
+    // editable text that is not empty by its editor (`emptyEditable`, the engine's); by its markup where the editor refuses.
+    if (!this.selectText(element) && !value) {
+      if (element.select)
+        return { setUserInput: value };
+      if (element.innerHTML && !emptyEditable(element))
+        element.innerHTML = "";
+      return "done";
+    }
     return "needsinput";
   }
-  selectText(node) {
-    const element = this.retarget(node, "follow-label");
-    if (!element)
-      return "error:notconnected";
-    if (element.nodeName.toLowerCase() === "input") {
-      const input = element;
-      input.select();
-      input.focus();
-      return "done";
-    }
-    if (element.nodeName.toLowerCase() === "textarea") {
-      const textarea = element;
-      textarea.selectionStart = 0;
-      textarea.selectionEnd = textarea.value.length;
-      textarea.focus();
-      return "done";
-    }
-    element.focus();
-    const range = element.ownerDocument.createRange();
-    range.selectNodeContents(element);
-    const selection = element.ownerDocument.defaultView.getSelection();
-    if (selection) {
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
-    return "done";
+  // MODIFIED by invisible_playwright: gives no focus. Selects all of a field that still has it, or the text of what is no field.
+  selectText(element) {
+    const { activeElement } = element.getRootNode();
+    if (element.select ? activeElement !== element && !element.disabled
+        : element.isContentEditable && !(activeElement?.isContentEditable && activeElement.contains(element)))
+      return false;
+    element.select ? element.select() : element.ownerDocument.defaultView.getSelection().selectAllChildren(element);
+    return true;
   }
   _activelyFocused(node) {
     const activeElement = node.getRootNode().activeElement;
     const isFocused = activeElement === node && !!node.ownerDocument && node.ownerDocument.hasFocus();
     return { activeElement, isFocused };
   }
-  focusNode(node, resetSelectionIfNotFocused) {
+  // MODIFIED by invisible_playwright: one focus, as from Tab, and the caret before it (`placeCaret`, the engine's). An input that
+  // did not have the focus starts at 0, as in stock; a piece of an editable text gives it to its editable. What cannot take the
+  // focus (not drawn, disabled) is left as it is.
+  focusNode(node) {
     if (!node.isConnected)
       return "error:notconnected";
     if (node.nodeType !== Node.ELEMENT_NODE)
       throw this.createStacklessError("Node is not an element");
-    const { activeElement, isFocused: wasFocused } = this._activelyFocused(node);
-    if (node.isContentEditable && !wasFocused && activeElement && activeElement.blur) {
-      activeElement.blur();
-    }
-    node.focus();
-    node.focus();
-    if (resetSelectionIfNotFocused && !wasFocused && node.nodeName.toLowerCase() === "input") {
-      try {
-        const input = node;
-        input.setSelectionRange(0, 0);
-      } catch (e) {
-      }
-    }
+    const { isFocused } = this._activelyFocused(node);
+    let field = node;
+    while (node.isContentEditable && !takesFocus(field) && field.parentElement?.isContentEditable)
+      field = field.parentElement;
+    if (takesFocus(field) && (field !== node ? !node.contains(node.ownerDocument.defaultView.getSelection().focusNode)
+        : !isFocused && node.nodeName.toLowerCase() === "input" && node.selectionEnd))
+      placeCaret(node, false);
+    field.focus();
     return "done";
   }
   blurNode(node) {

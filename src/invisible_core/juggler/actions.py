@@ -1156,7 +1156,7 @@ class Actions:
         that would have succeeded. Playwright does the same."""
         def run(f, element, point):
             return _heard("focus", self.inj.call(
-                f, "(injected, el) => injected.focusNode(el, true)",
+                f, "(injected, el) => injected.focusNode(el)",
                 {"objectId": element}, own_task=True))
         return self._retry(selector, run, states=[], timeout=timeout, frame_id=frame_id,
                            element_id=element_id, needs_point=False, **opts)
@@ -1175,12 +1175,25 @@ class Actions:
     def select_text(self, selector: str, *, timeout: Optional[float] = 30.0,
                     frame_id: Optional[str] = None, **opts):
         def run(f, element, point):
-            # `selectText` does not look: the same call asks whether the node is still in its document.
             return _heard("selectText", self.inj.call(
-                f, "(injected, el) => el.isConnected ? injected.selectText(el) : 'error:notconnected'",
+                f, "(injected, el) => { const said = injected.focusNode(el); if (!injected.selectText(el) && el.selectionStart != null) el.setSelectionRange(0, el.value.length); return said; }",
                 {"objectId": element}, own_task=True))
-        return self._retry(selector, run, states=["visible"],
+        return self._retry(selector, self._on_control(run), states=["visible"],
                            timeout=timeout, frame_id=frame_id, **opts)
+
+    def _on_control(self, act):
+        """`act` on the control a label stands for, or on the element itself, found ONCE for all that the action does ([B343]):
+        found again by each half, a label got the focus of its field, and the engine was handed the label."""
+        def run(f, element, point):
+            target = self.inj.call(f, "(injected, el) => injected.retarget(el, 'follow-label')",
+                                   {"objectId": element}, by_value=False)
+            if not target:
+                raise EvaluationError("control: error:notconnected")
+            try:
+                return act(f, target, point)
+            finally:
+                self.inj.dispose(f, target)
+        return run
 
     def select_option(self, selector: str, options, *, timeout: Optional[float] = 30.0,
                       frame_id: Optional[str] = None,
@@ -1209,25 +1222,17 @@ class Actions:
             # injected script retargeted for its own read and the engine was
             # then handed the LABEL, which it refused: the options were
             # resolved on one element and selected on another.
-            target = self.inj.call(
-                f, "(injected, el) => injected.retarget(el, 'follow-label')",
-                {"objectId": element}, by_value=False)
-            if not target:
-                raise EvaluationError("selectOptions: error:notconnected")
-            try:
-                # `selectOptions` does not look either.
-                r = _heard("selectOptions", self.inj.call(
-                    f, "(injected, el, o, ...nodes) => el.isConnected ? injected.selectOptions(el, [...nodes, ...o]) "
-                       ": 'error:notconnected'",
-                    {"objectId": target}, wanted, *nodes))
-                self.c.send("Page.selectOptions",
-                            {"frameId": f, "objectId": target,
-                             "indices": r["indices"]},
-                            session=self.session, timeout=None)
-                return r["values"]
-            finally:
-                self.inj.dispose(f, target)
-        return self._retry(selector, run,
+            # `selectOptions` does not look: the same call asks whether the node is still in its document.
+            r = _heard("selectOptions", self.inj.call(
+                f, "(injected, el, o, ...nodes) => el.isConnected ? injected.selectOptions(el, [...nodes, ...o]) "
+                   ": 'error:notconnected'",
+                {"objectId": element}, wanted, *nodes))
+            self.c.send("Page.selectOptions",
+                        {"frameId": f, "objectId": element,
+                         "indices": r["indices"]},
+                        session=self.session, timeout=None)
+            return r["values"]
+        return self._retry(selector, self._on_control(run),
                            states=["visible", "stable", "enabled"],
                            timeout=timeout, frame_id=frame_id,
                            element_id=element_id, **opts)
@@ -1267,7 +1272,7 @@ class Actions:
         leaves it to the session's hand, as `keyboard.press` does.
         """
         def run(f, element, point):
-            _heard("focus", self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
+            _heard("focus", self.inj.call(f, "(injected, el) => injected.focusNode(el)",
                                                {"objectId": element}, own_task=True))
             self.keyboard.press(key, dwell_ms=dwell_ms)
             return key
@@ -1930,7 +1935,7 @@ class Actions:
                     # firefox-34 refused the request (NS_ERROR_UNEXPECTED).
                     self.keyboard.press("Delete")
             return result
-        return self._retry(selector, run, element_id=element_id,
+        return self._retry(selector, self._on_control(run), element_id=element_id,
                            states=["visible", "stable", "enabled",
                                    "editable"],
                            timeout=timeout, frame_id=frame_id, **opts)
@@ -1986,7 +1991,7 @@ class Actions:
                 raise EvaluationError("field: error:notconnected")
             return got
 
-        _heard("focus", self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
+        _heard("focus", self.inj.call(f, "(injected, el) => injected.focusNode(el)",
                                            {"objectId": element}, own_task=True))
         if self.typing_persona is None:
             return
