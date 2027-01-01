@@ -154,6 +154,8 @@ NOT_ATTACHED = "Element is not attached to the DOM"
 #: its document.
 NODE_UNKNOWN = "Cannot find object with id"
 NODE_DETACHED = "Node is detached from document"
+#: The look of `check_hit_target`, and of the pause of a hand (`Actions._pause_question`), which does not wait for it.
+CHECK_HIT_TARGET_JS = "(injected, el, x, y) => injected.checkHitTarget(el, {x, y})"
 
 #: What every call that looks inside a root runs first: the root is judged
 #: before anything is resolved against it, on every turn, in the same command
@@ -262,8 +264,12 @@ class PendingRemote:
         """`PendingReply.closed`."""
         return self._reply.closed()
 
+    def done(self) -> bool:
+        """`PendingReply.done`."""
+        return self._reply.done()
+
     def result(self) -> dict:
-        """The RemoteObject, raising what `call_raw` raises. Only once the callback has been called: it does not wait."""
+        """The RemoteObject, raising what `call_raw` raises. Only once the reply is in (`done`): it does not wait."""
         if not self._reply.done():
             raise RuntimeError("%s: no reply yet" % self._reply.method)
         try:
@@ -767,7 +773,7 @@ class InjectedScript:
 
     def call(self, frame_id: str, declaration: str, *arguments,
              by_value: bool = True, timeout: Optional[float] = 30.0,
-             repeatable: bool = True, own_task: bool = False) -> Any:
+             repeatable: bool = True, own_task: bool = False, lands_on: Optional[str] = None) -> Any:
         """`declaration` is a JS declaration; the FIRST argument passed
         is always the InjectedScript, the way the driver does it.
 
@@ -802,6 +808,8 @@ class InjectedScript:
                       "returnByValue": by_value}
             if own_task and "inATaskOfItsOwn" in _CALL_FIELDS:
                 params["inATaskOfItsOwn"] = True
+            if lands_on is not None:
+                params["landsOn"] = lands_on
             return self._result(self._send_in(
                 "Runtime.callFunction", params, timeout=deadline.left()))
 
@@ -1101,13 +1109,10 @@ class InjectedScript:
         The caller runs this BEFORE the action and again AFTER, which turns a
         target that moved into a retry instead of into a blocked event.
         """
-        return self.call(
-            frame_id,
-            "(injected, el, x, y) => injected.checkHitTarget(el, {x, y})",
-            {"objectId": element}, float(point[0]), float(point[1]))
+        return self.call(frame_id, CHECK_HIT_TARGET_JS, {"objectId": element}, float(point[0]), float(point[1]))
 
     def element_states(self, frame_id: str, element: str,
-                       states: list, unless_hidden: bool = False) -> dict:
+                       states: list, unless_hidden: bool = False, lands_on: Optional[str] = None) -> dict:
         """Asks the injected script whether the element is actionable.
 
         Returns `{"ok": True}` or `{"ok": False, "missing": "<state>"}`.
@@ -1120,6 +1125,9 @@ class InjectedScript:
         With `unless_hidden`, a `stable` asked of a hidden document answers
         `{"ok": False, "hidden": True}` at once, without waiting for frames
         that a hidden document draws late.
+
+        `lands_on` is an element's objectId: the engine holds that element from this question on and says where each pointer
+        event landed against it (`Actions._act_on_target`).
         """
         return self.call(
             frame_id,
@@ -1131,7 +1139,7 @@ class InjectedScript:
             "  if (r === undefined) return { ok: true };"
             "  if (typeof r === 'string') return { ok: false, missing: r };"
             "  return { ok: false, missing: r.missingState }; }",
-            {"objectId": element}, states, bool(unless_hidden))
+            {"objectId": element}, states, bool(unless_hidden), lands_on=lands_on)
 
     def read(self, frame_id: str, element: str, what: str, *args) -> Any:
         """One of `_READS` on an element handle."""

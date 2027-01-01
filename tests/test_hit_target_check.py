@@ -98,6 +98,7 @@ def _actions(verdicts=("done",), origins=None, log=None) -> Actions:
     actions.c = _Conn()
     actions.keyboard = _Keyboard()
     actions.session = "s"
+    actions.pointer_persona = None  # no hand: the question is waited for
     return actions
 
 

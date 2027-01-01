@@ -147,7 +147,7 @@ class _Injected:
     def scroll_element(self, frame, element, align):
         return None
 
-    def element_states(self, frame, element, states, unless_hidden=False):
+    def element_states(self, frame, element, states, unless_hidden=False, lands_on=None):
         if self.page.visible:
             return {"ok": True}
         return {"ok": False, "missing": "visible"}
