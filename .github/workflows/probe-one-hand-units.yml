@@ -1,0 +1,54 @@
+# The unit suite on the commit below this one (the form being measured), both systems, the legs of ci.yml's `tests` job. Never merged.
+name: probe-one-hand-units
+
+on:
+  push:
+    branches: [probe/one-hand-3]
+
+permissions:
+  contents: read
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "50000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+  GITHUB_TOKEN: ${{ github.token }}
+  STEALTHFOX_SECURITY_STATE: ${{ github.workspace }}/ci/security-state
+
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - name: The tree of the commit under test
+        shell: bash
+        run: git checkout -q --detach HEAD~1 && git log -1 --format=%H
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m invisible_core.hooks install
+      - name: Run the suite
+        shell: bash
+        env:
+          CORE_TEST_SHARD: ${{ matrix.part }}/5
+        run: python -m pytest -q -rs -n 4 --dist loadfile --max-worker-restart 0 -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml"
+      - name: Upload the junit of the leg
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: unit-junit-${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}-part${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-junit.xml
+          if-no-files-found: warn
+          retention-days: 14

@@ -26,6 +26,7 @@ that tells you what to look at.
 """
 from __future__ import annotations
 
+import threading
 import time
 from contextlib import contextmanager, nullcontext
 from functools import wraps
@@ -39,7 +40,7 @@ from .injected import (CHECK_HIT_TARGET_JS, NODE_DETACHED, NODE_UNKNOWN, Context
                        WorldNotBorn)
 from ._motion import REPORT_PERIOD_MS
 from ._stroke import Stroke
-from .keyboard import BUTTON_MASK, Keyboard
+from .keyboard import BUTTON_MASK, CAME, Hand, Keyboard
 
 #: The states a pointer action requires, in the order Playwright asks for
 #: them. `stable` is the most expensive (waits two frames) and comes first
@@ -148,9 +149,7 @@ def _as_one_gesture(method):
     @wraps(method)
     def run(self, *args, **kwargs):
         gesture = getattr(getattr(self, "c", None), "gesture", None)
-        if gesture is None:                     # a bench's stand-in
-            return method(self, *args, **kwargs)
-        with gesture(self.session):
+        with self.hand.kept(), nullcontext() if gesture is None else gesture(self.session):     # None: a bench's stand-in
             return method(self, *args, **kwargs)
     return run
 
@@ -219,7 +218,7 @@ class Actions:
 
     def __init__(self, connection, session: str, lifecycle, injected, *,
                  acts, session_seed=None, motion_budget_s=None,
-                 engine_approach: bool = False, layout: str = "us"):
+                 engine_approach: bool = False, layout: str = "us", hand: Optional[Hand] = None):
         self.c = connection
         self.engine_approach = engine_approach
         self.session = session
@@ -269,9 +268,14 @@ class Actions:
         #: `Shift+a` would type `a`.
         #: The keyboard this persona types on (`keyboard.layout_for`, from the
         #: session's language): which key a character is, with which modifiers.
+        #: The hand is the context's (`keyboard.Hand`); without one this page has nobody beside it. A page may be born behind, or be
+        #: adopted: at its birth the hand does not know which page is in front, and the next command brings its own.
+        self.hand = hand or Hand()
+        self.hand.front = "born:" + session
+        self.hand.down[session] = lambda: self._pointer_buttons or self.keyboard.modifiers
         self.keyboard = Keyboard(connection, session, self.typing_persona,
                                  acts=acts, latency=self.input_latency,
-                                 layout=layout)
+                                 layout=layout, hand=self.hand)
         #: The last pointer position. Used by the wheel and by drag and
         #: drop, which start from where the mouse IS - not from 0,0.
         self.position = (0.0, 0.0)
@@ -368,14 +372,15 @@ class Actions:
                        point[1] - min(p["y"] for p in corners))
 
     # ── the loop ────────────────────────────────────────────────────────────
-    def _states(self, frame_id: str, element: str, states: list, lands_on: Optional[str] = None) -> dict:
+    def _states(self, frame_id: str, element: str, states: list, deadline: Deadline, lands_on: Optional[str] = None) -> dict:
         """`element_states`, with a covered page brought to the front first (see `_retry`). `lands_on` names the element the
         engine judges the pointer's events against (`_act_on_target`): it holds it from this question on."""
         arm = {} if lands_on is None else {"lands_on": lands_on}
         result = self.inj.element_states(frame_id, element, states, unless_hidden=True, **arm)
         if result.get("hidden"):
-            self.c.post("Page.bringToFront", {}, session=self.session)
-            result = self.inj.element_states(frame_id, element, states, **arm)
+            self.hand.front = ""        # the page says it is behind, whatever was known
+            if self.hand.take(self, deadline) == CAME:
+                result = self.inj.element_states(frame_id, element, states, **arm)
         return result
 
     def _retry(self, selector: str, run, *, states=None,
@@ -440,7 +445,7 @@ class Actions:
         if f is None:
             raise RuntimeError("no main frame: the page isn't ready")
         states = ACTION_STATES if states is None else states
-        deadline = Deadline(timeout)
+        self.hand.keeping[threading.get_ident()] = deadline = Deadline(timeout)
         reason = "haven't tried yet"
         turns = 0
         misses = 0
@@ -502,7 +507,7 @@ class Actions:
                     # engine only brought the tab forward with the first input event, after this wait. So the tab is chosen first, as a
                     # user chooses it before moving the mouse, and only when the page says it is hidden: a page in front gets no command,
                     # and another page driven at the same time keeps its focus. A page that stays hidden waits as before.
-                    result = self._states(f, element, now, element if arm and not trial else None)
+                    result = self._states(f, element, now, deadline, element if arm and not trial else None)
                     if element_id is not None:
                         _heard("elementStates", result.get("missing"))
                     if not result.get("ok"):
@@ -556,7 +561,7 @@ class Actions:
                             continue
                         point = moved
                     if later and point is not None:
-                        result = self._states(f, element, ["stable"])
+                        result = self._states(f, element, ["stable"], deadline)
                         if element_id is not None:
                             _heard("elementStates", result.get("missing"))
                         if not result.get("ok"):
@@ -602,6 +607,12 @@ class Actions:
                                 raise WrongHitTarget(verdict)
                         return None
                     else:
+                        # ⛔ THE HAND COMES BEFORE THE FOCUS AND BEFORE THE FIRST MOVE, and never while the element is waited for. When it
+                        # was elsewhere, or the page was behind, what was read of the element is old: it is looked at again, with the hand
+                        # here. A field is then given the focus in a page that has it, and its caret stays where it was (F643).
+                        reason = self.hand.take(self, deadline)
+                        if reason:
+                            continue
                         if callable(position):
                             chosen = position(f, element)
                             point = self._center_point(f, element, chosen, deadline)
@@ -695,6 +706,9 @@ class Actions:
                 raise ElementNotActionable(
                     "%r not actionable: %s" % (selector, reason))
             end_in_time()
+            # The element is not ready: the other pages work meanwhile, unless this hand holds a button or a key down.
+            if not (self._pointer_buttons or self.keyboard.modifiers):
+                self.hand.let_go()
             waiting.about_to_wait(False)
             time.sleep(0.05)
 
@@ -1199,6 +1213,7 @@ class Actions:
         element, and imposing the pointer states would time out an action
         that would have succeeded. Playwright does the same."""
         def run(f, element, point):
+            self.hand.take(self)        # in a page behind, `focusNode` puts the caret of a field at its start (F643)
             return _heard("focus", self.inj.call(
                 f, "(injected, el) => injected.focusNode(el)",
                 {"objectId": element}, own_task=True))
@@ -1602,6 +1617,7 @@ class Actions:
         evs = list(events)
         if not evs:
             return 0
+        self.hand.take(self)        # before the clock of the walk starts
         joined = self._stroke is not None
         with self._stroking() as stroke:
             # A walk inside a stroke that already runs (a gesture made of gestures) is measured from that stroke's start.
@@ -1836,6 +1852,7 @@ class Actions:
     def _notch_params(self, notch_x: int, notch_y: int) -> dict:
         """One notch of the wheel where the pointer is, born a few ms before the page sees it, as the mouse is ([B301])."""
         from ._behaviour import born
+        self.hand.take(self)
         return born({"x": self.position[0], "y": self.position[1],
                      "notchX": int(notch_x), "notchY": int(notch_y),
                      "modifiers": self.keyboard.modifier_mask()},
@@ -1872,6 +1889,7 @@ class Actions:
                                   click_count=n, at_ms=at)
                 at += max(gap_ms, 0.0)
             stroke.hold_until(at)
+            self.hand.ends_at(time.monotonic(), self.keyboard.modifiers)
 
     def _approach_to_press(self, point, *, steps: Optional[int] = None) -> int:
         """`_approach`, then the hand's pause before it presses (B271).
@@ -2132,6 +2150,7 @@ class Actions:
     def _mouse_event(self, event_type: str, point, *, button: int = 0,
                      buttons: Optional[int] = None, click_count: Optional[int] = None,
                      at_ms: Optional[float] = None, paced: bool = False):
+        self.hand.take(self, release=event_type == "mouseup")
         if buttons is None:
             buttons = self._pressed
         p = {"type": event_type, "x": point[0], "y": point[1],
@@ -2210,5 +2229,5 @@ class Actions:
 #: Every public call that acts on the page or waits for it. One inside another is the outer gesture.
 for _name in ("wait_for_selector", "hover", "click", "dblclick", "check", "uncheck", "focus", "blur", "select_text",
               "select_option", "dispatch_event", "press", "type_text", "set_input_files", "tap", "fill", "drag_and_drop",
-              "glide_to", "walk", "move", "mouse_down", "mouse_up", "click_at", "wheel"):
+              "glide_to", "walk", "move", "mouse_down", "mouse_up", "click_at", "wheel", "_approach_to_press", "_click_at_point"):
     setattr(Actions, _name, _as_one_gesture(getattr(Actions, _name)))

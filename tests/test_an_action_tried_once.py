@@ -10,10 +10,12 @@ typing persona's pause before the first key among them.
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 
 import pytest
 
 from invisible_core.juggler.actions import Actions, ElementNotActionable
+from invisible_core.juggler.keyboard import Hand
 
 pytestmark = pytest.mark.unit
 
@@ -39,6 +41,8 @@ def _actions(ok):
     actions = Actions.__new__(Actions)
     actions.lifecycle = _Lifecycle()
     actions.inj = _Injected(ok)
+    actions.hand = Hand()
+    actions.keyboard = SimpleNamespace(modifiers=set())
     return actions
 
 

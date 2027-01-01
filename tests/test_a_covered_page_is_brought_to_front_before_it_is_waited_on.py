@@ -10,9 +10,12 @@ page driven at the same time.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from invisible_core.juggler.actions import Actions, ElementNotActionable
+from invisible_core.juggler.keyboard import Hand
 from invisible_core.juggler.injected import InjectedScript
 
 pytestmark = pytest.mark.unit
@@ -34,6 +37,9 @@ class _Connection:
     def post(self, method, params=None, session=None):
         self.log.append((method, session))
         self.page.comes_forward()
+
+    def send(self, method, params=None, *, session=None, timeout=None):
+        self.post(method, params, session=session)
 
 
 class _Page:
@@ -69,6 +75,8 @@ def _retry(page=None, **kw):
     actions.session = "S1"
     actions.inj = _Page(log, **page)
     actions.c = _Connection(log, actions.inj)
+    actions.hand = Hand()
+    actions.keyboard = SimpleNamespace(modifiers=set())
     actions.lifecycle = _Lifecycle()
     kw.setdefault("once", True)
     try:

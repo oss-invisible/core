@@ -20,6 +20,7 @@ import pytest
 from invisible_core.juggler import deadline as deadline_module
 from invisible_core.juggler import waiting
 from invisible_core.juggler.actions import Actions, ElementNotActionable
+from invisible_core.juggler.keyboard import Hand
 from invisible_core.juggler.connection import EventListeners, TargetClosedError
 from invisible_core.juggler.injected import UTILITY_WORLD, InjectedScript
 
@@ -90,6 +91,7 @@ class _Host:
         actions.session = S
         actions.inj = self.inj
         actions.lifecycle = SimpleNamespace(main_frame=F)
+        actions.hand = Hand()
         return actions
 
 
