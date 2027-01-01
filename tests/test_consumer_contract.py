@@ -375,7 +375,7 @@ CONTRACT = {
                                         "SESSION_SEED_PREF"},
     # UnknownKey since 44.39.0: invisible-puppeteer words a key that is not on
     # the layout as pyppeteer does ("Unknown key: X").
-    "invisible_core.juggler.keyboard": {"BUTTON_MASK", "MODIFIER_MASK",
+    "invisible_core.juggler.keyboard": {"BUTTON_MASK", "MODIFIER_MASK", "Hand",
                                         "UnknownKey",
                                         "KEYBOARD_LAYOUT_PREF",
                                         "layouts_for", "profiles_pref"},

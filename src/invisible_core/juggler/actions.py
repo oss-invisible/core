@@ -263,7 +263,7 @@ class Actions:
         self.hand = hand or Hand()
         ended = lambda: getattr(connection, "_ended_sessions", set())      # a closed page counts no more: `Connection._end_session`
         self.hand.front = "born:" + session if set(self.hand.down) - ended() else session      # the only open page of its hand
-        self.hand.down[session] = lambda: session not in ended() and (self._pointer_buttons or self.keyboard.modifiers)
+        self.hand.down[session] = lambda: session not in ended() and (self._pointer_buttons or self.keyboard.pressed)
         self.keyboard = Keyboard(connection, session, self.typing_persona,
                                  acts=acts, latency=self.input_latency,
                                  layout=layout, hand=self.hand)
@@ -696,7 +696,7 @@ class Actions:
                     "%r not actionable: %s" % (selector, reason))
             end_in_time()
             # The element is not ready: the other pages work meanwhile, unless this hand holds a button or a key down.
-            if not (self._pointer_buttons or self.keyboard.modifiers):
+            if not (self._pointer_buttons or self.keyboard.pressed):
                 self.hand.let_go()
             waiting.about_to_wait(False)
             time.sleep(0.05)
@@ -1373,6 +1373,7 @@ class Actions:
         turned on with `Browser.setTouchOverride`, which is a
         context-level operation."""
         def run(f, element, point):
+            self.hand.came = None
             self.c.send("Page.dispatchTapEvent",
                         {"x": point[0], "y": point[1],
                          "modifiers": self.keyboard.modifier_mask()},
@@ -1804,6 +1805,7 @@ class Actions:
         """One notch of the wheel where the pointer is, born a few ms before the page sees it, as the mouse is ([B301])."""
         from ._behaviour import born
         self.hand.take(self)
+        self.hand.came = None
         return born({"x": self.position[0], "y": self.position[1],
                      "notchX": int(notch_x), "notchY": int(notch_y),
                      "modifiers": self.keyboard.modifier_mask()},
@@ -1840,7 +1842,7 @@ class Actions:
                                   click_count=n, at_ms=at)
                 at += max(gap_ms, 0.0)
             stroke.hold_until(at)
-            self.hand.ends_at(time.monotonic(), self.keyboard.modifiers)
+            self.hand.ends_at(time.monotonic(), self.keyboard.pressed)
 
     def _approach_to_press(self, point, *, steps: Optional[int] = None) -> int:
         """`_approach`, then the hand's pause before it presses (B271).
@@ -2058,6 +2060,7 @@ class Actions:
         from ._behaviour import born
         born(p, self.input_latency, self.acts)
         self._pointer_at, self._pointer_buttons = time.monotonic(), buttons
+        self.hand.ends_at(self._pointer_at if self._stroke is None or at_ms is None else self._stroke.t0 + at_ms / 1000.0, True)
         if self._stroke is not None:
             # In a stroke the event carries `at_ms` (its planned instant, from the start of the stroke; now when none is given), which
             # the engine holds it for, and its reply is read when the stroke ends: the landing is kept then, before the commit that sent

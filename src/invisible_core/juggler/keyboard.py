@@ -338,14 +338,16 @@ class Hand:
     A command takes the hand as it begins to act (`take`), never while it waits for its element, and keeps it to its end (`kept`): the
     walk, the pause and the press are one turn, and so are the focus, the pause and the text. Turns are given in the order asked.
 
-    A gesture made of several commands is one gesture too (`mouse.down`, the moves, `mouse.up`): while the page in front keeps a
-    button or a modifier down, the hand stays with that page between its commands, no longer than `SILENT_S`."""
+    A gesture made of several commands is one gesture too (`mouse.down`, the moves, `mouse.up`): while a page keeps a button or a
+    key down, the hand stays with it between its commands, no longer than `SILENT_S` past the last instant it planned."""
 
     def __init__(self):
         #: The session of the page that is in front, as far as this hand knows: the last page it went to. Anything else, as after a
         #: birth, names no page: the next command that starts brings its own.
         self.front = None
-        self.down: dict = {}            # session -> whether that page keeps a button or a modifier down (`Actions.__init__`)
+        self.came = None        # a page that came to the front and has had no input event since: its first key waits (F606)
+        self._page = None       # the page the one who has the hand took it for
+        self.down: dict = {}            # session -> whether that page keeps a button or a key down (`Actions.__init__`)
         self._turn = threading.Condition()       # re-entrant: `take` lets go of the one whose time is over
         self._line: list = []           # the threads that want the hand, in order: the first has it. Or a page's session, left with it
         self.keeping: dict = {}         # the threads inside `kept`, each with the time of its command (`Actions._retry`)
@@ -387,29 +389,30 @@ class Hand:
                 else:
                     how = BUSY
                     sleeps.sleep(deadline.until(self._free_at))
-            self._free_at = time.monotonic() + SILENT_S
+            self._free_at, self._page = time.monotonic() + SILENT_S, getattr(page, "session", None)
         if page is not None and not release and (fresh or self.front == ""):     # a popup born in the middle of a command stays in front
             if self.front not in (None, page.session):
                 page.c.send("Page.bringToFront", {}, session=page.session, timeout=deadline.left())
-                how = CAME
+                self.came, how = page.session, CAME
             self.front = page.session
         return how
 
     def let_go(self, thread=None) -> None:
-        """This thread, or `thread`, has the hand no more: it goes to the one that asked for it first, or stays with the page in front
-        when this thread lets go and something of that page is down. Nothing when it had none."""
+        """This thread, or `thread`, has the hand no more: it goes to the one that asked for it first, or stays with its page when
+        this thread lets go and something of that page is down. Nothing when it had none."""
         own, thread = thread is None, thread or threading.get_ident()
         with self._turn:
             if thread in self._line:
                 self._line.remove(thread)
-                self._line[:0] = [self.front] if own and self.down.get(self.front, bool)() else []
+                self._line[:0] = [self._page] if own and self.down.get(self._page, bool)() else []
                 self._free_at = time.monotonic() + SILENT_S
                 self._turn.notify_all()
 
     def ends_at(self, instant: float, held) -> None:
-        """Every event of the running command is written and the last is due at `instant` (`time.monotonic`); `held`: the modifiers its page
-        keeps down, and then a release follows."""
+        """An input event of the running command is due at `instant` (`time.monotonic`). `held`: something of it is still to follow, as
+        after an event of a gesture, or a key its page keeps down."""
         with self._turn:
+            self.came = None
             if self._line[:1] == [threading.get_ident()]:
                 self._free_at = instant + (SILENT_S if held else LAST_S)
                 self._turn.notify_all()
@@ -748,7 +751,8 @@ class Keyboard:
     def _stroking(self, release: bool = False):
         """The stroke this event goes out in: the one running (a `type`, a `press`), or its own, ended with the event."""
         with self.hand.kept():
-            came, whole = self.hand.take(self, release=release) == CAME, self._stroke is None
+            self.hand.take(self, release=release)
+            came, whole = self.hand.came == self.session, self._stroke is None
             if whole:
                 self._at, self._mark, self._last = 0.0, None, None
             with Stroke.within(self, self.c, self.session, now=_now, wait=_wait) as stroke:
@@ -760,7 +764,7 @@ class Keyboard:
                     self._due(ms)
                 yield stroke
                 if whole:
-                    self.hand.ends_at(stroke.t0 + self._at / 1000.0, self.modifiers)
+                    self.hand.ends_at(stroke.t0 + self._at / 1000.0, self.pressed)
 
     def _emit(self, method: str, params: dict) -> None:
         """Send one key event, or one inserted text, at its instant of the stroke.
@@ -784,6 +788,7 @@ class Keyboard:
         if self._mark is not None:
             self._at = self._mark
         self._mark, self._last = None, (kind, code)
+        self.hand.ends_at(self._stroke.t0 + self._at / 1000.0, True)    # before `send`, which may wait for its instant
         self._stroke.send(method, params, self._at)
 
     def down(self, key: str) -> None:
