@@ -1988,7 +1988,7 @@ function longestCommonSubstring(s1, s2) {
   }
   return s1.slice(endingIndex - maxLen, endingIndex);
 }
-var ansiRegex = new RegExp("([\\u001B\\u009B][[\\]()#?]*(?:(?:(?:[a-zA-Z\\d]*(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?\\u0007)|(?:(?:\\d{0,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-ntqry=><~])))", "g");
+var ansiRegex = new RegExp("([\\^[\\^[][[\\]()#?]*(?:(?:(?:[a-zA-Z\\d]*(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?\\^G)|(?:(?:\\d{0,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-ntqry=><~])))", "g");
 
 // packages/isomorphic/locatorGenerators.ts
 function asLocator(lang, selector, isFrameLocator = false) {
@@ -7282,11 +7282,11 @@ var InjectedScript = class {
     }
     // MODIFIED by invisible_playwright: a field the page took the focus from is not given it back. With nothing to type, no
     // key goes to the field that has the focus: an <input> or <textarea> is emptied as a form filler empties it, and an
-    // editable text that is not empty (the test of Marionette's clearElement) is an error.
+    // editable text that is not empty by its editor (`emptyEditable`, the engine's).
     if (!this.selectText(element) && !value) {
       if (element.select)
         return { setUserInput: value };
-      if (element.innerHTML)
+      if (element.innerHTML && !emptyEditable(element))
         throw this.createStacklessError("The element lost the focus and was not emptied");
       return "done";
     }
@@ -7307,20 +7307,19 @@ var InjectedScript = class {
     return { activeElement, isFocused };
   }
   // MODIFIED by invisible_playwright: one focus, as from Tab, and the caret before it (`placeCaret`, the engine's). An input that
-  // did not have the focus of its page starts at 0, as in stock, where a page behind another still has it; a piece of an
-  // editable text gives it to its editable.
+  // did not have the focus starts at 0, as in stock; a piece of an editable text gives it to its editable. What cannot take the
+  // focus (not drawn, disabled) is left as it is.
   focusNode(node) {
     if (!node.isConnected)
       return "error:notconnected";
     if (node.nodeType !== Node.ELEMENT_NODE)
       throw this.createStacklessError("Node is not an element");
-    const { activeElement, isFocused } = this._activelyFocused(node);
-    const kept = isFocused;
+    const { isFocused } = this._activelyFocused(node);
     let field = node;
-    while (node.isContentEditable && !takesFocus(field) && field.parentElement)
+    while (node.isContentEditable && !takesFocus(field) && field.parentElement?.isContentEditable)
       field = field.parentElement;
-    if (field !== node ? !node.contains(node.ownerDocument.defaultView.getSelection().focusNode)
-        : !kept && node.nodeName.toLowerCase() === "input" && node.selectionEnd)
+    if (takesFocus(field) && (field !== node ? !node.contains(node.ownerDocument.defaultView.getSelection().focusNode)
+        : !isFocused && node.nodeName.toLowerCase() === "input" && node.selectionEnd))
       placeCaret(node, false);
     field.focus();
     return "done";
