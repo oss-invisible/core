@@ -7280,20 +7280,11 @@ var InjectedScript = class {
     } else if (!element.isContentEditable) {
       throw this.createStacklessError("Element is not an <input>, <textarea> or [contenteditable] element");
     }
-    // MODIFIED by invisible_playwright: a field the page took the focus from is not given it back. The one that still has it is
-    // selected. With nothing to type, no key goes to the field that has the focus: an <input> or <textarea> is emptied as a form
-    // filler empties it, an editable text that is not empty by its editor (`emptyEditable`, the engine's), or by its markup.
+    // MODIFIED by invisible_playwright: with something to type, a field the page took the focus from is not given it back, so the
+    // keys go where the focus is. With nothing to type it is selected and focused as in stock, for the Delete that follows.
     const { activeElement } = element.getRootNode();
-    if (element.select ? activeElement === element || element.disabled
-        : activeElement?.isContentEditable && activeElement.contains(element))
-      element.select ? element.select() : element.ownerDocument.defaultView.getSelection().selectAllChildren(element);
-    else if (!value) {
-      if (element.select)
-        return { setUserInput: value };
-      if (element.innerHTML && !emptyEditable(element))
-        element.innerHTML = "";
-      return "done";
-    }
+    if (!value || (element.select ? activeElement === element : activeElement?.isContentEditable && activeElement.contains(element)))
+      this.selectText(element);
     return "needsinput";
   }
   selectText(node) {

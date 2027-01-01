@@ -14,7 +14,7 @@ from invisible_core.juggler.protocol import COMMANDS
 from _closed_world import check_command
 
 _FIELDS = COMMANDS["Runtime.callFunction"]["params"]["fields"]
-_DECLARATION = "(injected, el) => injected.focusNode(el, true)"
+_DECLARATION = "(injected, el) => injected.focusNode(el)"
 
 
 def _sent(monkeypatch, *, declared: bool, **kw) -> dict:
