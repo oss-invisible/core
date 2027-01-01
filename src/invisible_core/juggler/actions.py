@@ -1176,7 +1176,7 @@ class Actions:
                     frame_id: Optional[str] = None, **opts):
         def run(f, element, point):
             return _heard("selectText", self.inj.call(
-                f, "(injected, el) => { const said = injected.focusNode(el); if (!injected.selectText(el) && el.selectionStart != null) el.setSelectionRange(0, el.value.length); return said; }",
+                f, "(injected, el) => { const said = injected.focusNode(el); if (!injected.selectText(el)) { if (el.selectionStart != null) el.setSelectionRange(0, el.value.length); else if (!el.select) selectAll(el); } return said; }",
                 {"objectId": element}, own_task=True))
         return self._retry(selector, self._on_control(run), states=["visible"],
                            timeout=timeout, frame_id=frame_id, **opts)
