@@ -117,6 +117,8 @@ class _Page:
         if declaration == Actions._FIELD_TEXT_JS:
             text = self.field.pop(0) if len(self.field) > 1 else self.field[0]
             return "error:notconnected" if gone else text
+        if declaration.endswith("activeElement === el"):
+            return not gone
         name = re.search(r"injected\.([a-zA-Z]+)\(el", declaration).group(1)
         self.log.append(("call", name, node))
         if name == "retarget":

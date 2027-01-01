@@ -1981,6 +1981,10 @@ class Actions:
         event. What the page does not SHOW - a timer about to fire - cannot be
         waited for by anybody.
 
+        A field the page takes the focus from DURING the pause is given it back,
+        once, as by a person who sees it is no longer active. One that had
+        already lost it at the first reading, in its own `focus`, is not.
+
         No persona, no pause: humanising off keeps meaning no rhythm. And a
         caller who passed `delay=` chose the interval between keys, not this.
         """
@@ -2000,11 +2004,12 @@ class Actions:
         pause = plan_hesitation(self.typing_persona, "field",
                                 self.acts.next("field")) / 1000.0
         held = text()
+        had = self.inj.call(f, "(injected, el) => el.getRootNode().activeElement === el", {"objectId": element})
         still_since = time.monotonic()
         while True:
             left = deadline.until(still_since + pause)
             if left <= 0:
-                return
+                break
             # Read eight times per pause, so a change is seen within an eighth
             # of it and the restarted pause is never late by more than that.
             waiting.about_to_wait(False)
@@ -2012,6 +2017,9 @@ class Actions:
             seen = text()
             if seen != held:
                 held, still_since = seen, time.monotonic()
+        if had:
+            _heard("focus", self.inj.call(f, "(injected, el) => el.getRootNode().activeElement === el || injected.focusNode(el)",
+                                          {"objectId": element}, own_task=True))
 
     # ── the tools ───────────────────────────────────────────────────────────
     def _stroking(self):
