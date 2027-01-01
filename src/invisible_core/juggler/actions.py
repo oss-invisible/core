@@ -258,9 +258,11 @@ class Actions:
         #: `Shift+a` would type `a`.
         #: The keyboard this persona types on (`keyboard.layout_for`, from the
         #: session's language): which key a character is, with which modifiers.
-        #: The hand is the context's (`keyboard.Hand`); without one this page has nobody beside it. A page is born in front.
+        #: The hand is the context's (`keyboard.Hand`); without one this page has nobody beside it. A page may be born behind, or be
+        #: adopted: at its birth the hand does not know which page is in front, and the next command brings its own.
         self.hand = hand or Hand()
-        self.hand.front = session
+        self.hand.front = "born:" + session
+        self.hand.down[session] = lambda: self._pointer_buttons or self.keyboard.modifiers
         self.keyboard = Keyboard(connection, session, self.typing_persona,
                                  acts=acts, latency=self.input_latency,
                                  layout=layout, hand=self.hand)
@@ -1167,6 +1169,7 @@ class Actions:
         element, and imposing the pointer states would time out an action
         that would have succeeded. Playwright does the same."""
         def run(f, element, point):
+            self.hand.take(self)        # in a page behind, `focusNode` puts the caret of a field at its start (F643)
             return _heard("focus", self.inj.call(
                 f, "(injected, el) => injected.focusNode(el, true)",
                 {"objectId": element}, own_task=True))
@@ -2030,7 +2033,7 @@ class Actions:
     def _mouse_event(self, event_type: str, point, *, button: int = 0,
                      buttons: Optional[int] = None, click_count: Optional[int] = None,
                      at_ms: Optional[float] = None, paced: bool = False):
-        self.hand.take(None if event_type == "mouseup" else self)
+        self.hand.take(self, release=event_type == "mouseup")
         if buttons is None:
             buttons = self._pressed
         p = {"type": event_type, "x": point[0], "y": point[1],

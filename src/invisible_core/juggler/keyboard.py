@@ -336,13 +336,18 @@ class Hand:
     own hand and waits for nobody. The keyboard stays each page's own, as Playwright has it.
 
     A command takes the hand as it begins to act (`take`), never while it waits for its element, and keeps it to its end (`kept`): the
-    walk, the pause and the press are one turn, and so are the focus, the pause and the text. Turns are given in the order asked."""
+    walk, the pause and the press are one turn, and so are the focus, the pause and the text. Turns are given in the order asked.
+
+    A gesture made of several commands is one gesture too (`mouse.down`, the moves, `mouse.up`): while the page in front keeps a
+    button or a modifier down, the hand stays with that page between its commands, no longer than `SILENT_S`."""
 
     def __init__(self):
-        #: The session of the page that is in front, as far as this hand knows: the last page it went to, or the last one born.
+        #: The session of the page that is in front, as far as this hand knows: the last page it went to. Anything else, as after a
+        #: birth, names no page: the next command that starts brings its own.
         self.front = None
+        self.down: dict = {}            # session -> whether that page keeps a button or a modifier down (`Actions.__init__`)
         self._turn = threading.Condition()       # re-entrant: `take` lets go of the one whose time is over
-        self._line: list = []           # the threads that want the hand, in order: the first has it
+        self._line: list = []           # the threads that want the hand, in order: the first has it. Or a page's session, left with it
         self.keeping: dict = {}         # the threads inside `kept`, each with the time of its command (`Actions._retry`)
         self._free_at = 0.0             # when the one who has it is taken to have left
 
@@ -360,13 +365,15 @@ class Hand:
             self.keeping.pop(me, None)
             self.let_go()
 
-    def take(self, page=None, deadline=None) -> str:
+    def take(self, page=None, deadline=None, release=False) -> str:
         """The hand comes to this thread, and with it to the front comes `page` (what has its `session` and its connection; None: a page
-        about to be born, or a release, which goes to what is in front). Empty when that changed nothing; else why what was read of the
+        about to be born). Not for a `release`, which goes to what is in front. Empty when that changed nothing; else why what was read of the
         page before may not hold any more. TimeoutError when it did not come before `deadline`, or before the time of the command."""
         me, how = threading.get_ident(), ""
         deadline = deadline or self.keeping.get(me) or Deadline(None)
         with self._turn:
+            if self._line[:1] == [getattr(page, "session", None)]:
+                self._line[0] = me          # the hand was left with this page
             fresh = me not in self._line
             if fresh:
                 self._line.append(me)
@@ -381,7 +388,7 @@ class Hand:
                     how = BUSY
                     sleeps.sleep(deadline.until(self._free_at))
             self._free_at = time.monotonic() + SILENT_S
-        if page is not None and (fresh or self.front == ""):     # a popup born in the middle of a command stays in front
+        if page is not None and not release and (fresh or self.front == ""):     # a popup born in the middle of a command stays in front
             if self.front not in (None, page.session):
                 page.c.send("Page.bringToFront", {}, session=page.session, timeout=deadline.left())
                 how = CAME
@@ -389,11 +396,13 @@ class Hand:
         return how
 
     def let_go(self, thread=None) -> None:
-        """This thread, or `thread`, has the hand no more: it goes to the one that asked for it first. Nothing when it had none."""
-        thread = thread or threading.get_ident()
+        """This thread, or `thread`, has the hand no more: it goes to the one that asked for it first, or stays with the page in front
+        when this thread lets go and something of that page is down. Nothing when it had none."""
+        own, thread = thread is None, thread or threading.get_ident()
         with self._turn:
             if thread in self._line:
                 self._line.remove(thread)
+                self._line[:0] = [self.front] if own and self.down.get(self.front, bool)() else []
                 self._free_at = time.monotonic() + SILENT_S
                 self._turn.notify_all()
 
@@ -739,7 +748,7 @@ class Keyboard:
     def _stroking(self, release: bool = False):
         """The stroke this event goes out in: the one running (a `type`, a `press`), or its own, ended with the event."""
         with self.hand.kept():
-            came, whole = self.hand.take(None if release else self) == CAME, self._stroke is None
+            came, whole = self.hand.take(self, release=release) == CAME, self._stroke is None
             if whole:
                 self._at, self._mark, self._last = 0.0, None, None
             with Stroke.within(self, self.c, self.session, now=_now, wait=_wait) as stroke:
