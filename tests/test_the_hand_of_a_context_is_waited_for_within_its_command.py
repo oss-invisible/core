@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from invisible_core.juggler import keyboard
+from invisible_core.juggler import keyboard, waiting
 from invisible_core.juggler._behaviour import PageActs
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
@@ -88,11 +88,27 @@ def _pages(hand):
     return wire, [Actions(wire, session, None, wire, acts=PageActs(1), hand=hand) for session in "ab"]
 
 
-def _meanwhile(run):
-    thread = threading.Thread(target=run, daemon=True)
+def _meanwhile(monkeypatch, run):
+    """`run` on another thread, up to where it says it is about to wait for the hand, or to its end."""
+    stopped = threading.Event()
+    monkeypatch.setattr(waiting, "about_to_wait", lambda _for_reply: stopped.set())
+
+    def there():
+        try:
+            run()
+        finally:
+            stopped.set()
+
+    thread = threading.Thread(target=there, daemon=True)
     thread.start()
-    thread.join(0.3)
+    stopped.wait()
     return thread
+
+
+def test_the_only_page_of_a_hand_is_not_brought_to_the_front():
+    wire = _Wire()
+    Actions(wire, "a", None, wire, acts=PageActs(1), hand=keyboard.Hand()).move(1, 1)
+    assert wire.sent == [("a", "mousemove")]
 
 
 def test_a_release_brings_no_page_to_the_front():
@@ -133,22 +149,23 @@ def test_focus_takes_the_hand_before_it_focuses():
     (lambda page: page.mouse_down(), lambda page: page.mouse_up()),
     (lambda page: page.keyboard.down("Shift"), lambda page: page.keyboard.up("Shift")),
 ], ids=["button", "modifier"])
-def test_the_hand_stays_with_a_page_that_has_something_down(press, release):
+def test_the_hand_stays_with_a_page_that_has_something_down(monkeypatch, press, release):
+    monkeypatch.setattr(keyboard, "SILENT_S", 3600)      # only the release can let go: without it the join hangs and the test fails
     wire, (a, b) = _pages(keyboard.Hand())
     press(a)
-    other = _meanwhile(lambda: b.move(1, 1))
-    assert other.is_alive(), "another page came in the middle of the gesture"
+    other = _meanwhile(monkeypatch, lambda: b.move(1, 1))
+    assert "b" not in [session for session, _ in wire.sent], "another page came in the middle of the gesture"
     a.move(40, 40)                       # the page that holds the hand goes on
     release(a)
-    other.join(3)                        # well within the limit: let go by the release
-    assert not other.is_alive()
-    assert [session for session, _ in wire.sent if session == "b"] and wire.sent[-1][0] == "b"
+    other.join()
+    assert wire.sent[-1][0] == "b"
 
 
 def test_a_page_that_keeps_something_down_and_says_no_more_loses_the_hand(monkeypatch):
     monkeypatch.setattr(keyboard, "SILENT_S", 0.5)
     wire, (a, b) = _pages(keyboard.Hand())
     a.mouse_down()
-    other = _meanwhile(lambda: b.move(1, 1))
-    other.join(3)
-    assert not other.is_alive()
+    other = _meanwhile(monkeypatch, lambda: b.move(1, 1))
+    assert "b" not in [session for session, _ in wire.sent]
+    other.join()
+    assert wire.sent[-1][0] == "b"

@@ -258,10 +258,10 @@ class Actions:
         #: `Shift+a` would type `a`.
         #: The keyboard this persona types on (`keyboard.layout_for`, from the
         #: session's language): which key a character is, with which modifiers.
-        #: The hand is the context's (`keyboard.Hand`); without one this page has nobody beside it. A page may be born behind, or be
+        #: The hand is the context's (`keyboard.Hand`); without one this page has nobody beside it. A page born beside others may be born behind, or be
         #: adopted: at its birth the hand does not know which page is in front, and the next command brings its own.
         self.hand = hand or Hand()
-        self.hand.front = "born:" + session
+        self.hand.front = "born:" + session if self.hand.down else session      # the only page of its hand has none before it
         self.hand.down[session] = lambda: self._pointer_buttons or self.keyboard.modifiers
         self.keyboard = Keyboard(connection, session, self.typing_persona,
                                  acts=acts, latency=self.input_latency,
