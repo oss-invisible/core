@@ -327,7 +327,7 @@ def test_a_picked_value_is_committed_by_the_engine():
     value it would hold, and the engine commits it with `Page.setUserInput`,
     Firefox's own path for a value a user picks. Nothing is typed and no event
     is requested."""
-    a, rec = _recording_actions(fill={"setUserInput": "2026-01-15"})
+    a, rec = _recording_actions(retarget="element", fill={"setUserInput": "2026-01-15"})
     a.fill("#d", "2026-01-15", timeout=2.0)
     assert ("Page.setUserInput",
             {"frameId": "main", "objectId": "element",
@@ -403,15 +403,15 @@ def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
 
 @pytest.mark.parametrize("act, expected", [
     (lambda a: a.focus("#x"),
-     ["(injected, el) => injected.focusNode(el, true)"]),
+     ["(injected, el) => injected.focusNode(el)"]),
     (lambda a: a.blur("#x"),
      ["(injected, el) => injected.blurNode(el)"]),
     (lambda a: a.select_text("#x"),
      ["(injected, el) => el.isConnected ? injected.selectText(el) : 'error:notconnected'"]),
     (lambda a: a.press("#x", "Enter"),
-     ["(injected, el) => injected.focusNode(el, true)"]),
+     ["(injected, el) => injected.focusNode(el)"]),
     (lambda a: a.fill("#d", "2026-01-15"),
-     ["(injected, el) => injected.focusNode(el, true)",
+     ["(injected, el) => injected.focusNode(el)",
       "(injected, el, v) => injected.fill(el, v)"]),
 ], ids=["focus", "blur", "select_text", "press", "fill"])
 def test_a_call_that_moves_the_focus_asks_for_a_task_of_its_own(act, expected):

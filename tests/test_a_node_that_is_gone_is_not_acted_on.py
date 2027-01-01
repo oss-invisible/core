@@ -114,9 +114,9 @@ class _Page:
     def call(self, frame, declaration, *args, **kw):
         node = args[0]["objectId"] if args else None
         gone = node in self.gone
-        if declaration == Actions._FIELD_TEXT_JS:
+        if declaration == Actions._FIELD_JS:
             text = self.field.pop(0) if len(self.field) > 1 else self.field[0]
-            return "error:notconnected" if gone else text
+            return "error:notconnected" if gone else [text, True]
         name = re.search(r"injected\.([a-zA-Z]+)\(el", declaration).group(1)
         self.log.append(("call", name, node))
         if name == "retarget":
@@ -166,11 +166,11 @@ _SITES = {
     "select_option": ("selectOptions", lambda a, **kw: a.select_option("#e", ["b"], **kw)),
 }
 #: The other calls on an element, and why nothing of this is theirs: the
-#: retarget of a select is followed by the select's own call, `fill` writes
+#: control of a label is followed by the call on it, `fill` writes
 #: where the focus is, the field's text is read by its own check, and a
 #: dispatched event on a node that is gone is ok in stock Playwright too.
-_OTHERS = {("select_option", "retarget"), ("fill", "fill"),
-           ("_FIELD_TEXT_JS", "retarget"), ("dispatch_event", "dispatchEvent")}
+_OTHERS = {("_on_control", "retarget"), ("fill", "fill"),
+           ("_FIELD_JS", "retarget"), ("dispatch_event", "dispatchEvent")}
 
 
 def test_every_call_on_the_element_is_one_of_the_known_places():
@@ -296,7 +296,7 @@ def test_a_handle_whose_field_goes_during_the_pause_gets_no_key():
     reads = []
 
     def goes(frame, declaration, *args, **kw):
-        if declaration == Actions._FIELD_TEXT_JS:
+        if declaration == Actions._FIELD_JS:
             reads.append(declaration)
             if len(reads) == 2:
                 page.gone.add("old")

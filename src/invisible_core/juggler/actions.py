@@ -1945,12 +1945,13 @@ class Actions:
     #: `textContent` rather than `innerText` for editable content: the question
     #: is only "did it change", and `innerText` would make the page lay itself
     #: out for an answer `textContent` gives without.
-    _FIELD_TEXT_JS = (
+    #: What a field shows: its text, and whether it has the focus.
+    _FIELD_JS = (
         "(injected, el) => {"
         "  if (!el.isConnected) return 'error:notconnected';"
         "  const e = injected.retarget(el, 'follow-label') || el;"
         "  const n = e.nodeName.toLowerCase();"
-        "  return (n === 'input' || n === 'textarea') ? e.value : e.textContent; }")
+        "  return [(n === 'input' || n === 'textarea') ? e.value : e.textContent, e.getRootNode().activeElement === e]; }")
 
     def _reach_field(self, f, element, deadline: Deadline) -> None:
         """Focus a field, then wait the time a person takes before the first
@@ -1981,11 +1982,17 @@ class Actions:
         event. What the page does not SHOW - a timer about to fire - cannot be
         waited for by anybody.
 
+        THE FOCUS IS PART OF WHAT THE FIELD SHOWS. A page that takes it away
+        during the pause has it given back once, as by a person who sees the
+        field is no longer active, and the pause starts again; if the page
+        takes it again, or had taken it before the first look (in the `focus`
+        itself), the text goes where the focus is.
+
         No persona, no pause: humanising off keeps meaning no rhythm. And a
         caller who passed `delay=` chose the interval between keys, not this.
         """
-        def text():
-            got = self.inj.call(f, self._FIELD_TEXT_JS, {"objectId": element})
+        def look():
+            got = self.inj.call(f, self._FIELD_JS, {"objectId": element})
             if got == "error:notconnected":
                 # Nothing has been typed yet, so starting over is free: the
                 # retry loop finds the field the page put in its place.
@@ -1999,7 +2006,8 @@ class Actions:
         from ._behaviour import plan_hesitation
         pause = plan_hesitation(self.typing_persona, "field",
                                 self.acts.next("field")) / 1000.0
-        held = text()
+        held = look()
+        has = held[1]
         still_since = time.monotonic()
         while True:
             left = deadline.until(still_since + pause)
@@ -2009,7 +2017,10 @@ class Actions:
             # of it and the restarted pause is never late by more than that.
             waiting.about_to_wait(False)
             time.sleep(min(left, pause / 8))
-            seen = text()
+            seen = look()
+            if has and not seen[1]:
+                has = False
+                self.inj.call(f, "(injected, el) => el.focus()", {"objectId": element}, own_task=True)
             if seen != held:
                 held, still_since = seen, time.monotonic()
 
