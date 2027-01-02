@@ -3707,6 +3707,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_rollouts_of_mozilla_are_the_browsers_state_at_birth.py::test_a_profile_never_started_is_launched_without_first_startup",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A profile never started was launched with -first-startup, the flag of Firefox's installer: Firefox ran FirstStartup before its first window, which a profile made on an installed Firefox does not do",
+  "fix": "oss-invisible/core@06b5fd0cb6652954a42f790a405bfef653d7f0ac",
+  "pr": "oss-invisible/core#0",
+  "added": "2027-01-02"
+ },
+ {
   "test": "tests/test_the_prefs_name_the_machine_they_declare.py::test_the_prefs_say_which_machine_they_are",
   "os": [
    "linux",
