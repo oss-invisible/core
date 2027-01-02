@@ -1,12 +1,15 @@
-"""The prefs a Mozilla rollout sets on every user are declared at launch, and each record is read again for a new Firefox."""
+"""The prefs a Mozilla rollout sets on every user are declared at launch, each record is read again for a new Firefox, and the
+launch does not ask Firefox to read them before its first window."""
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
+from _exit_support import a_session_without_a_proxy
 from _retail_scripts import load
 from invisible_core._fpforge.generate import generate_profile
+from invisible_core.juggler import connection
 from invisible_core.prefs import network, translate_profile_to_prefs
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -33,3 +36,23 @@ def test_every_rollout_is_to_everybody_and_was_read_for_the_firefox_of_the_engin
         assert rollout.read_for == version, (
             "the engine is Firefox %s and %s was read for %s: read %s again, then change value, buckets, targeting, read_on and read_for, "
             "or take the row out when the rollout ended or the value is the engine's default" % (version, rollout.slug, rollout.read_for, rollout.url))
+
+
+class _Stop(Exception):
+    pass
+
+
+def test_a_profile_never_started_is_launched_without_first_startup(monkeypatch, tmp_path):
+    # -first-startup is the flag of Firefox's installer: Firefox then runs FirstStartup, and with it the enrollment in the
+    # rollouts, before its first window. A profile made on an installed Firefox starts without it.
+    seen = []
+
+    def spawn(executable, argv, env):
+        seen.append(list(argv))
+        raise _Stop
+
+    monkeypatch.setattr(connection, "_spawn_windows", spawn)
+    monkeypatch.setattr(connection, "_spawn_posix", spawn)
+    with pytest.raises(_Stop):
+        connection.launch("firefox", str(tmp_path), proxy_command=a_session_without_a_proxy())
+    assert len(seen) == 1 and "-first-startup" not in seen[0], "a new profile was launched with -first-startup: %r" % (seen,)
