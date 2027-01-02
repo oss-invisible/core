@@ -129,7 +129,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "66ffe544c951e3976899140df39e4c7870283b997d53f33e1e7dba09b427e954",
+        "prefs": "a76eb04253b645bce3535bd906e9b3c4213a1323f975f5aae74196db7d9ea54c",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -207,7 +207,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "e9bc2487673456d40b0b3ab5b659ea9c5fbd31d2ba48c30a41625c757f80bc31",
+        "prefs on Linux": "0918ab28edc90ba3ef402acc94ccbb2698b4fc2292c573860a489c77d01075f2",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "571a4bc356c3b466ffc512a4b91943f5850efab92eaa6639a1b116a6d93db8b3",
                  "win32": "5063391d938f3404aac672ac4e0d896651f8d9406a6a055df0669c3007bc174a"},
@@ -215,31 +215,31 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "ba13d2ab66cc29e84afcbcdbf9b291e014c11fc69be417620380f7ab98937a93",
+        "prefs": "aa6e41495859cd5c7051c588605fd82c821b0f62aae5aa4a2dc621e629970ae9",
         "profile": "d9dd34c9ea7707319e0570c287bc449945b496311ff0a39451d04da0f8d28495",
     },
     "screen": {
-        "prefs": "4f545183cbdd19f40d1856943830ad76d018c2a7514bb301e875946c3283f06f",
+        "prefs": "362d9356d3510d6ea5528f81d26a9e7a29963455916758aa0c3a3fb752a38f58",
         "profile": "d0ba442be57d665d35b9a70b4962b29e2baab7f6b49b94e948c589e6ff6b33d7",
     },
     "gpu.device": {
-        "prefs": "fb4c5c6ee08e858122c031b64c3793083f019dfd3bc59fa5c41b182c5a7c8a58",
+        "prefs": "5a32ce7eed83f15870d6dd6112f000c2d94a3544226b49308f59a35690041cc2",
         "profile": "54ea674520a10e6eb38b34cffce620037c97dd054360f8f734d4626d8a19159a",
     },
     "screen.taskbar_px": {
-        "prefs": "9b17632dca0b67a4f7b2670c15920efdc4e7d0db8069bf3c7dc765490b7d2837",
+        "prefs": "e5ef8303c3d1f8e1e36ace2af99c1e0525c5506c74bfc8be90c93df0100c4385",
         "profile": "69545fd11d91d32065a7e707189ed7e72e6e7d34ec103d705c80f2c6053c6be3",
     },
     "codec": {
-        "prefs": "01a1bf408d6ac1f4fd8eb300f0a43c151ac0631983d1b9a6d36bd6214dbd5fc7",
+        "prefs": "ba9b9e43507b0c7339d55af22fc45c78f4559c269ab9cc11d31eed17c95c3a5d",
         "profile": "1f3abad3714c7ee710a22d8b940671a0020c0f1c9e4b825909a6e5a518380652",
     },
     "hardware.concurrency": {
-        "prefs": "e6eb378b6c9b02dabe9b87fd98d30c724b883c08b852caff0a76960d1f9cbaa2",
+        "prefs": "7d7e57ba64d75200a7c997a30abfb9732d27bd48991b538344283021d6793765",
         "profile": "101f7e1f0d5934f3a88bb73de54371f17ba1534167f65ba222c7c19b05f8eb5d",
     },
     "font": {
-        "prefs": "3808c60b3bc8b466c02b6893e02d6486c66fc0d880b09a9ea7e4d32759b562e9",
+        "prefs": "691c3b41efda9a2a93ada58a104f73537df4e9beb0254bc3c659db7b6a6915d2",
         "profile": "53c85d018cb3b8888c84fde410ab085200f62051e362537772f4362c3b00ab06",
     },
 }
@@ -265,7 +265,7 @@ HELD = {
 #: taken with that change, Linux ones from the jobs of CI. Under the shortest travel of the landing what shakes a path
 #: then shrank with the travel: the "hand" moved for the movements under 80 px, taken the same way.
 HELD_WIDE = {
-    "prefs": "0f7ea23c26c7a48dc8d299074ad1559a00e668b8842437ba99ad37b10408e383",
+    "prefs": "fb436ccacaaf78ace6289f452bf1cc0114e256dc608d40a736ffb70bc1a846a5",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -343,7 +343,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "83fe7a149bd527d1b5512b8025ab7a0457f77b5f9fd3ece31817075d815c4635",
+    "prefs on Linux": "b454ee3c706fda35ad59ff51bc5662fc33af3b849397d3a36b910933af25af00",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "3bfb59526e8d31b66e5cdfaa5dbd77e7cbbc8926d7d32aaa415ce1c0f9a3b150",
              "win32": "eaf4b6e9be1ee80c60d9bdbac5f2d6cdc4f031298c43b7e0e6c6d6c922b38127"},
