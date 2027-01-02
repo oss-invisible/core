@@ -9,8 +9,8 @@ namespace.
 The translation is split into:
 
   * ``_BASELINE`` - global stealth policy (RFP off, WebRTC leaks blocked,
-    Safe Browsing as in a Firefox but for the remote check of a download,
-    debugger detach, …): the ``fixed`` prefs of each module's ``BASELINE``
+    Safe Browsing as in a Firefox but for the remote check of a download, …):
+    the ``fixed`` prefs of each module's ``BASELINE``
     (``network``, ``privacy``, ``media``, ``gpu``, ``fonts``, ``product``, ``desktop``).
   * ``NODES`` - the prefs declared with what they read (``screen``, ``desktop``,
     ``privacy``, ``fonts``, ``media``, ``gpu``, ``navigator``, ``session``).

@@ -102,12 +102,6 @@ so all of them move and none becomes another machine: `audio.start_delay_min_ms`
 Linux`, and `profile` with a pin. `BEFORE_THE_STREAM_WAIT` holds the digests of before. In `HELD_WIDE` the two fields are
 written here, and `prefs` and `prefs on Linux` are taken from the wide judge of CI.
 
-Then the core declared one rollout of Firefox more, `judge.UPLOAD_STREAMING_PREF` (`dom.fetch.streaming_upload`): the
-engine no longer holds the first page for Nimbus, which is what set it, and the first page of a retail Firefox reads it
-true. One value for every seed, so `prefs` and `prefs on Linux` move for all of them and none becomes another machine.
-The tests that find the digests of before run without it (`judge.as_before_the_prefs_added_last`), and the wide judge of
-the old prefs takes it out too. In `HELD_WIDE` the two surfaces are taken from the wide judge of CI.
-
 Then the core declared one pref less, `judge.FORCE_DETACH_PREF`: the guard of the engine that read it, which made the
 DevTools debugger return before it attached to a page, is gone, and the debugger attaches as in Firefox. It was true on
 every seed, so `prefs` and `prefs on Linux` move for all of them and none becomes another machine. The tests that find the

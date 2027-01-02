@@ -35,13 +35,11 @@ class Rollout(NamedTuple):
                 "nimbus-desktop-experiments/records/%s" % self.slug)
 
 
-#: A profile of ours is always new, and a new profile takes a rollout a few seconds after start: declared here, the pref is
-#: born with the browser, as a user who has started Firefox before has it.
+#: A new profile takes a rollout a few seconds after start, and a profile kept takes it again after its first window:
+#: declared here, the pref is born with the browser, as a user who has started Firefox before has it.
 ROLLOUTS = (
     Rollout("happy-eyeballs-release-rollout", "network.http.happy_eyeballs_enabled", True, 10000,
             "release channel, Firefox 157 or later", "2026-09-28", "2026-12-26", "162.0.2"),
-    Rollout("fetch-streaming-upload-rollout", "dom.fetch.streaming_upload", True, 10000,
-            "release channel, Firefox 159 or later, pref not set by the user", "2026-11-02", "2027-01-01", "162.0.2"),
 )
 
 BASELINE = (
