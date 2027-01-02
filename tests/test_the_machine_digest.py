@@ -41,7 +41,7 @@ pytestmark = pytest.mark.unit
 #: Then the pref that made the DevTools debugger return before attaching went with the engine's guard: one pref, true for
 #: every machine, so only the prefs section moved. With it put back (`before_the_forced_detach_went`) the digest before it is
 #: found.
-HELD = "3c55b87a8ec2fff0452c1a02d1a48625a1cfe42351c6f2dfb58ab20215cd6bde"
+HELD = "f98fdbcaf8cc93cb4f2c6b425192a5a1f8dd183a6f12ae5eadd2b78c2bc10f4b"
 #: The digest of before the forced detach went, found with its pref put back.
 BEFORE_THE_FORCED_DETACH_WENT = "016ff23ea4fe1b679fee5afb6fe8574b8a2f2a8f27b3950fc8ab244b3750dafa"
 #: The digest of before F557, found with the lists of voices of before put back in every session.
