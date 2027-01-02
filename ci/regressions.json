@@ -3707,6 +3707,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_rollouts_of_mozilla_are_the_browsers_state_at_birth.py::test_a_session_is_born_with_the_pref_of_the_rollout[dom.fetch.streaming_upload]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pref of the Firefox rollout fetch-streaming-upload-rollout was left to the first Nimbus update: a page loaded before it read dom.fetch.streaming_upload false, where a retail Firefox reads true",
+  "fix": "oss-invisible/core@59cc0aa38a50805200365c1ddad54d47b600bce0",
+  "pr": "oss-invisible/core#563",
+  "added": "2027-01-02"
+ },
+ {
   "test": "tests/test_the_prefs_name_the_machine_they_declare.py::test_the_prefs_say_which_machine_they_are",
   "os": [
    "linux",
