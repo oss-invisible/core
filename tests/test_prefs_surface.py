@@ -137,8 +137,7 @@ def _names_the_binary_reads(source: EngineSource = _SOURCE) -> set[str] | None:
     NOT just StaticPrefList.yaml. A pref read from JS with
     `getBoolPref(name, default)` needs no static declaration and works fine -
     the first version of this check used the yaml alone and flagged
-    `zoom.stealth.debugger.force_detach`, which devtools/server/actors/thread.js
-    reads perfectly well. Searching for the literal is the honest definition of
+    a pref that only a JS file of the engine read, perfectly well. Searching for the literal is the honest definition of
     "the binary reads this".
 
     `git grep` and not a walk of the files: on the workbench the tree is 412,691

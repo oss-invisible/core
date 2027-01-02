@@ -219,10 +219,21 @@ def without_the_upload_streaming_rollout(prefs):
     return prefs
 
 
+#: The pref the core no longer declares: it made the DevTools debugger of the engine return before it attached to a page.
+#: The same value, true, for every seed.
+FORCE_DETACH_PREF = "zoom.stealth.debugger.force_detach"
+
+
+def with_the_forced_detach(prefs):
+    """The prefs with `FORCE_DETACH_PREF`, which has to be missing. Every digest of before is taken with it."""
+    assert FORCE_DETACH_PREF not in prefs
+    return {**prefs, FORCE_DETACH_PREF: True}
+
+
 def as_before_the_prefs_added_last(prefs):
-    """The prefs without the ones every digest of before was taken without: the report period, the profile in use and the
-    upload streaming rollout."""
-    return without_the_report_period(without_the_prefs_of_a_profile_in_use(without_the_upload_streaming_rollout(prefs)))
+    """The prefs as every digest of before was taken: without the report period, the profile in use and the upload streaming
+    rollout, and with the forced detach."""
+    return with_the_forced_detach(without_the_report_period(without_the_prefs_of_a_profile_in_use(without_the_upload_streaming_rollout(prefs))))
 
 
 def without_the_one_build_prefs(prefs):

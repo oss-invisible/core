@@ -41,7 +41,12 @@ pytestmark = pytest.mark.unit
 #: Then the core declared the rollout of Firefox that streams a fetch upload, which the first page reads: one pref, the same
 #: for every machine, so only the prefs section moved. With it taken out (`before_the_upload_streaming_rollout`) the digest
 #: before it is found.
-HELD = "b9a00e215abf2aee222151591bdc7d3c5b4c6a79448b49e704cb8ff6817b9e06"
+#: Then the pref that made the DevTools debugger return before attaching went with the engine's guard: one pref, true for
+#: every machine, so only the prefs section moved. With it put back (`before_the_forced_detach_went`) the digest before it is
+#: found.
+HELD = "3c55b87a8ec2fff0452c1a02d1a48625a1cfe42351c6f2dfb58ab20215cd6bde"
+#: The digest of before the forced detach went, found with its pref put back.
+BEFORE_THE_FORCED_DETACH_WENT = "b9a00e215abf2aee222151591bdc7d3c5b4c6a79448b49e704cb8ff6817b9e06"
 #: The digest of before that rollout, found with its pref taken out.
 BEFORE_THE_UPLOAD_STREAMING = "016ff23ea4fe1b679fee5afb6fe8574b8a2f2a8f27b3950fc8ab244b3750dafa"
 #: The digest of before F557, found with the lists of voices of before put back in every session.
@@ -54,6 +59,22 @@ BEFORE_THE_PREFS_ADDED_LAST = "094ab6a46e8ab6e72d6a74a85f9128d7f811282d7b9bb70c5
 #: The digest of before the build: found again with that one preference written as the first language of the session,
 #: and without the prefs added after it. Taken on the tree of before in the same way.
 BEFORE_THE_BUILD = "a5a185d99520115081d11a67d23c1a78fb65115eb15ca91f1053cd003e06cc30"
+
+
+@pytest.fixture
+def before_the_forced_detach_went(monkeypatch):
+    """The pref of the forced detach put back in both places the digest reads prefs from. Not with
+    `before_the_prefs_added_last`, which puts it back too."""
+    judge = machine_digest.judge
+    prefs_of, compose = judge._prefs, machine_digest.compose_session_prefs
+
+    def composed(*args, **kwargs):
+        made = compose(*args, **kwargs)
+        return made._replace(prefs=judge.with_the_forced_detach(made.prefs))
+
+    monkeypatch.setattr(judge, "_prefs",
+                        lambda profile, system: judge.with_the_forced_detach(prefs_of(profile, system)))
+    monkeypatch.setattr(machine_digest, "compose_session_prefs", composed)
 
 
 @pytest.fixture
@@ -116,19 +137,26 @@ def test_the_digest_is_the_one_held_here():
     assert machine_digest._sha(sections) == HELD, "the digest moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("before_the_upload_streaming_rollout")
+@pytest.mark.usefixtures("before_the_forced_detach_went")
+def test_the_digest_of_before_is_found_with_the_forced_detach():
+    sections = machine_digest.digests(machine_digest.entries(seeds=200))
+    assert machine_digest._sha(sections) == BEFORE_THE_FORCED_DETACH_WENT, "something else moved; the sections are %r" % sections
+
+
+@pytest.mark.usefixtures("before_the_forced_detach_went", "before_the_upload_streaming_rollout")
 def test_the_digest_of_before_is_found_without_the_upload_streaming_rollout():
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_UPLOAD_STREAMING, "something else moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("before_the_upload_streaming_rollout", "before_the_voices_of_windows")
+@pytest.mark.usefixtures("before_the_forced_detach_went", "before_the_upload_streaming_rollout", "before_the_voices_of_windows")
 def test_the_digest_of_before_is_found_with_the_voices_of_before():
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_VOICES, "something else moved; the sections are %r" % sections
 
 
-@pytest.mark.usefixtures("before_the_upload_streaming_rollout", "before_the_voices_of_windows", "before_the_stream_wait")
+@pytest.mark.usefixtures("before_the_forced_detach_went", "before_the_upload_streaming_rollout", "before_the_voices_of_windows",
+                         "before_the_stream_wait")
 def test_the_digest_of_before_is_found_with_the_stream_wait_of_before():
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_STREAM_WAIT, "something else moved; the sections are %r" % sections

@@ -15,7 +15,6 @@ _NOTICE = ("Nimbus rollout updated-privacy-notice-notification-dec-2026 (main/ni
 _KEYS = "the keys every retail Firefox carries in omni.ja, byte for byte"
 _FISSION = "desktop Firefox's Fission defaults (test_fission_strategy1_prefs.py)"
 _UPLOAD = "BackgroundParentImpl::RecvPFileCreatorConstructor; not readable from a page"
-_DEBUGGER = "a page must not see the automation's debugger (the engine's patch)"
 _UPDATE = "the seal pins the binary: a caller's own Firefox must not update from under it"
 
 BASELINE = (
@@ -60,6 +59,5 @@ BASELINE = (
     fixed("dom.ipc.processCount.webIsolated", 4, source=_FISSION),
     # Without it `set_input_files()` fails: Juggler builds the File in the content process.
     fixed("dom.file.createInChild", True, source=_UPLOAD),
-    fixed("zoom.stealth.debugger.force_detach", True, source=_DEBUGGER),
     fixed("app.update.auto", False, source=_UPDATE),
 )
