@@ -265,7 +265,7 @@ HELD = {
 #: taken with that change, Linux ones from the jobs of CI. Under the shortest travel of the landing what shakes a path
 #: then shrank with the travel: the "hand" moved for the movements under 80 px, taken the same way.
 HELD_WIDE = {
-    "prefs": "891668adb3fc2a76f64b14beb30bc649d9343bdd915545f2c525c2d6496b680a",
+    "prefs": "f26ddc8736727b28cad787fbd6a9a27e32be226957595ceac4c203b617f35beb",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -343,7 +343,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "b2f4a923805c4d9a3cefba505bd00eaf079a640e6d3863b7648688713cce9f58",
+    "prefs on Linux": "1e1c0dc999484ae45a34e326cfbb6445735e5dd0b9ede3233b6caa76e1637edd",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "3bfb59526e8d31b66e5cdfaa5dbd77e7cbbc8926d7d32aaa415ce1c0f9a3b150",
              "win32": "eaf4b6e9be1ee80c60d9bdbac5f2d6cdc4f031298c43b7e0e6c6d6c922b38127"},
